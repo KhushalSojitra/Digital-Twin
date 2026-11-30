@@ -204,7 +204,7 @@ export function ScheduleTicketDialog({ ticket, onClose, onCreated }: { ticket: T
     }
   }
 
-  const selectProps = { size: 'small' as const, MenuProps: { sx: { zIndex: menuZ } } }
+  const selectProps = { size: 'small' as const, MenuProps: { sx: { zIndex: menuZ }, slotProps: { paper: { sx: { maxHeight: 300 } } } } }
 
   return (
     <Dialog open={Boolean(ticket)} onClose={saving ? undefined : onClose} fullWidth maxWidth="xs" sx={{ zIndex: layerZ }}>

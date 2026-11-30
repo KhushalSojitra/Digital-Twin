@@ -78,6 +78,8 @@ export type TicketAction =
   | { action: 'followers'; ticketId: string; op: 'toggle' | 'add' | 'remove' | 'share'; people: string[] }
   | { action: 'snapshot'; ticketId: string; slot: 'before' | 'after'; snapshot: unknown }
   | { action: 'delete'; ticketId: string }
+  | { action: 'schedule_create'; ticketId: string; schedule: Record<string, unknown> }
+  | { action: 'schedule_update'; scheduleId: string; op: 'pause' | 'resume' | 'delete' }
 
 export type InboxAction =
   | { action: 'inbox'; includeResolved?: boolean; limit?: number }

@@ -63,6 +63,8 @@ export default route(
       inbox_all: 'inbox',
       resolve_subtasks: 'workflow',
       change_assignee: 'workflow',
+      schedule_create: 'create',
+      schedule_update: 'create',
     }
     const operation = typeof input.action === 'string' ? operations[input.action] : undefined
     if (!operation) {
@@ -229,6 +231,34 @@ export default route(
             ...identity,
           })
           sendJson(ctx.res, 200, { data: null })
+          return
+        }
+        case 'schedule_create': {
+          const schedule = object(input.schedule)
+          if (!ticketId || !schedule) break
+          const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : null)
+          const data = await callAdminRpc('create_ticket_schedule_secure', {
+            p_schedule: {
+              source_ticket_id: ticketId,
+              frequency: text(schedule.frequency, 10),
+              weekday: int(schedule.weekday),
+              month_day: int(schedule.monthDay),
+              month_last: schedule.monthLast === true,
+              month: int(schedule.month),
+              deadline_days: int(schedule.deadlineDays) ?? 0,
+              deadline_hours: int(schedule.deadlineHours) ?? 0,
+            },
+            ...identity,
+          })
+          sendJson(ctx.res, 200, { data })
+          return
+        }
+        case 'schedule_update': {
+          const id = text(input.scheduleId, 60)
+          const op = text(input.op, 10)
+          if (!id || !op || !['pause', 'resume', 'delete'].includes(op)) break
+          const data = await callAdminRpc('update_ticket_schedule_secure', { p_id: id, p_op: op, ...identity })
+          sendJson(ctx.res, 200, { data })
           return
         }
         case 'snapshot': {

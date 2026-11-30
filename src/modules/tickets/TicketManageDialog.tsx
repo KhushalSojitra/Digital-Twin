@@ -78,6 +78,9 @@ import { useTicketActions } from './WorkflowActions'
 import { ticketDialogPaperSx } from '../../theme/hud'
 import TicketManagementIcon from '../../components/icons/TicketManagementIcon'
 import { dialogIconSx } from '../../components/ui/figma'
+import EventRepeatRoundedIcon from '@mui/icons-material/EventRepeatRounded'
+import { ScheduleTicketDialog, TicketSchedulesPanel, useTicketSchedules } from './TicketScheduling'
+import { userByName } from '../../auth/users'
 
 type ColumnId =
   | 'title'
@@ -220,6 +223,11 @@ export default function TicketManageDialog({
   const { tickets: allTickets, loadStatus, loadError, reloadTickets } = useTickets()
   const ticketActions = useTicketActions(me)
   const [deleting, setDeleting] = useState<Ticket | null>(null)
+  const [view, setView] = useState<'tickets' | 'scheduled'>('tickets')
+  const [scheduling, setScheduling] = useState<Ticket | null>(null)
+  const schedules = useTicketSchedules(open)
+  const scheduledIds = useMemo(() => new Set(schedules.schedules.map((s) => s.sourceTicketId)), [schedules.schedules])
+  const isAdmin = userByName(me)?.role === 'Administrator'
   const [search, setSearch] = useState('')
   const [filterEl, setFilterEl] = useState<HTMLElement | null>(null)
   const [columnsEl, setColumnsEl] = useState<HTMLElement | null>(null)
@@ -569,7 +577,7 @@ export default function TicketManageDialog({
         sx={{ px: { xs: 1.5, sm: 2.5 }, pb: 1.5, overflowX: 'auto', flexShrink: 0, '&::-webkit-scrollbar': { display: 'none' }, scrollbarWidth: 'none' }}
       >
         {SCOPES.map((s) => {
-          const active = scope === s.id
+          const active = view === 'tickets' && scope === s.id
           return (
             <ButtonBase
               key={s.id}
@@ -577,6 +585,7 @@ export default function TicketManageDialog({
               aria-selected={active}
               onClick={() => {
                 setScope(s.id)
+                setView('tickets')
                 setPage(1)
               }}
               sx={(th) => ({
@@ -616,6 +625,44 @@ export default function TicketManageDialog({
             </ButtonBase>
           )
         })}
+        <ButtonBase
+          role="tab"
+          aria-selected={view === 'scheduled'}
+          onClick={() => setView('scheduled')}
+          sx={(th) => ({
+            flexShrink: 0,
+            gap: 0.75,
+            px: 1.5,
+            height: 30,
+            borderRadius: '999px',
+            fontSize: 13,
+            fontWeight: 500,
+            whiteSpace: 'nowrap',
+            color: view === 'scheduled' ? '#fff' : 'text.primary',
+            bgcolor: view === 'scheduled' ? 'primary.main' : 'transparent',
+            border: `1px solid ${view === 'scheduled' ? th.palette.primary.main : th.palette.divider}`,
+            '&:hover': { bgcolor: view === 'scheduled' ? 'primary.main' : 'action.hover' },
+            '&:focus-visible': { outline: `2px solid ${th.palette.primary.main}`, outlineOffset: 2 },
+          })}
+        >
+          <EventRepeatRoundedIcon sx={{ fontSize: 16 }} />
+          Scheduled
+          <Box
+            component="span"
+            sx={{
+              minWidth: 20,
+              px: 0.5,
+              borderRadius: '999px',
+              fontSize: 11.5,
+              fontWeight: 600,
+              lineHeight: '18px',
+              textAlign: 'center',
+              bgcolor: view === 'scheduled' ? 'rgba(255,255,255,0.22)' : 'action.selected',
+            }}
+          >
+            {tickets.filter((t) => scheduledIds.has(t.id)).length}
+          </Box>
+        </ButtonBase>
       </Stack>
 
       <Popover
@@ -673,6 +720,18 @@ export default function TicketManageDialog({
         </ButtonBase>
       </Popover>
 
+      {view === 'scheduled' ? (
+        <TicketSchedulesPanel
+          schedules={schedules.schedules}
+          status={schedules.status}
+          tickets={tickets}
+          me={me}
+          isAdmin={isAdmin}
+          onChanged={() => void schedules.reload()}
+          onOpenTicket={onOpen}
+        />
+      ) : (
+      <>
       <TableContainer sx={{ flex: 1, minHeight: 0, borderTop: 1, borderColor: 'divider' }}>
         <Table stickyHeader size="small" sx={{ minWidth: 'max-content', width: '100%', tableLayout: 'auto' }}>
           <TableHead>
@@ -832,6 +891,9 @@ export default function TicketManageDialog({
         </Stack>
       </Stack>
 
+      </>
+      )}
+
       <Menu
         open={Boolean(menu)}
         anchorEl={menu?.anchor}
@@ -867,6 +929,22 @@ export default function TicketManageDialog({
             <ListItemText inset>{action.label}</ListItemText>
           </MenuItem>
         ))}
+        {canEdit && menuTicket && !menuTicket.parentTicketId && <Divider component="li" />}
+        {canEdit && menuTicket && !menuTicket.parentTicketId && (
+          <MenuItem
+            dense
+            onClick={() => {
+              closeMenu()
+              if (scheduledIds.has(menuTicket.id)) setView('scheduled')
+              else setScheduling(menuTicket)
+            }}
+          >
+            <ListItemIcon>
+              <EventRepeatRoundedIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>{scheduledIds.has(menuTicket.id) ? 'View auto schedule' : 'Consider for auto scheduling'}</ListItemText>
+          </MenuItem>
+        )}
         {canEdit && menuTicket && <Divider component="li" />}
         {canEdit && menuTicket && (
           <MenuItem
@@ -887,6 +965,7 @@ export default function TicketManageDialog({
 
       <TicketDeleteDialog ticket={deleting} onClose={() => setDeleting(null)} />
       {ticketActions.dialog}
+      <ScheduleTicketDialog ticket={scheduling} onClose={() => setScheduling(null)} onCreated={() => void schedules.reload()} />
     </Dialog>
   )
 }

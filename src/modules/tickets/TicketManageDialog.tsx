@@ -301,9 +301,9 @@ export default function TicketManageDialog({
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(1)
   const [scope, setScope] = usePreference<TicketScope>('manage.scope', 'all', (v) => SCOPES.some((s) => s.id === v))
-  const [currentViewId, setCurrentViewId] = usePreference<string | null>('manage.view', null, (v) => v === null || typeof v === 'string')
-  const [myDefaultId, setMyDefaultId] = usePreference<string | null>('manage.defaultView', null, (v) => v === null || typeof v === 'string')
-  const [working, setWorking] = usePreference<{ viewId: string; config: ReportConfig } | null>('manage.working', null, (v) => v === null || (!!v && typeof v.viewId === 'string' && !!v.config))
+  const [currentViewId, setCurrentViewId] = usePreference<string>('manage.view', '', (v) => typeof v === 'string')
+  const [myDefaultId, setMyDefaultId] = usePreference<string>('manage.defaultView', '', (v) => typeof v === 'string')
+  const [working, setWorking] = usePreference<{ viewId: string; config: ReportConfig } | false>('manage.working', false, (v) => v === false || (!!v && typeof v.viewId === 'string' && !!v.config))
   const [auditSettings, setAuditSettings] = usePreference<Record<string, boolean>>('manage.auditSettings', {}, (v) => !!v && typeof v === 'object')
   const views = useReportViews(open, myId, DEFAULT_REPORT_CONFIG)
   const reportSchedules = useReportSchedules(open && dialog === 'reports', myId)
@@ -338,7 +338,7 @@ export default function TicketManageDialog({
       }
       if (v.owner !== myId && !v.sharedDefault) setLinkedView(v)
       setCurrentViewId(v.id)
-      setWorking(null)
+      setWorking(false)
       setView('tickets')
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -371,7 +371,7 @@ export default function TicketManageDialog({
 
   const switchView = (v: ReportView) => {
     setCurrentViewId(v.id)
-    setWorking(null)
+    setWorking(false)
     setExpanded(new Set())
     setPage(1)
     audit('views', 'Switched View', v.name)
@@ -670,7 +670,7 @@ export default function TicketManageDialog({
     }
     try {
       await views.update(currentView.id, { config })
-      setWorking(null)
+      setWorking(false)
       audit('views', 'View Updated', currentView.name)
       setToast({ ok: true, text: `Saved "${currentView.name}"` })
     } catch (e) {
@@ -679,7 +679,7 @@ export default function TicketManageDialog({
   }
   const discard = () => {
     for (const [cat, action, detail] of diffConfig(config, savedConfig, colLabel)) audit(cat, action, detail)
-    setWorking(null)
+    setWorking(false)
   }
 
   const filterSummary = config.sort.map((s) => `${colLabel(s.col)} ${s.dir === 'asc' ? '↑' : '↓'}`).join(', ')
@@ -869,11 +869,11 @@ export default function TicketManageDialog({
               views={allViews}
               me={myId}
               currentId={currentView?.id ?? null}
-              myDefaultId={myDefaultId}
+              myDefaultId={myDefaultId || null}
               dirty={dirty}
               onSelect={switchView}
               onStar={(v) => {
-                setMyDefaultId(myDefaultId === v.id ? null : v.id)
+                setMyDefaultId(myDefaultId === v.id ? '' : v.id)
                 audit('views', 'Default Changed', myDefaultId === v.id ? 'No personal default' : v.name)
               }}
               onCreate={() => setDialog('createView')}
@@ -959,7 +959,7 @@ export default function TicketManageDialog({
           <ToolIcon title="Filter" badge={conditionCount + quickCount} active={conditionCount + quickCount > 0} onClick={() => setDialog('filter')}>
             <FilterAltRoundedIcon fontSize="small" />
           </ToolIcon>
-          <ToolIcon title="Show/Hide Columns" label="Show/Hide Columns" badge={config.columns.filter((c) => !c.visible).length} onClick={() => setDialog('columns')}>
+          <ToolIcon title="Show/Hide Columns" label="Show/Hide Columns" onClick={() => setDialog('columns')}>
             <ViewQuiltRoundedIcon fontSize="small" />
           </ToolIcon>
           {config.group.length > 0 && (
@@ -1175,7 +1175,7 @@ export default function TicketManageDialog({
                 </Typography>
               )}
               <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>
-                {config.group.length ? `${rows.length} tickets in ${groups.length} groups · ${from}–${to} of ${items.length} rows` : `${from}–${to} of ${rows.length}`}
+                {config.group.length ? `${rows.length} ticket${rows.length === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'} · ${from}–${to} of ${items.length} rows` : `${from}–${to} of ${rows.length}`}
               </Typography>
             </Stack>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
@@ -1409,7 +1409,7 @@ export default function TicketManageDialog({
           audit('views', 'View Created', name)
           if (isDefault) setMyDefaultId(v.id)
           setCurrentViewId(v.id)
-          setWorking(null)
+          setWorking(false)
         }}
         onClose={() => setDialog(null)}
       />
@@ -1423,7 +1423,7 @@ export default function TicketManageDialog({
           await views.update(editViewTarget.id, { name, description })
           audit('views', 'View Updated', name)
           if (isDefault && myDefaultId !== editViewTarget.id) setMyDefaultId(editViewTarget.id)
-          if (!isDefault && myDefaultId === editViewTarget.id) setMyDefaultId(null)
+          if (!isDefault && myDefaultId === editViewTarget.id) setMyDefaultId('')
         }}
         onClose={() => {
           setDialog(null)
@@ -1449,10 +1449,10 @@ export default function TicketManageDialog({
                   .remove(v.id)
                   .then(() => {
                     audit('views', 'View Deleted', v.name)
-                    if (myDefaultId === v.id) setMyDefaultId(null)
+                    if (myDefaultId === v.id) setMyDefaultId('')
                     if (currentView?.id === v.id) {
-                      setCurrentViewId(null)
-                      setWorking(null)
+                      setCurrentViewId('')
+                      setWorking(false)
                     }
                   })
                   .catch((e) => setToast({ ok: false, text: e instanceof Error ? e.message : 'Delete failed.' }))

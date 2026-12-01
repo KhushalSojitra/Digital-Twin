@@ -68,11 +68,11 @@ export default function SortDialog({
           select
           fullWidth
           size="small"
-          label={draft.length >= MAX_SORT_LEVELS ? `Up to ${MAX_SORT_LEVELS} levels` : 'Select column…'}
           value=""
+          helperText={draft.length >= MAX_SORT_LEVELS ? `Up to ${MAX_SORT_LEVELS} levels` : undefined}
           disabled={draft.length >= MAX_SORT_LEVELS || available.length === 0}
           onChange={(e) => setDraft((list) => [...list, { col: e.target.value, dir: 'asc' }])}
-          slotProps={{ select: menuProps }}
+          slotProps={{ select: { ...menuProps, displayEmpty: true, renderValue: () => 'Select column…' } }}
         >
           {available.map((c) => (
             <MenuItem key={c.id} value={c.id}>

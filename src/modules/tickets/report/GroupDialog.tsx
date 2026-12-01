@@ -97,11 +97,11 @@ export default function GroupDialog({
               select
               fullWidth
               size="small"
-              label={draft.length >= MAX_GROUP_LEVELS ? `Up to ${MAX_GROUP_LEVELS} levels` : 'Select a column…'}
               value=""
+              helperText={draft.length >= MAX_GROUP_LEVELS ? `Up to ${MAX_GROUP_LEVELS} levels` : undefined}
               disabled={draft.length >= MAX_GROUP_LEVELS}
               onChange={(e) => setDraft((list) => [...list, e.target.value])}
-              slotProps={{ select: menuProps }}
+              slotProps={{ select: { ...menuProps, displayEmpty: true, renderValue: () => 'Select a column…' } }}
             >
               {available.map((c) => (
                 <MenuItem key={c.id} value={c.id}>

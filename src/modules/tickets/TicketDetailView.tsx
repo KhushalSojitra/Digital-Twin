@@ -352,8 +352,16 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
   const saveDetails = async () => {
     if (!title.trim() || saving) return
     setSaving(true)
+    const detailsChanged =
+      title.trim() !== ticket.title ||
+      description.trim() !== ticket.description ||
+      priority !== ticket.priority ||
+      dueDate !== (ticket.additional?.dueDate ?? '') ||
+      (dueDate ? dueTime || DEFAULT_DUE_TIME : '') !== (ticket.additional?.dueDate ? ticket.additional?.dueTime ?? '' : '') ||
+      Boolean(snapshotDraft)
+    const typeChanged = !isSubtask && typeKey !== ticket.type
     try {
-      await updateDetails(
+      if (detailsChanged || !typeChanged) await updateDetails(
       ticket.id,
       {
         title: title.trim(),
@@ -364,7 +372,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
       },
       me,
       )
-      if (!isSubtask && typeKey !== ticket.type) await changeTicketType(ticket.id, typeKey, '')
+      if (typeChanged) await changeTicketType(ticket.id, typeKey, '')
       setSaveResult({ ok: true, message: 'Ticket details saved' })
     } catch (error) {
       setSaveResult({ ok: false, message: error instanceof Error && error.message ? `Not saved: ${error.message}` : 'Not saved. Please try again.' })

@@ -310,8 +310,8 @@ function AdditionalPanel({ ticket }: { ticket: Ticket }) {
 
 export default function TicketDetailView({ ticket, me, canEdit, canChangeState, editing, initialTab, onClose, onOpenCamera, onOpenTicket }: Props) {
   const uid = useId()
-  const { updateDetails, tickets, resolveSubtasks } = useTickets()
-  const { stateLabel, versionFor } = useWorkflow()
+  const { updateDetails, tickets, resolveSubtasks, changeTicketType } = useTickets()
+  const { stateLabel, versionFor, ticketTypes, typeLabel } = useWorkflow()
   const ticketActions = useTicketActions(me)
   const isSubtask = Boolean(ticket.parentTicketId)
   const parent = isSubtask ? tickets.find((t) => t.id === ticket.parentTicketId) : undefined
@@ -325,6 +325,9 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
   const [priority, setPriority] = useState<TicketPriority>(ticket.priority)
   const [dueDate, setDueDate] = useState(ticket.additional?.dueDate ?? '')
   const [dueTime, setDueTime] = useState(ticket.additional?.dueTime ?? '')
+  const [typeKey, setTypeKey] = useState(ticket.type)
+  const completed = isCompleted(ticket)
+  const typeOptions = ticketTypes.filter((type) => type.key !== 'subtask' && (type.isActive || type.key === ticket.type))
   const [snapshotDraft, setSnapshotDraft] = useState<Snapshot | null>(null)
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null)
   const next = canChangeState ? ticketActions.actionsFor(ticket) : []
@@ -361,6 +364,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
       },
       me,
       )
+      if (!isSubtask && typeKey !== ticket.type) await changeTicketType(ticket.id, typeKey, '')
       setSaveResult({ ok: true, message: 'Ticket details saved' })
     } catch (error) {
       setSaveResult({ ok: false, message: error instanceof Error && error.message ? `Not saved: ${error.message}` : 'Not saved. Please try again.' })
@@ -481,46 +485,83 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
           slotProps={{ input: { readOnly: !editing }, inputLabel: { shrink: true } }}
           sx={{ ...fieldSx, flex: '1 1 260px', minWidth: 0 }}
         />
-        {editing ? (
-          <>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, flexShrink: 0, width: { xs: '100%', md: 'auto' } }}>
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            {editing ? (
+              <>
+                <TextField
+                  variant="outlined"
+                  label="Due Date"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => onDueDateChange(e.target.value)}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  sx={{ ...fieldSx, width: 172, flexShrink: 0, '& input': { colorScheme: (t: Theme) => t.palette.mode } }}
+                />
+                <TextField
+                  variant="outlined"
+                  label="Due Time"
+                  type="time"
+                  value={dueTime}
+                  disabled={!dueDate}
+                  onChange={(e) => setDueTime(e.target.value)}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  sx={{ ...fieldSx, width: 132, flexShrink: 0, '& input': { colorScheme: (t: Theme) => t.palette.mode } }}
+                />
+              </>
+            ) : (
+              <>
+                <TextField
+                  variant="outlined"
+                  label="Due Date"
+                  value={dueDate ? formatDueDate(dueDate) : '—'}
+                  slotProps={{ input: { readOnly: true }, inputLabel: { shrink: true } }}
+                  sx={{ ...fieldSx, width: 172, flexShrink: 0 }}
+                />
+                <TextField
+                  variant="outlined"
+                  label="Due Time"
+                  value={dueDate && dueTime ? dueTime : '—'}
+                  slotProps={{ input: { readOnly: true }, inputLabel: { shrink: true } }}
+                  sx={{ ...fieldSx, width: 132, flexShrink: 0 }}
+                />
+              </>
+            )}
+          </Box>
+          {editing && !isSubtask ? (
+            <TextField
+              select
+              variant="outlined"
+              label="Ticket Type"
+              value={typeKey}
+              onChange={(e) => setTypeKey(e.target.value)}
+              disabled={completed}
+              helperText={
+                completed
+                  ? 'Reopen the ticket to change its type'
+                  : typeKey !== ticket.type && ticket.approvalWorker && ticket.workflowState === 'pending_post_approval'
+                    ? `Pending approval is cancelled and the ticket goes back to ${ticket.approvalWorker}`
+                    : undefined
+              }
+              slotProps={{ inputLabel: { shrink: true }, select: { MenuProps: menuProps } }}
+              sx={fieldSx}
+            >
+              {typeOptions.map((type) => (
+                <MenuItem key={type.key} value={type.key}>
+                  {type.label}
+                </MenuItem>
+              ))}
+            </TextField>
+          ) : (
             <TextField
               variant="outlined"
-              label="Due Date"
-              type="date"
-              value={dueDate}
-              onChange={(e) => onDueDateChange(e.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
-              sx={{ ...fieldSx, width: 172, flexShrink: 0, '& input': { colorScheme: (t: Theme) => t.palette.mode } }}
-            />
-            <TextField
-              variant="outlined"
-              label="Due Time"
-              type="time"
-              value={dueTime}
-              disabled={!dueDate}
-              onChange={(e) => setDueTime(e.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
-              sx={{ ...fieldSx, width: 132, flexShrink: 0, '& input': { colorScheme: (t: Theme) => t.palette.mode } }}
-            />
-          </>
-        ) : (
-          <>
-            <TextField
-              variant="outlined"
-              label="Due Date"
-              value={dueDate ? formatDueDate(dueDate) : '—'}
+              label="Ticket Type"
+              value={typeLabel(ticket.type)}
               slotProps={{ input: { readOnly: true }, inputLabel: { shrink: true } }}
-              sx={{ ...fieldSx, width: 172, flexShrink: 0 }}
+              sx={fieldSx}
             />
-            <TextField
-              variant="outlined"
-              label="Due Time"
-              value={dueDate && dueTime ? dueTime : '—'}
-              slotProps={{ input: { readOnly: true }, inputLabel: { shrink: true } }}
-              sx={{ ...fieldSx, width: 132, flexShrink: 0 }}
-            />
-          </>
-        )}
+          )}
+        </Box>
         {editing && canEdit && (
           <Button
             variant="contained"

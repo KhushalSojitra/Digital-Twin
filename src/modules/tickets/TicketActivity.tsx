@@ -32,6 +32,12 @@ export function toActivityRow(event: TicketEvent): ActivityRow {
   if ((m = text.match(/^Assigned to (.+)$/))) return { ...base, action: 'Assign', update: `Assignee: ${m[1]}` }
   if ((m = text.match(/^Sub-task created for (.+)$/))) return { ...base, action: 'Sub-task', update: `Sub-task created for ${m[1]}` }
   if (/^Sub-task created/i.test(text)) return { ...base, action: 'Sub-task', update: 'Created from a comment on the main ticket' }
+  if ((m = text.match(/^Ticket type changed: (.+) to (.+)$/))) return { ...base, action: 'Change ticket type', update: `Type: ${arrow(m[1], m[2])}` }
+  if ((m = text.match(/^Ticket type change moved status: (.+) to (.+)$/))) return { ...base, action: 'Change ticket type', update: `Status: ${arrow(m[1], m[2])}` }
+  if ((m = text.match(/^Approval cancelled, handed back to (.+)$/))) return { ...base, action: 'Change ticket type', update: `Approval cancelled · Assignee: ${m[1]}` }
+  // older wording
+  if ((m = text.match(/^Ticket type changed from (.+?) to (.+?)(?: \(state (.+) to (.+)\))?(?:;.*)?$/)))
+    return { ...base, action: 'Change ticket type', update: `Type: ${arrow(m[1], m[2])}${m[3] ? ` · Status: ${arrow(m[3], m[4])}` : ''}` }
   if ((m = text.match(/^(.+?): work passed from (.+) to (.+)$/))) return { ...base, action: m[1], update: `Assignee: ${arrow(m[2], m[3])}` }
   if ((m = text.match(/^(.+?): (.+) to (.+)$/))) return { ...base, action: m[1], update: `Status: ${arrow(m[2], m[3])}` }
   return { ...base, action: event.label ?? 'Update', update: text }

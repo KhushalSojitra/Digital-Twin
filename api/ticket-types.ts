@@ -122,8 +122,8 @@ export default route('POST', async (ctx) => {
         const ticketId = text(input.ticketId, 120)
         const typeKey = text(input.typeKey, 80)
         const reason = text(input.reason, 500)
-        if (!ticketId || !typeKey || !reason || !reason.trim()) break
-        const data = await callAdminRpc('change_ticket_type_secure', { p_ticket_id: ticketId, p_new_type: typeKey, p_reason: reason, ...identity })
+        if (!ticketId || !typeKey) break
+        const data = await callAdminRpc('change_ticket_type_secure', { p_ticket_id: ticketId, p_new_type: typeKey, p_reason: reason ?? '', ...identity })
         sendJson(ctx.res, 200, { data })
         return
       }

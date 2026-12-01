@@ -15,13 +15,16 @@
     "@mui/icons-material": "^9.4.0",
     "@mui/material": "^9.4.0",
     "@supabase/supabase-js": "^2.45.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lucide-react": "^1.74.0",
     "maplibre-gl": "^6.10.0",
     "pdfjs-dist": "^6.4.299",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.4",
-    "three": "^0.186.0"
+    "three": "^0.186.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",

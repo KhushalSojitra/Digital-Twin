@@ -64,6 +64,7 @@ export default route(
       resolve_subtasks: 'workflow',
       change_assignee: 'workflow',
       schedule_create: 'create',
+      duplicate: 'create',
       schedule_update: 'create',
     }
     const operation = typeof input.action === 'string' ? operations[input.action] : undefined
@@ -250,6 +251,12 @@ export default route(
             },
             ...identity,
           })
+          sendJson(ctx.res, 200, { data })
+          return
+        }
+        case 'duplicate': {
+          if (!ticketId || !ID.test(ticketId)) break
+          const data = await callAdminRpc('duplicate_ticket_secure', { p_ticket_id: ticketId, ...identity })
           sendJson(ctx.res, 200, { data })
           return
         }

@@ -79,6 +79,7 @@ interface TicketsValue {
   resolveSubtasks: (id: string, decisions: Record<string, 'complete' | 'discard'>) => Promise<void>
   /** Team tab "Change assignee" (main ticket: reporter or manager; sub-task: main reporter/assignee or manager). */
   changeAssignee: (id: string, assignee: string, note?: string) => Promise<void>
+  duplicateTicket: (id: string) => Promise<Ticket>
 }
 
 const TicketsContext = createContext<TicketsValue | null>(null)
@@ -733,9 +734,20 @@ export function TicketsProvider({ children }: { children: ReactNode }) {
     await reloadTickets()
   }, [reloadTickets])
 
+  const duplicateTicket = useCallback(async (id: string): Promise<Ticket> => {
+    const data = await postTicketAction({ action: 'duplicate', ticketId: id })
+    const saved = ticketFromDatabase(Array.isArray(data) ? data[0] : data)
+    if (!ticketsRef.current.some((t) => t.id === saved.id)) {
+      const next = [saved, ...ticketsRef.current]
+      ticketsRef.current = next
+      setTickets(next)
+    }
+    return saved
+  }, [])
+
   const value = useMemo(
-    () => ({ changeAssignee, resolveSubtasks, tickets, loadStatus, loadError, reloadTickets, addTicket, deleteTicket, toggleFollow, addFollowers, shareWith, removeFollower, addComment, updateDetails, performAction, changeTicketType, attachSnapshot }),
-    [changeAssignee, resolveSubtasks, tickets, loadStatus, loadError, reloadTickets, addTicket, deleteTicket, toggleFollow, addFollowers, shareWith, removeFollower, addComment, updateDetails, performAction, changeTicketType, attachSnapshot],
+    () => ({ duplicateTicket, changeAssignee, resolveSubtasks, tickets, loadStatus, loadError, reloadTickets, addTicket, deleteTicket, toggleFollow, addFollowers, shareWith, removeFollower, addComment, updateDetails, performAction, changeTicketType, attachSnapshot }),
+    [duplicateTicket, changeAssignee, resolveSubtasks, tickets, loadStatus, loadError, reloadTickets, addTicket, deleteTicket, toggleFollow, addFollowers, shareWith, removeFollower, addComment, updateDetails, performAction, changeTicketType, attachSnapshot],
   )
 
   return <TicketsContext.Provider value={value}>{children}</TicketsContext.Provider>

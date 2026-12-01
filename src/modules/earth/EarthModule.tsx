@@ -13,7 +13,7 @@ import EarthMap from './EarthMap'
 import EarthTicketCreateDialog, { type EarthLocation } from './EarthTicketCreateDialog'
 import LiveView, { type TicketFocus } from './LiveView'
 import TicketMenu from '../tickets/TicketMenu'
-import TicketManageDialog from '../tickets/TicketManageDialog'
+import TicketManageDialog, { LINKED_VIEW_KEY } from '../tickets/TicketManageDialog'
 import TicketEditorDialog from '../tickets/TicketEditorDialog'
 import { TicketMarkerActionsProvider } from '../tickets/TicketMarkerMenu'
 import { applyTicketQuery, type TicketScope } from '../tickets/ticketFilters'
@@ -114,7 +114,12 @@ export default function EarthModule() {
   }
 
   useEffect(() => {
-    if (!params.has('ticket') && !params.has('inbox')) return
+    if (!params.has('ticket') && !params.has('inbox') && !params.has('ticketView')) return
+    const linkedView = params.get('ticketView')
+    if (linkedView) {
+      sessionStorage.setItem(LINKED_VIEW_KEY, linkedView)
+      setManageOpen(true)
+    }
     if (params.has('inbox')) {
       setScopeRequest({ scope: 'inbox', nonce: Date.now() })
       setManageOpen(true)
@@ -122,6 +127,7 @@ export default function EarthModule() {
     const next = new URLSearchParams(params)
     next.delete('ticket')
     next.delete('inbox')
+    next.delete('ticketView')
     setParams(next, { replace: true })
   }, [params, setParams])
 

@@ -478,7 +478,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
         </IconButton>
       </Box>
 
-      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, px: { xs: 2, sm: 3.5 }, pt: 1.25, pb: 0.5, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
+      <Box sx={{ display: 'flex', alignItems: 'stretch', gap: 2, px: { xs: 2, sm: 3.5 }, pt: 1.25, pb: 0.5, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
         <TextField
           variant="outlined"
           label="Description"
@@ -489,7 +489,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           slotProps={{ input: { readOnly: !editing }, inputLabel: { shrink: true } }}
-          sx={{ ...fieldSx, flex: '1 1 260px', minWidth: 0 }}
+          sx={{ ...fieldSx, flex: '1 1 260px', minWidth: 0, display: 'flex', '& .MuiInputBase-root': { flex: 1, alignItems: 'flex-start' } }}
         />
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, flexShrink: 0, width: { xs: '100%', md: 280 } }}>
           {editing && !isSubtask ? (

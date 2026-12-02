@@ -593,15 +593,24 @@ export default function TicketManageDialog({
   }
   const [tableBox, tableBoxRef] = useState<HTMLDivElement | null>(null)
   const [overflowX, setOverflowX] = useState(false)
+  const [paperBox, setPaperBox] = useState<{ top: number; height: number } | null>(null)
   useEffect(() => {
     const el = tableBox
     if (!el) return
-    const check = () => setOverflowX(el.scrollWidth > el.clientWidth + 1)
+    const check = () => {
+      setOverflowX(el.scrollWidth > el.clientWidth + 1)
+      const paper = el.closest('.MuiDialog-paper')?.getBoundingClientRect()
+      if (paper) setPaperBox((b) => (b && b.top === paper.top && b.height === paper.height ? b : { top: paper.top, height: paper.height }))
+    }
     check()
     const ro = new ResizeObserver(check)
     ro.observe(el)
     if (el.firstElementChild) ro.observe(el.firstElementChild)
-    return () => ro.disconnect()
+    window.addEventListener('resize', check)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', check)
+    }
   }, [tableBox])
   const widthOf = (c: ColumnState) => (liveWidth?.id === c.id ? liveWidth.width : c.width)
 
@@ -842,9 +851,26 @@ export default function TicketManageDialog({
   // Sticky edge columns need an opaque fill only while the table scrolls sideways; otherwise they stay
   // transparent so the dialog's gradient shows through (no white strips in the light theme).
   const tc = themeColors(theme.palette.mode)
-  const stickyFill = `color-mix(in srgb, ${tc.cardTop} 45%, ${tc.cardBottom})`
-  const stickyBg = overflowX ? { bgcolor: stickyFill } : { bgcolor: 'transparent' }
-  const headBg = { bgcolor: tc.cardTop }
+  // Paint the dialog's own gradient, pinned to the dialog's box, so sticky cells match exactly.
+  const dialogFill = {
+    bgcolor: tc.paper,
+    backgroundImage: `linear-gradient(180deg, ${tc.cardTop} 0%, ${tc.cardBottom} 100%)`,
+    backgroundAttachment: 'fixed',
+    backgroundSize: paperBox ? `100% ${paperBox.height}px` : '100% 100%',
+    backgroundPosition: paperBox ? `0 ${paperBox.top}px` : '0 0',
+    backgroundRepeat: 'no-repeat',
+  }
+  const stickyBg = overflowX
+    ? {
+        bgcolor: tc.paper,
+        backgroundImage: `linear-gradient(180deg, ${tc.cardTop} 0%, ${tc.cardBottom} 100%)`,
+        backgroundAttachment: 'fixed',
+        backgroundSize: paperBox ? `100% ${paperBox.height}px` : '100% 100%',
+        backgroundPosition: paperBox ? `0 ${paperBox.top}px` : '0 0',
+        backgroundRepeat: 'no-repeat',
+      }
+    : { bgcolor: 'transparent' }
+  const headBg = dialogFill
   const edgeShadow = overflowX ? { boxShadow: (th: { palette: { divider: string } }) => `-1px 0 0 ${th.palette.divider}` } : {}
   const colSpan = shownColumns.length + 1
 
@@ -1120,7 +1146,7 @@ export default function TicketManageDialog({
                     const isSel = selected.has(t.id)
                     return (
                       <TableRow key={t.id} hover selected={isSel}>
-                        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 1, ...stickyBg, ...(isSel && overflowX ? { backgroundImage: 'linear-gradient(rgba(10,132,255,0.10),rgba(10,132,255,0.10))' } : {}) }}>
+                        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 1, ...stickyBg }}>
                           <Checkbox size="small" checked={isSel} onChange={(e) => toggleSelect([t.id], e.target.checked)} slotProps={{ input: { 'aria-label': `Select ${t.title}` } }} />
                         </TableCell>
                         {shownColumns.map(({ state, def }, index) => (
@@ -1137,7 +1163,6 @@ export default function TicketManageDialog({
                             pr: { xs: 1, sm: 2 },
                             ...stickyBg,
                             ...edgeShadow,
-                            ...(overflowX ? { '.MuiTableRow-hover:hover > &': { backgroundImage: 'linear-gradient(rgba(128,128,128,0.08),rgba(128,128,128,0.08))' } } : {}),
                           }}
                         >
                           <IconButton size="small" aria-label={`Actions for ${t.title}`} aria-haspopup="menu" onClick={(e) => setMenu({ anchor: e.currentTarget, ticket: t })}>

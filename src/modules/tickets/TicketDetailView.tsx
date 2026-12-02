@@ -56,7 +56,7 @@ import TicketTeamPanel from './TicketTeamPanel'
 import ImprovementVerification, { captureEarthAfter } from './ImprovementVerification'
 import SnapshotMarkup, { type MarkupShape } from './SnapshotMarkup'
 import { PriorityOption, fieldSx } from './TicketCreateLayout'
-import { BREACH_OPTIONS } from './TicketAdditionalTab'
+import TicketAdditionalTab, { BREACH_OPTIONS, useTicketAdditional } from './TicketAdditionalTab'
 import { closeButtonSx, dialogIconSx, toolButtonSx } from '../../components/ui/figma'
 import { TOKENS } from '../../theme/theme'
 import TicketManagementIcon from '../../components/icons/TicketManagementIcon'
@@ -269,7 +269,7 @@ function ReadField({ label, value, copy, multiline }: { label: string; value: st
   )
 }
 
-function AdditionalPanel({ ticket }: { ticket: Ticket }) {
+function AdditionalPanel({ ticket, hideEditable = false }: { ticket: Ticket; hideEditable?: boolean }) {
   const coords = ticket.cameraId
     ? `P ${ticket.yaw.toFixed(1)}° · T ${ticket.pitch.toFixed(1)}° · Z ${ticket.zoom.toFixed(1)}×`
     : `${ticket.lat.toFixed(5)}, ${ticket.lng.toFixed(5)}`
@@ -289,15 +289,15 @@ function AdditionalPanel({ ticket }: { ticket: Ticket }) {
       <ReadField label="Inspection Management System" value={ticket.platformName ?? TICKETING_SYSTEM} />
       <ReadField label="Created" value={formatDateTime(ticket.createdAt)} />
       <ReadField label="Completed" value={ticket.completedAt ? formatDateTime(ticket.completedAt) : '—'} />
-      {breach && <ReadField label="On Breach" value={breach} />}
-      {ticket.additional?.onBreach === 'notify_custom' && (
+      {!hideEditable && breach && <ReadField label="On Breach" value={breach} />}
+      {!hideEditable && ticket.additional?.onBreach === 'notify_custom' && (
         <ReadField
           label="Notify on Breach"
           value={[...(ticket.additional.notifyUsers ?? []).map(userName), ...(ticket.additional.notifyEmails ?? [])].join(', ') || '—'}
         />
       )}
       {ticket.slaBreachedAt && <ReadField label="SLA Breached" value={formatDateTime(ticket.slaBreachedAt)} />}
-      {links.length > 0 && (
+      {!hideEditable && links.length > 0 && (
         <ReadField
           label="Ticket Dependencies"
           multiline
@@ -331,6 +331,15 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
   const [priority, setPriority] = useState<TicketPriority>(ticket.priority)
   const [dueDate, setDueDate] = useState(ticket.additional?.dueDate ?? '')
   const [dueTime, setDueTime] = useState(ticket.additional?.dueTime ?? '')
+  // Edit mode: On Breach, notify list and ticket dependencies (the deadline itself is edited in the header).
+  const additionalState = useTicketAdditional(title, ticket.additional)
+  const { setDueDate: syncDueDate, setDueTime: syncDueTime } = additionalState
+  useEffect(() => {
+    syncDueDate(dueDate)
+    syncDueTime(dueDate ? dueTime || DEFAULT_DUE_TIME : '')
+    // keep the breach validation in step with the header deadline
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dueDate, dueTime])
   const [typeKey, setTypeKey] = useState(ticket.type)
   const completed = isCompleted(ticket)
   const typeOptions = ticketTypes.filter((type) => type.key !== 'subtask' && (type.isActive || type.key === ticket.type))
@@ -362,8 +371,18 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
   const [saveResult, setSaveResult] = useState<{ ok: boolean; message: string } | null>(null)
   const saveDetails = async () => {
     if (!title.trim() || saving) return
+    if (!additionalState.validate()) {
+      setTab('additional')
+      setSaveResult({ ok: false, message: additionalState.breachError || 'Check the Additional tab: every linked ticket needs a relationship.' })
+      return
+    }
     setSaving(true)
+    const nextAdditional = { ...additionalState.toAdditional(), dueDate, dueTime: dueDate ? dueTime || DEFAULT_DUE_TIME : '' }
+    const additionalChanged =
+      JSON.stringify({ o: nextAdditional.onBreach, l: nextAdditional.links, u: nextAdditional.notifyUsers ?? [], e: nextAdditional.notifyEmails ?? [] }) !==
+      JSON.stringify({ o: ticket.additional?.onBreach ?? '', l: ticket.additional?.links ?? [], u: ticket.additional?.notifyUsers ?? [], e: ticket.additional?.notifyEmails ?? [] })
     const detailsChanged =
+      additionalChanged ||
       title.trim() !== ticket.title ||
       description.trim() !== ticket.description ||
       priority !== ticket.priority ||
@@ -378,7 +397,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
         title: title.trim(),
         description: description.trim(),
         priority,
-        additional: { onBreach: '', links: [], ...ticket.additional, dueDate, dueTime: dueDate ? dueTime || DEFAULT_DUE_TIME : '' },
+        additional: nextAdditional,
         ...(snapshotDraft ? { creationSnapshot: snapshotDraft } : {}),
       },
       me,
@@ -651,7 +670,17 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
         {tab === 'snapshot' && <SnapshotPanel ticket={ticket} editing={editing && canEdit && !isEarth} draft={snapshotDraft} onDraft={setSnapshotDraft} />}
         {tab === 'subtasks' && <SubtaskList subtasks={subtasks} onOpen={onOpenTicket} />}
         {tab === 'team' && <TicketTeamPanel ticket={ticket} me={me} />}
-        {tab === 'additional' && <AdditionalPanel ticket={ticket} />}
+        {tab === 'additional' &&
+          (editing && canEdit && !isSubtask ? (
+            <Stack spacing={3}>
+              <Box sx={{ minHeight: 320 }}>
+                <TicketAdditionalTab state={additionalState} fieldSx={fieldSx} menuProps={menuProps} hideDeadline excludeId={ticket.id} />
+              </Box>
+              <AdditionalPanel ticket={ticket} hideEditable />
+            </Stack>
+          ) : (
+            <AdditionalPanel ticket={ticket} />
+          ))}
         {tab === 'comments' && <TicketCommentThread ticket={ticket} me={me} onReply={setReplyTo} />}
         {tab === 'activity' && <TicketActivity ticket={ticket} />}
       </Box>

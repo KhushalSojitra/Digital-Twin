@@ -34,7 +34,7 @@ import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import SupervisorAccountRoundedIcon from '@mui/icons-material/SupervisorAccountRounded'
 import { useTickets } from '../../state/TicketsContext'
-import { PEOPLE_NAMES, userByName } from '../../auth/users'
+import { PEOPLE_NAMES, userByName, userName } from '../../auth/users'
 import type { TicketAdditional } from '../../data/tickets'
 
 export type BreachAction = 'fail' | 'escalate_reporter' | 'escalate_assignee' | 'notify_custom' | 'none'
@@ -71,14 +71,14 @@ const sameTitle = (a: string, b: string) => {
 }
 
 /** Local form state for the Additional tab. Lives in the layout so it survives tab switches. */
-export function useTicketAdditional(title: string) {
-  const [dueDate, setDueDateRaw] = useState('')
-  const [dueTime, setDueTime] = useState('')
-  const [onBreach, setOnBreach] = useState<BreachAction | ''>('')
-  const [links, setLinks] = useState<LinkedTicket[]>([])
+export function useTicketAdditional(title: string, initial?: TicketAdditional) {
+  const [dueDate, setDueDateRaw] = useState(initial?.dueDate ?? '')
+  const [dueTime, setDueTime] = useState(initial?.dueTime ?? '')
+  const [onBreach, setOnBreach] = useState<BreachAction | ''>((initial?.onBreach as BreachAction | '') ?? '')
+  const [links, setLinks] = useState<LinkedTicket[]>(() => (initial?.links ?? []).map((l) => ({ id: l.id, title: l.title, relation: l.relation })))
   /** "Notify Custom Users": people from the user list (display names) and extra email addresses. */
-  const [notifyPeople, setNotifyPeople] = useState<string[]>([])
-  const [notifyEmails, setNotifyEmails] = useState<string[]>([])
+  const [notifyPeople, setNotifyPeople] = useState<string[]>(() => (initial?.notifyUsers ?? []).map(userName))
+  const [notifyEmails, setNotifyEmails] = useState<string[]>(initial?.notifyEmails ?? [])
   const [attempted, setAttempted] = useState(false)
 
   const setDueDate = (value: string) => {
@@ -527,14 +527,18 @@ interface Props {
   state: TicketAdditionalState
   fieldSx: SxProps<Theme>
   menuProps: { sx: SxProps<Theme> }
+  /** The deadline is edited elsewhere (ticket header in edit mode). */
+  hideDeadline?: boolean
+  /** Ticket being edited, so it cannot be linked to itself. */
+  excludeId?: string
 }
 
-export default function TicketAdditionalTab({ state, fieldSx, menuProps }: Props) {
+export default function TicketAdditionalTab({ state, fieldSx, menuProps, hideDeadline = false, excludeId }: Props) {
   const uid = useId()
   const { tickets } = useTickets()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const linkedIds = new Set(state.links.map((l) => l.id))
-  const candidates = tickets.filter((t) => !linkedIds.has(t.id)).map((t) => ({ id: t.id, title: t.title }))
+  const candidates = tickets.filter((t) => !linkedIds.has(t.id) && t.id !== excludeId).map((t) => ({ id: t.id, title: t.title }))
   const breachId = `${uid}-breach-error`
 
   return (
@@ -592,7 +596,7 @@ export default function TicketAdditionalTab({ state, fieldSx, menuProps }: Props
             {state.onBreach === 'notify_custom' && <NotifyPicker state={state} fieldSx={fieldSx} />}
             {state.breachError && <FieldError id={breachId}>{state.breachError}</FieldError>}
           </Box>
-          <DeadlinePicker state={state} labelId={`${uid}-due-label`} />
+          {!hideDeadline && <DeadlinePicker state={state} labelId={`${uid}-due-label`} />}
         </Stack>
       </Box>
 

@@ -865,6 +865,7 @@ export default function TicketManageDialog({
   const stickyBg = dialogFill
   const tint = (rgba: string) => ({ ...dialogFill, backgroundImage: `linear-gradient(${rgba},${rgba}), ${dialogFill.backgroundImage}` })
   const headBg = dialogFill
+  const leftEdge = overflowX ? { boxShadow: (th: { palette: { divider: string } }) => `1px 0 0 ${th.palette.divider}` } : {}
   const edgeShadow = overflowX ? { boxShadow: (th: { palette: { divider: string } }) => `-1px 0 0 ${th.palette.divider}` } : {}
   const colSpan = shownColumns.length + 1
 
@@ -1066,10 +1067,17 @@ export default function TicketManageDialog({
         <>
           {config.layout === 'list' ? (
             <TableContainer ref={tableBoxRef} sx={{ flex: 1, minHeight: 0, borderTop: 1, borderColor: 'divider' }}>
-              <Table stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: '100%', width: 44 + 64 + shownColumns.reduce((n, c) => n + widthOf(c.state), 0) }}>
+              <Table stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: '100%', width: 48 + 64 + shownColumns.reduce((n, c) => n + widthOf(c.state), 0) }}>
+                <colgroup>
+                  <col style={{ width: 48 }} />
+                  {shownColumns.map(({ state }) => (
+                    <col key={state.id} style={{ width: widthOf(state) }} />
+                  ))}
+                  <col style={{ width: 64 }} />
+                </colgroup>
                 <TableHead>
                   <TableRow>
-                    <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 4, ...headBg, width: 44 }}>
+                    <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 4, ...headBg, ...leftEdge }}>
                       <Checkbox
                         size="small"
                         checked={allPageSelected}
@@ -1089,7 +1097,6 @@ export default function TicketManageDialog({
                           onDrop={() => dropCol(state.id)}
                           onDragEnd={() => setDragCol(null)}
                           sx={{
-                            width: widthOf(state),
                             position: 'relative',
                             py: 1,
                             px: 1.5,
@@ -1140,7 +1147,7 @@ export default function TicketManageDialog({
                     const isSel = selected.has(t.id)
                     return (
                       <TableRow key={t.id} hover selected={isSel}>
-                        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 2, ...(isSel ? tint('rgba(10,132,255,0.10)') : stickyBg), '.MuiTableRow-hover:hover > &': tint('rgba(128,128,128,0.08)') }}>
+                        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 2, ...(isSel ? tint('rgba(10,132,255,0.10)') : stickyBg), ...leftEdge, '.MuiTableRow-hover:hover > &': tint('rgba(128,128,128,0.08)') }}>
                           <Checkbox size="small" checked={isSel} onChange={(e) => toggleSelect([t.id], e.target.checked)} slotProps={{ input: { 'aria-label': `Select ${t.title}` } }} />
                         </TableCell>
                         {shownColumns.map(({ state, def }, index) => (

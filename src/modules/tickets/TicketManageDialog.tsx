@@ -591,10 +591,10 @@ export default function TicketManageDialog({
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
-  const tableBoxRef = useRef<HTMLDivElement | null>(null)
+  const [tableBox, tableBoxRef] = useState<HTMLDivElement | null>(null)
   const [overflowX, setOverflowX] = useState(false)
   useEffect(() => {
-    const el = tableBoxRef.current
+    const el = tableBox
     if (!el) return
     const check = () => setOverflowX(el.scrollWidth > el.clientWidth + 1)
     check()
@@ -602,7 +602,7 @@ export default function TicketManageDialog({
     ro.observe(el)
     if (el.firstElementChild) ro.observe(el.firstElementChild)
     return () => ro.disconnect()
-  }, [open, view, config.layout])
+  }, [tableBox])
   const widthOf = (c: ColumnState) => (liveWidth?.id === c.id ? liveWidth.width : c.width)
 
   const pageRowIds = pageItems.filter((i): i is { kind: 'row'; row: Ticket; depth: number } => i.kind === 'row').map((i) => i.row.id)

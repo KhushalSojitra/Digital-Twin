@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Dialog, useMediaQuery, useTheme } from '@mui/material'
 import { ticketDialogPaperSx } from '../../theme/hud'
-import { TICKETING_SYSTEM, UNASSIGNED, type Ticket, type TicketAdditional, type TicketPriority } from '../../data/tickets'
+import { DEFAULT_SNAPSHOT_CONFIG, TICKETING_SYSTEM, UNASSIGNED, type EarthView, type Ticket, type TicketAdditional, type TicketPriority } from '../../data/tickets'
 import { useTickets } from '../../state/TicketsContext'
 import { DEFAULT_TICKET_TYPE_KEY } from '../../data/ticketTypes'
 import TicketCreateLayout from '../tickets/TicketCreateLayout'
@@ -11,6 +11,8 @@ export interface EarthLocation {
   lng: number
   preview?: string | null
   view?: { zoom: number; pitch: number; bearing: number }
+  /** Full map camera of the preview, so the completion frame can repeat it. */
+  earthView?: EarthView
 }
 
 interface Props {
@@ -68,7 +70,13 @@ function CreateForm({ location, creator, onClose, onCreated, onPreviewClick }: O
         creator,
         platform: 'default',
         platformName: TICKETING_SYSTEM,
-        snapshotConfig: { captureCreation: false, captureCompletion: false, showInImprovementHistory: false },
+        // Same as camera tickets: the scene on screen is the creation snapshot; the same map view is
+        // captured again when the work is completed.
+        snapshotConfig: { ...DEFAULT_SNAPSHOT_CONFIG },
+        creationSnapshot:
+          location.preview && location.earthView
+            ? { src: location.preview, at: new Date().toISOString(), by: creator, yaw: 0, pitch: 0, earthView: location.earthView }
+            : undefined,
         lat: location.lat,
         lng: location.lng,
         additional,

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import {
   alpha,
   Box,
@@ -53,7 +53,7 @@ import TicketActionBar, { type ReplyTarget } from './TicketActionBar'
 import TicketActivity from './TicketActivity'
 import TicketCommentThread from './TicketCommentThread'
 import TicketTeamPanel from './TicketTeamPanel'
-import ImprovementVerification from './ImprovementVerification'
+import ImprovementVerification, { captureEarthAfter } from './ImprovementVerification'
 import SnapshotMarkup, { type MarkupShape } from './SnapshotMarkup'
 import { PriorityOption, fieldSx } from './TicketCreateLayout'
 import { BREACH_OPTIONS } from './TicketAdditionalTab'
@@ -310,7 +310,7 @@ function AdditionalPanel({ ticket }: { ticket: Ticket }) {
 
 export default function TicketDetailView({ ticket, me, canEdit, canChangeState, editing, initialTab, onClose, onOpenCamera, onOpenTicket }: Props) {
   const uid = useId()
-  const { updateDetails, tickets, resolveSubtasks, changeTicketType } = useTickets()
+  const { updateDetails, tickets, resolveSubtasks, changeTicketType, attachSnapshot } = useTickets()
   const { stateLabel, versionFor, ticketTypes, typeLabel } = useWorkflow()
   const ticketActions = useTicketActions(me)
   const isSubtask = Boolean(ticket.parentTicketId)
@@ -318,10 +318,12 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
   const subtasks = useMemo(() => tickets.filter((t) => t.parentTicketId === ticket.id), [tickets, ticket.id])
   const openSubtasks = subtasks.filter(isSubtaskOpen)
   // Sub-tasks have no camera or location, so they open on Comments instead of Snapshot.
-  // Earth tickets have no camera to photograph: no Snapshot tab, open on Team instead.
+  // Earth tickets photograph the map. Older Earth tickets were raised without snapshots: no Snapshot tab
+  // for those, they open on Team instead.
   const isEarth = ticket.source === 'EARTH' || !ticket.cameraId
+  const earthWithoutSnapshots = isEarth && !ticket.snapshots.before && !ticket.snapshotConfig.captureCreation
   const [tab, setTab] = useState<DetailTab>(
-    isSubtask && (initialTab === 'snapshot' || initialTab === 'additional') ? 'comments' : isEarth && initialTab === 'snapshot' ? 'team' : initialTab,
+    isSubtask && (initialTab === 'snapshot' || initialTab === 'additional') ? 'comments' : earthWithoutSnapshots && initialTab === 'snapshot' ? 'team' : initialTab,
   )
   const [closing, setClosing] = useState<{ action: WorkflowTransition; options?: RunOptions } | null>(null)
   const [title, setTitle] = useState(ticket.title)
@@ -333,6 +335,11 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
   const completed = isCompleted(ticket)
   const typeOptions = ticketTypes.filter((type) => type.key !== 'subtask' && (type.isActive || type.key === ticket.type))
   const [snapshotDraft, setSnapshotDraft] = useState<Snapshot | null>(null)
+  // Earth tickets: take the completion frame as soon as the work is completed (same map view as creation).
+  const completedNow = isCompleted(ticket)
+  useEffect(() => {
+    if (isEarth && completedNow && !ticket.snapshots.after) void captureEarthAfter(ticket, attachSnapshot)
+  }, [isEarth, completedNow, ticket, attachSnapshot])
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null)
   const next = canChangeState ? ticketActions.actionsFor(ticket) : []
   const currentStateLabel = stateLabel(ticket)
@@ -610,7 +617,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
           '& .MuiTab-root .MuiSvgIcon-root': { fontSize: 18 },
         }}
       >
-        {!isSubtask && !isEarth && <Tab value="snapshot" id={tabId('snapshot')} aria-controls={`${uid}-panel`} icon={<ImageOutlinedIcon />} iconPosition="start" label="Snapshot" />}
+        {!isSubtask && !earthWithoutSnapshots && <Tab value="snapshot" id={tabId('snapshot')} aria-controls={`${uid}-panel`} icon={<ImageOutlinedIcon />} iconPosition="start" label="Snapshot" />}
         {subtasks.length > 0 && (
           <Tab
             value="subtasks"
@@ -641,7 +648,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
         aria-labelledby={tabId(tab)}
         sx={{ px: { xs: 2, sm: 3.5 }, py: 2, flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}
       >
-        {tab === 'snapshot' && <SnapshotPanel ticket={ticket} editing={editing && canEdit} draft={snapshotDraft} onDraft={setSnapshotDraft} />}
+        {tab === 'snapshot' && <SnapshotPanel ticket={ticket} editing={editing && canEdit && !isEarth} draft={snapshotDraft} onDraft={setSnapshotDraft} />}
         {tab === 'subtasks' && <SubtaskList subtasks={subtasks} onOpen={onOpenTicket} />}
         {tab === 'team' && <TicketTeamPanel ticket={ticket} me={me} />}
         {tab === 'additional' && <AdditionalPanel ticket={ticket} />}

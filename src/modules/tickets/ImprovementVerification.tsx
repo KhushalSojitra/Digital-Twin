@@ -13,7 +13,28 @@ import { formatDateTime, formatDuration } from '../../utils/format'
 import { useTickets } from '../../state/TicketsContext'
 import { renderSnapshot } from './snapshotRenderer'
 import { useCapture } from './captureContext'
+import { renderEarthSnapshot } from '../earth/earthSnapshot'
 import { snapshotFraming } from './snapshotFraming'
+
+const earthInFlight = new Set<string>()
+
+/**
+ * Earth tickets: render the creation frame's map camera again (same centre, zoom, pitch, bearing and size)
+ * and store it as the completion snapshot. Runs once per ticket per page.
+ */
+export async function captureEarthAfter(ticket: Ticket, attachSnapshot: (id: string, slot: 'before' | 'after', snapshot: Snapshot) => void) {
+  if (ticket.source !== 'EARTH' || ticket.snapshots.after || !ticket.snapshotConfig.captureCompletion) return
+  if (earthInFlight.has(ticket.id)) return
+  const view = ticket.snapshots.before?.earthView
+  if (!view) return
+  earthInFlight.add(ticket.id)
+  try {
+    const src = await renderEarthSnapshot(view, { lat: ticket.lat, lng: ticket.lng })
+    if (src) attachSnapshot(ticket.id, 'after', { src, at: ticket.completedAt ?? new Date().toISOString(), by: ticket.completion?.by ?? ticket.assignee, yaw: 0, pitch: 0, earthView: view })
+  } finally {
+    earthInFlight.delete(ticket.id)
+  }
+}
 
 /** Before / after proof for a completed ticket, rendered from the camera that raised it. */
 export default function ImprovementVerification({ ticket }: { ticket: Ticket }) {
@@ -26,7 +47,12 @@ export default function ImprovementVerification({ ticket }: { ticket: Ticket }) 
   // Historical tickets carry no stored frames. Grab them from the camera when it is open,
   // and fall back to rendering the site panorama off-screen when it is not.
   useEffect(() => {
-    if (!site || !isCompleted(ticket)) return
+    if (ticket.source !== 'EARTH' || !isCompleted(ticket) || after) return
+    void captureEarthAfter(ticket, attachSnapshot)
+  }, [ticket, after, attachSnapshot])
+
+  useEffect(() => {
+    if (ticket.source === 'EARTH' || !site || !isCompleted(ticket)) return
     let cancelled = false
     // Both frames use the creation framing (camera view + the creator's zoom/position) so they match.
     const view = snapshotFraming(ticket)

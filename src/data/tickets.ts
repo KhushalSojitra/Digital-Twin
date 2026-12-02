@@ -93,6 +93,18 @@ export interface PinView {
   fov: number
 }
 
+/** Map camera an Earth snapshot was taken with, so the completion frame can repeat it exactly. */
+export interface EarthView {
+  lat: number
+  lng: number
+  zoom: number
+  pitch: number
+  bearing: number
+  /** Map canvas size in CSS pixels when the frame was taken. */
+  width: number
+  height: number
+}
+
 export interface Snapshot {
   /** Data URL of the frame grabbed from the camera. */
   src: string
@@ -105,6 +117,8 @@ export interface Snapshot {
   cameraId?: string
   /** View the frame shows. */
   view?: PinView
+  /** Earth tickets: the map camera the frame shows. */
+  earthView?: EarthView
   /** Unmarked frame, kept once markup has been applied so the markup stays editable. */
   original?: string
   /** Markup shapes drawn over `original`. */
@@ -205,6 +219,7 @@ export type NewEarthTicketInput = Pick<
   followers?: string[]
   snapshotConfig: SnapshotConfig
   additional?: TicketAdditional
+  creationSnapshot?: Snapshot
 }
 
 export type TicketCreateInput = NewTicketInput | NewEarthTicketInput
@@ -312,7 +327,7 @@ export function createEarthTicket(input: NewEarthTicketInput, id = `OE-${crypto.
     comments: [],
     createdAt: now,
     updatedAt: now,
-    snapshots: {},
+    snapshots: input.creationSnapshot ? { before: input.creationSnapshot } : {},
     snapshotConfig: input.snapshotConfig,
     additional: input.additional,
     timeline,

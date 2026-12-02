@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import * as maplibregl from 'maplibre-gl'
-import type { MapSourceDataEvent, StyleSpecification } from 'maplibre-gl'
+import type { MapSourceDataEvent } from 'maplibre-gl'
+import { SATELLITE_STYLE } from './earthStyle'
+import { captureLiveEarth } from './earthSnapshot'
 import { Box, Chip, CircularProgress, Fab, Paper, Stack, Tooltip, Typography } from '@mui/material'
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded'
 import CloudOffRoundedIcon from '@mui/icons-material/CloudOffRounded'
@@ -9,7 +11,7 @@ import { HOME_LOCATION, SITES, siteCenter, type CameraSite } from '../../data/ca
 import CameraPin from './CameraPin'
 import TicketPin from './TicketPin'
 import TicketCluster from './TicketCluster'
-import type { Ticket } from '../../data/tickets'
+import type { EarthView, Ticket } from '../../data/tickets'
 
 /** Below this zoom the site labels collapse to the short name only. */
 const LABEL_ZOOM = 15.6
@@ -42,7 +44,7 @@ interface Props {
   focusLocation?: { lat: number; lng: number; zoom: number; pitch: number; bearing: number; nonce: number } | null
   /** While true the next map click is reported through onPickLocation instead of panning. */
   pickMode?: boolean
-  onPickLocation?: (location: { lat: number; lng: number; preview: string | null; view: { zoom: number; pitch: number; bearing: number } }) => void
+  onPickLocation?: (location: { lat: number; lng: number; preview: string | null; view: { zoom: number; pitch: number; bearing: number }; earthView: EarthView }) => void
   /** Location of a ticket being drafted; rendered as a temporary marker. */
   draft?: { lat: number; lng: number } | null
 }
@@ -55,27 +57,6 @@ interface TicketMarkerEntry {
   overlay: TicketOverlay
   marker: maplibregl.Marker
   el: HTMLDivElement
-}
-
-const SATELLITE_STYLE: StyleSpecification = {
-  version: 8,
-  projection: { type: 'globe' },
-  sky: {
-    'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0],
-  },
-  sources: {
-    satellite: {
-      type: 'raster',
-      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
-    },
-  },
-  layers: [
-    { id: 'background', type: 'background', paint: { 'background-color': '#05070c' } },
-    { id: 'satellite', type: 'raster', source: 'satellite', paint: { 'raster-fade-duration': 200 } },
-  ],
 }
 
 interface MarkerEntry {
@@ -161,8 +142,10 @@ export default function EarthMap({
       onPickRef.current?.({
         lat: e.lngLat.lat,
         lng: e.lngLat.lng,
-        preview: map.getCanvas().toDataURL('image/jpeg', 0.88),
-        view: { zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() },
+        ...(() => {
+          const shot = captureLiveEarth(map, { lat: e.lngLat.lat, lng: e.lngLat.lng })
+          return { preview: shot.src, view: { zoom: shot.view.zoom, pitch: shot.view.pitch, bearing: shot.view.bearing }, earthView: shot.view }
+        })(),
       })
     })
 

@@ -19,6 +19,7 @@ import {
   type LifecycleState,
   type PinView,
   type Snapshot,
+  type EarthView,
   type Ticket,
   type TicketAdditional,
   type TicketCreateInput,
@@ -136,6 +137,14 @@ function pinViewFromDatabase(value: unknown): PinView | undefined {
   return [yaw, pitch, fov].every(Number.isFinite) ? { yaw, pitch, fov } : undefined
 }
 
+function earthViewFromDatabase(value: unknown): EarthView | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const v = value as DatabaseRow
+  const n = (k: string) => (typeof v[k] === 'number' && Number.isFinite(v[k]) ? (v[k] as number) : NaN)
+  const view = { lat: n('lat'), lng: n('lng'), zoom: n('zoom'), pitch: n('pitch'), bearing: n('bearing'), width: n('width'), height: n('height') }
+  return Object.values(view).every((x) => !Number.isNaN(x)) ? view : undefined
+}
+
 function snapshotFromDatabase(value: unknown): Snapshot | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
   const snapshot = value as DatabaseRow
@@ -148,6 +157,7 @@ function snapshotFromDatabase(value: unknown): Snapshot | undefined {
     pitch: numberValue(snapshot.pitch, 0),
     ...(typeof snapshot.cameraId === 'string' ? { cameraId: snapshot.cameraId } : {}),
     ...(pinViewFromDatabase(snapshot.view) ? { view: pinViewFromDatabase(snapshot.view) } : {}),
+    ...(earthViewFromDatabase(snapshot.earthView) ? { earthView: earthViewFromDatabase(snapshot.earthView) } : {}),
     ...(typeof snapshot.original === 'string' ? { original: snapshot.original } : {}),
     ...(Array.isArray(snapshot.markup) ? { markup: snapshot.markup } : {}),
   }

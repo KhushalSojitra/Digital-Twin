@@ -13,11 +13,11 @@ import {
   TextField,
   Tooltip,
   Typography,
-  type Theme,
   Alert,
   Snackbar,
 } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
@@ -38,6 +38,7 @@ import {
   type Snapshot,
   type Ticket,
   type TicketPriority,
+  type TicketAdditional,
 } from '../../data/tickets'
 import { formatDateTime } from '../../utils/format'
 import { useTickets } from '../../state/TicketsContext'
@@ -45,7 +46,6 @@ import { useWorkflow } from '../../state/WorkflowContext'
 import { useTicketActions, type RunOptions } from './WorkflowActions'
 import type { WorkflowTransition } from '../../data/workflows'
 import { SlaBreachedChip } from './SlaBreachedChip'
-import { userName } from '../../auth/users'
 import { CloseWithSubtasksDialog, isSubtaskOpen, ParentTicketLink, SubtaskList } from './TicketSubtasks'
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
 import TicketWorkflowButton from './TicketWorkflowButton'
@@ -56,12 +56,12 @@ import TicketTeamPanel from './TicketTeamPanel'
 import ImprovementVerification, { captureEarthAfter } from './ImprovementVerification'
 import SnapshotMarkup, { type MarkupShape } from './SnapshotMarkup'
 import { PriorityOption, fieldSx } from './TicketCreateLayout'
-import TicketAdditionalTab, { BREACH_OPTIONS, useTicketAdditional } from './TicketAdditionalTab'
+import TicketAdditionalTab, { TicketAdditionalReadOnly, useTicketAdditional } from './TicketAdditionalTab'
 import { closeButtonSx, dialogIconSx, toolButtonSx } from '../../components/ui/figma'
 import { TOKENS } from '../../theme/theme'
 import TicketManagementIcon from '../../components/icons/TicketManagementIcon'
 
-export type DetailTab = 'snapshot' | 'subtasks' | 'team' | 'additional' | 'comments' | 'activity'
+export type DetailTab = 'snapshot' | 'subtasks' | 'team' | 'additional' | 'more' | 'comments' | 'activity'
 
 interface Props {
   ticket: Ticket
@@ -88,11 +88,6 @@ const overlayButtonSx = {
   bgcolor: 'rgba(8, 12, 20, 0.5)',
   backdropFilter: 'blur(6px)',
   '&:hover': { bgcolor: 'rgba(8, 12, 20, 0.65)' },
-}
-
-function formatDueDate(value: string) {
-  const [year, month, day] = value.split('-')
-  return year && month && day ? `${day}-${month}-${year}` : value
 }
 
 function SnapshotPanel({
@@ -269,15 +264,12 @@ function ReadField({ label, value, copy, multiline }: { label: string; value: st
   )
 }
 
-function AdditionalPanel({ ticket, hideEditable = false }: { ticket: Ticket; hideEditable?: boolean }) {
+/** More Info tab: where and how the ticket was raised (read-only). */
+function MoreInfoPanel({ ticket }: { ticket: Ticket }) {
   const coords = ticket.cameraId
     ? `P ${ticket.yaw.toFixed(1)}° · T ${ticket.pitch.toFixed(1)}° · Z ${ticket.zoom.toFixed(1)}×`
     : `${ticket.lat.toFixed(5)}, ${ticket.lng.toFixed(5)}`
   const site = ticket.siteId ? siteName(ticket.siteId) : ''
-  const breach = BREACH_OPTIONS.find((o) => o.value === ticket.additional?.onBreach)?.label
-  const links = ticket.additional?.links ?? []
-  const relationLabel = (relation: string) => (relation === 'blocks' ? 'Blocks this ticket' : relation === 'blocked_by' ? 'Blocked by this ticket' : '')
-
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 3, pt: 1 }}>
       <ReadField label="Source" value={TICKET_SOURCE_LABEL[ticket.source]} />
@@ -289,21 +281,7 @@ function AdditionalPanel({ ticket, hideEditable = false }: { ticket: Ticket; hid
       <ReadField label="Inspection Management System" value={ticket.platformName ?? TICKETING_SYSTEM} />
       <ReadField label="Created" value={formatDateTime(ticket.createdAt)} />
       <ReadField label="Completed" value={ticket.completedAt ? formatDateTime(ticket.completedAt) : '—'} />
-      {!hideEditable && breach && <ReadField label="On Breach" value={breach} />}
-      {!hideEditable && ticket.additional?.onBreach === 'notify_custom' && (
-        <ReadField
-          label="Notify on Breach"
-          value={[...(ticket.additional.notifyUsers ?? []).map(userName), ...(ticket.additional.notifyEmails ?? [])].join(', ') || '—'}
-        />
-      )}
       {ticket.slaBreachedAt && <ReadField label="SLA Breached" value={formatDateTime(ticket.slaBreachedAt)} />}
-      {!hideEditable && links.length > 0 && (
-        <ReadField
-          label="Ticket Dependencies"
-          multiline
-          value={links.map((l) => `${l.title}${relationLabel(l.relation) ? ` — ${relationLabel(l.relation)}` : ''}`).join('\n')}
-        />
-      )}
     </Box>
   )
 }
@@ -329,17 +307,8 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
   const [title, setTitle] = useState(ticket.title)
   const [description, setDescription] = useState(ticket.description)
   const [priority, setPriority] = useState<TicketPriority>(ticket.priority)
-  const [dueDate, setDueDate] = useState(ticket.additional?.dueDate ?? '')
-  const [dueTime, setDueTime] = useState(ticket.additional?.dueTime ?? '')
-  // Edit mode: On Breach, notify list and ticket dependencies (the deadline itself is edited in the header).
+  // Additional tab (same as when creating): deadline, On Breach, notify list and ticket dependencies.
   const additionalState = useTicketAdditional(title, ticket.additional)
-  const { setDueDate: syncDueDate, setDueTime: syncDueTime } = additionalState
-  useEffect(() => {
-    syncDueDate(dueDate)
-    syncDueTime(dueDate ? dueTime || DEFAULT_DUE_TIME : '')
-    // keep the breach validation in step with the header deadline
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dueDate, dueTime])
   const [typeKey, setTypeKey] = useState(ticket.type)
   const completed = isCompleted(ticket)
   const typeOptions = ticketTypes.filter((type) => type.key !== 'subtask' && (type.isActive || type.key === ticket.type))
@@ -377,17 +346,21 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
       return
     }
     setSaving(true)
-    const nextAdditional = { ...additionalState.toAdditional(), dueDate, dueTime: dueDate ? dueTime || DEFAULT_DUE_TIME : '' }
-    const additionalChanged =
-      JSON.stringify({ o: nextAdditional.onBreach, l: nextAdditional.links, u: nextAdditional.notifyUsers ?? [], e: nextAdditional.notifyEmails ?? [] }) !==
-      JSON.stringify({ o: ticket.additional?.onBreach ?? '', l: ticket.additional?.links ?? [], u: ticket.additional?.notifyUsers ?? [], e: ticket.additional?.notifyEmails ?? [] })
+    const nextAdditional = additionalState.toAdditional()
+    const norm = (a?: TicketAdditional) => ({
+      d: a?.dueDate ?? '',
+      t: a?.dueDate ? a?.dueTime || DEFAULT_DUE_TIME : '',
+      o: a?.onBreach ?? '',
+      l: a?.links ?? [],
+      u: a?.notifyUsers ?? [],
+      e: a?.notifyEmails ?? [],
+    })
+    const additionalChanged = JSON.stringify(norm(nextAdditional)) !== JSON.stringify(norm(ticket.additional))
     const detailsChanged =
       additionalChanged ||
       title.trim() !== ticket.title ||
       description.trim() !== ticket.description ||
       priority !== ticket.priority ||
-      dueDate !== (ticket.additional?.dueDate ?? '') ||
-      (dueDate ? dueTime || DEFAULT_DUE_TIME : '') !== (ticket.additional?.dueDate ? ticket.additional?.dueTime ?? '' : '') ||
       Boolean(snapshotDraft)
     const typeChanged = !isSubtask && typeKey !== ticket.type
     try {
@@ -411,11 +384,6 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
     }
   }
 
-  const onDueDateChange = (value: string) => {
-    setDueDate(value)
-    if (!value) setDueTime('')
-    else if (!dueTime) setDueTime(DEFAULT_DUE_TIME)
-  }
 
   const tabId = (value: DetailTab) => `${uid}-tab-${value}`
 
@@ -523,49 +491,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
           slotProps={{ input: { readOnly: !editing }, inputLabel: { shrink: true } }}
           sx={{ ...fieldSx, flex: '1 1 260px', minWidth: 0 }}
         />
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, flexShrink: 0, width: { xs: '100%', md: 'auto' } }}>
-          <Box sx={{ display: 'flex', gap: 2 }}>
-            {editing ? (
-              <>
-                <TextField
-                  variant="outlined"
-                  label="Due Date"
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => onDueDateChange(e.target.value)}
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  sx={{ ...fieldSx, width: 172, flexShrink: 0, '& input': { colorScheme: (t: Theme) => t.palette.mode } }}
-                />
-                <TextField
-                  variant="outlined"
-                  label="Due Time"
-                  type="time"
-                  value={dueTime}
-                  disabled={!dueDate}
-                  onChange={(e) => setDueTime(e.target.value)}
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  sx={{ ...fieldSx, width: 132, flexShrink: 0, '& input': { colorScheme: (t: Theme) => t.palette.mode } }}
-                />
-              </>
-            ) : (
-              <>
-                <TextField
-                  variant="outlined"
-                  label="Due Date"
-                  value={dueDate ? formatDueDate(dueDate) : '—'}
-                  slotProps={{ input: { readOnly: true }, inputLabel: { shrink: true } }}
-                  sx={{ ...fieldSx, width: 172, flexShrink: 0 }}
-                />
-                <TextField
-                  variant="outlined"
-                  label="Due Time"
-                  value={dueDate && dueTime ? dueTime : '—'}
-                  slotProps={{ input: { readOnly: true }, inputLabel: { shrink: true } }}
-                  sx={{ ...fieldSx, width: 132, flexShrink: 0 }}
-                />
-              </>
-            )}
-          </Box>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, flexShrink: 0, width: { xs: '100%', md: 280 } }}>
           {editing && !isSubtask ? (
             <TextField
               select
@@ -599,17 +525,17 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
               sx={fieldSx}
             />
           )}
+          {editing && canEdit && (
+            <Button
+              variant="contained"
+              onClick={() => void saveDetails()}
+              disabled={!title.trim() || saving}
+              sx={{ minHeight: 36, alignSelf: 'stretch' }}
+            >
+              {saving ? 'Saving…' : 'Save details'}
+            </Button>
+          )}
         </Box>
-        {editing && canEdit && (
-          <Button
-            variant="contained"
-            onClick={() => void saveDetails()}
-            disabled={!title.trim() || saving}
-            sx={{ flexShrink: 0, minHeight: 34, alignSelf: 'center' }}
-          >
-            {saving ? 'Saving…' : 'Save details'}
-          </Button>
-        )}
         <Snackbar
           open={Boolean(saveResult)}
           autoHideDuration={saveResult?.ok ? 2500 : 6000}
@@ -650,6 +576,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
         <Tab value="team" id={tabId('team')} aria-controls={`${uid}-panel`} icon={<GroupOutlinedIcon />} iconPosition="start" label="Team" />
         {/* Sub-tasks show Team, Comments and Activity only (spec §8.2). */}
         {!isSubtask && <Tab value="additional" id={tabId('additional')} aria-controls={`${uid}-panel`} icon={<TuneRoundedIcon />} iconPosition="start" label="Additional" />}
+        {!isSubtask && <Tab value="more" id={tabId('more')} aria-controls={`${uid}-panel`} icon={<InfoOutlinedIcon />} iconPosition="start" label="More Info" />}
         <Tab
           value="comments"
           id={tabId('comments')}
@@ -671,16 +598,12 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
         {tab === 'subtasks' && <SubtaskList subtasks={subtasks} onOpen={onOpenTicket} />}
         {tab === 'team' && <TicketTeamPanel ticket={ticket} me={me} />}
         {tab === 'additional' &&
-          (editing && canEdit && !isSubtask ? (
-            <Stack spacing={3}>
-              <Box sx={{ minHeight: 320 }}>
-                <TicketAdditionalTab state={additionalState} fieldSx={fieldSx} menuProps={menuProps} hideDeadline excludeId={ticket.id} />
-              </Box>
-              <AdditionalPanel ticket={ticket} hideEditable />
-            </Stack>
+          (editing && canEdit ? (
+            <TicketAdditionalTab state={additionalState} fieldSx={fieldSx} menuProps={menuProps} excludeId={ticket.id} />
           ) : (
-            <AdditionalPanel ticket={ticket} />
+            <TicketAdditionalReadOnly additional={ticket.additional} fieldSx={fieldSx} onOpenTicket={onOpenTicket} />
           ))}
+        {tab === 'more' && <MoreInfoPanel ticket={ticket} />}
         {tab === 'comments' && <TicketCommentThread ticket={ticket} me={me} onReply={setReplyTo} />}
         {tab === 'activity' && <TicketActivity ticket={ticket} />}
       </Box>

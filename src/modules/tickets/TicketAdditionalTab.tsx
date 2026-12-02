@@ -718,3 +718,157 @@ function NotifyPicker({ state, fieldSx }: { state: TicketAdditionalState; fieldS
     </Box>
   )
 }
+
+/** Read-only value box styled like the form fields. */
+function ReadValue({ label, value, fieldSx }: { label: string; value: ReactNode; fieldSx: SxProps<Theme> }) {
+  return (
+    <FormControl fullWidth sx={fieldSx}>
+      <InputLabel shrink sx={{ position: 'absolute' }}>
+        {label}
+      </InputLabel>
+      <Box
+        sx={(t: Theme) => ({
+          minHeight: 40,
+          px: 1.75,
+          py: 1,
+          mt: 0,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          borderRadius: '12px',
+          border: `1px solid ${alpha(t.palette.text.primary, 0.14)}`,
+          fontSize: 14,
+        })}
+      >
+        {value}
+      </Box>
+    </FormControl>
+  )
+}
+
+/**
+ * The Additional tab when the ticket is only viewed: the same two cards as when creating it (Deadline &
+ * Action, Ticket Dependencies), showing the saved values.
+ */
+export function TicketAdditionalReadOnly({
+  additional,
+  fieldSx,
+  onOpenTicket,
+}: {
+  additional?: TicketAdditional
+  fieldSx: SxProps<Theme>
+  onOpenTicket?: (id: string) => void
+}) {
+  const breach = BREACH_OPTIONS.find((o) => o.value === additional?.onBreach)
+  const links = additional?.links ?? []
+  const due = additional?.dueDate
+    ? (() => {
+        const [y, m, d] = additional.dueDate.split('-').map(Number)
+        const date = new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+        return `${date}, ${additional.dueTime || DEFAULT_DUE_TIME}`
+      })()
+    : ''
+  const notify = [...(additional?.notifyUsers ?? []).map(userName), ...(additional?.notifyEmails ?? [])]
+  return (
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 5fr) minmax(0, 7fr)' }, gap: 2, alignItems: 'stretch', height: '100%' }}>
+      <Box component="section" sx={cardSx}>
+        <SectionHeading icon={<ScheduleRoundedIcon />}>Deadline &amp; Action</SectionHeading>
+        <Stack spacing={2.5} sx={{ mt: 2 }}>
+          <ReadValue
+            label="On Breach"
+            fieldSx={fieldSx}
+            value={
+              breach ? (
+                <>
+                  <Box aria-hidden sx={{ display: 'grid', placeItems: 'center', color: 'text.secondary', '& .MuiSvgIcon-root': { fontSize: 20 } }}>
+                    {breach.icon}
+                  </Box>
+                  {breach.label}
+                </>
+              ) : (
+                <Typography component="span" color="text.secondary" sx={{ fontSize: 14 }}>
+                  No action
+                </Typography>
+              )
+            }
+          />
+          {additional?.onBreach === 'notify_custom' && (
+            <ReadValue label="Notify" fieldSx={fieldSx} value={notify.length ? notify.join(', ') : '—'} />
+          )}
+          <ReadValue
+            label="Due Date & Time"
+            fieldSx={fieldSx}
+            value={
+              due || (
+                <Typography component="span" color="text.secondary" sx={{ fontSize: 14 }}>
+                  No deadline set
+                </Typography>
+              )
+            }
+          />
+        </Stack>
+      </Box>
+      <Box component="section" sx={cardSx}>
+        <SectionHeading icon={<LinkRoundedIcon />}>Ticket Dependencies</SectionHeading>
+        {links.length === 0 ? (
+          <Box
+            sx={{
+              mt: 1.5,
+              flex: 1,
+              justifyContent: 'center',
+              px: 2,
+              py: 1.5,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 0.25,
+              textAlign: 'center',
+              borderRadius: '12px',
+              border: '1px dashed',
+              borderColor: (t: Theme) => alpha(t.palette.text.primary, 0.22),
+              color: 'text.secondary',
+            }}
+          >
+            <LinkRoundedIcon aria-hidden sx={{ fontSize: 28, opacity: 0.7 }} />
+            <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>No linked tickets</Typography>
+            <Typography variant="caption">Edit the ticket to link related tickets.</Typography>
+          </Box>
+        ) : (
+          <Stack spacing={0.75} sx={{ mt: 1.25 }}>
+            {links.map((link) => (
+              <Box
+                key={link.id}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.25,
+                  py: 1,
+                  px: 1.25,
+                  borderRadius: '12px',
+                  border: 1,
+                  borderColor: 'divider',
+                  bgcolor: (t: Theme) => alpha(t.palette.text.primary, 0.03),
+                }}
+              >
+                <DescriptionOutlinedIcon aria-hidden sx={{ fontSize: 22, color: 'text.secondary', flexShrink: 0 }} />
+                <Typography
+                  noWrap
+                  title={link.title}
+                  onClick={onOpenTicket ? () => onOpenTicket(link.id) : undefined}
+                  sx={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, cursor: onOpenTicket ? 'pointer' : 'default', '&:hover': onOpenTicket ? { color: 'primary.main' } : {} }}
+                >
+                  {link.title}
+                </Typography>
+                {link.relation && (
+                  <Box component="span" sx={{ flexShrink: 0, px: 1, py: 0.25, borderRadius: '999px', fontSize: 12, fontWeight: 600, border: 1, borderColor: 'divider', color: 'text.secondary' }}>
+                    {RELATION_OPTIONS.find((o) => o.value === link.relation)?.label}
+                  </Box>
+                )}
+              </Box>
+            ))}
+          </Stack>
+        )}
+      </Box>
+    </Box>
+  )
+}

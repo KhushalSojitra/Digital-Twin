@@ -5,6 +5,8 @@ import { DEFAULT_SNAPSHOT_CONFIG, TICKETING_SYSTEM, UNASSIGNED, type EarthView, 
 import { useTickets } from '../../state/TicketsContext'
 import { DEFAULT_TICKET_TYPE_KEY } from '../../data/ticketTypes'
 import TicketCreateLayout from '../tickets/TicketCreateLayout'
+import { NO_ADJUST, type SnapshotAdjust } from '../tickets/snapshotFraming'
+import { renderEarthAdjusted } from './earthSnapshot'
 
 export interface EarthLocation {
   lat: number
@@ -20,10 +22,9 @@ interface Props {
   creator: string
   onClose: () => void
   onCreated: (ticket: Ticket) => void
-  onPreviewClick?: (location: EarthLocation) => void
 }
 
-export default function EarthTicketCreateDialog({ location, creator, onClose, onCreated, onPreviewClick }: Props) {
+export default function EarthTicketCreateDialog({ location, creator, onClose, onCreated }: Props) {
   const theme = useTheme()
   const isXs = useMediaQuery(theme.breakpoints.down('sm'))
   return (
@@ -36,12 +37,12 @@ export default function EarthTicketCreateDialog({ location, creator, onClose, on
       sx={{ zIndex: (t) => t.zIndex.modal + 4 }}
       slotProps={{ paper: { sx: ticketDialogPaperSx } }}
     >
-      {location && <CreateForm key={`${location.lat}:${location.lng}`} location={location} creator={creator} onClose={onClose} onCreated={onCreated} onPreviewClick={onPreviewClick} />}
+      {location && <CreateForm key={`${location.lat}:${location.lng}`} location={location} creator={creator} onClose={onClose} onCreated={onCreated} />}
     </Dialog>
   )
 }
 
-function CreateForm({ location, creator, onClose, onCreated, onPreviewClick }: Omit<Props, 'location'> & { location: EarthLocation }) {
+function CreateForm({ location, creator, onClose, onCreated }: Omit<Props, 'location'> & { location: EarthLocation }) {
   const { addTicket } = useTickets()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -51,6 +52,24 @@ function CreateForm({ location, creator, onClose, onCreated, onPreviewClick }: O
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [ticketType, setTicketType] = useState(DEFAULT_TICKET_TYPE_KEY)
+  // Snapshot = the map scene on screen; "Adjust view" re-renders the map at the chosen zoom / centre.
+  const [snapshotAdjust, setSnapshotAdjust] = useState<SnapshotAdjust>(NO_ADJUST)
+  const [snapshotPreview, setSnapshotPreview] = useState<string | null>(location.preview ?? null)
+  const [snapshotView, setSnapshotView] = useState(location.earthView)
+  const [adjusting, setAdjusting] = useState(false)
+  const adjustSnapshot = (adjust: SnapshotAdjust) => {
+    setSnapshotAdjust(adjust)
+    if (!location.earthView) return
+    setAdjusting(true)
+    void renderEarthAdjusted(location.earthView, adjust, { lat: location.lat, lng: location.lng })
+      .then((r) => {
+        if (r.src) {
+          setSnapshotPreview(r.src)
+          setSnapshotView(r.view)
+        }
+      })
+      .finally(() => setAdjusting(false))
+  }
 
   const submit = async (e: FormEvent, additional?: TicketAdditional) => {
     e.preventDefault()
@@ -74,8 +93,8 @@ function CreateForm({ location, creator, onClose, onCreated, onPreviewClick }: O
         // captured again when the work is completed.
         snapshotConfig: { ...DEFAULT_SNAPSHOT_CONFIG },
         creationSnapshot:
-          location.preview && location.earthView
-            ? { src: location.preview, at: new Date().toISOString(), by: creator, yaw: 0, pitch: 0, earthView: location.earthView }
+          snapshotPreview && snapshotView
+            ? { src: snapshotPreview, at: new Date().toISOString(), by: creator, yaw: 0, pitch: 0, earthView: snapshotView }
             : undefined,
         lat: location.lat,
         lng: location.lng,
@@ -103,12 +122,15 @@ function CreateForm({ location, creator, onClose, onCreated, onPreviewClick }: O
       assignee={assignee}
       onAssigneeChange={setAssignee}
       touched={touched}
-      snapshot={{ mode: 'unavailable' }}
-      snapshotPreview={location.preview}
-      onSnapshotClick={location.view ? () => onPreviewClick?.(location) : undefined}
+      snapshot={{ mode: 'locked-on' }}
+      snapshotPreview={snapshotPreview}
+      snapshotBase={location.preview ?? null}
+      snapshotAdjust={snapshotAdjust}
+      snapshotAspect={location.earthView ? location.earthView.width / location.earthView.height : undefined}
+      onSnapshotAdjust={location.preview && location.earthView ? adjustSnapshot : undefined}
       activity={[]}
       error={error}
-      isSubmitting={isSubmitting}
+      isSubmitting={isSubmitting || adjusting}
       onSubmit={submit}
       onClose={onClose}
       ticketType={ticketType}

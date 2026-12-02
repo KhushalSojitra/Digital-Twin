@@ -19,13 +19,15 @@ interface Props {
   initial: SnapshotAdjust
   onCancel: () => void
   onSave: (adjust: SnapshotAdjust) => void
+  /** Width / height of the picture (camera frames are 8:5). */
+  aspect?: number
 }
 
 /**
  * Zoom and position the creation snapshot (no free crop: the frame keeps the camera's shape).
  * The result is saved as a framing, so the completion snapshot is captured over exactly the same area.
  */
-export default function SnapshotFrame({ src, initial, onCancel, onSave }: Props) {
+export default function SnapshotFrame({ src, initial, onCancel, onSave, aspect = SNAPSHOT_ASPECT }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ x: number; y: number; u: number; v: number } | null>(null)
   const [width, setWidth] = useState(0)
@@ -41,7 +43,7 @@ export default function SnapshotFrame({ src, initial, onCancel, onSave }: Props)
     return () => observer.disconnect()
   }, [])
 
-  const height = width / SNAPSHOT_ASPECT
+  const height = width / aspect
 
   /** Keeps the visible area inside the picture for the given zoom. */
   const fit = (next: SnapshotAdjust): SnapshotAdjust => {

@@ -319,10 +319,6 @@ export default function EarthModule() {
           location={createAt}
           creator={me}
           onClose={() => setCreateAt(null)}
-          onPreviewClick={(location) => {
-            setEarthFocus(location.view ? { lat: location.lat, lng: location.lng, ...location.view, nonce: Date.now() } : null)
-            setCreateAt(null)
-          }}
           onCreated={(ticket) => {
             setEarthFocus(createAt?.view ? { lat: ticket.lat, lng: ticket.lng, ...createAt.view, nonce: Date.now() } : null)
             setCreateAt(null)

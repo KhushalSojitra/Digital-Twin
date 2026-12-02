@@ -85,6 +85,8 @@ interface Props {
   /** Snapshot as captured from the camera view, before the user's zoom/position adjustment. */
   snapshotBase?: string | null
   snapshotAdjust?: SnapshotAdjust
+  /** Width / height of the snapshot picture (camera frames are 8:5; Earth frames follow the map). */
+  snapshotAspect?: number
   /** Saves the user's zoom/position; the parent re-captures the snapshot at that framing. */
   onSnapshotAdjust?: (adjust: SnapshotAdjust) => void
   onMarkupChange?: (image: string | null) => void
@@ -351,6 +353,7 @@ export default function TicketCreateLayout({
   snapshotPreview,
   snapshotBase,
   snapshotAdjust = NO_ADJUST,
+  snapshotAspect,
   onSnapshotAdjust,
   onMarkupChange,
   onSnapshotClick,
@@ -642,7 +645,7 @@ export default function TicketCreateLayout({
             </Stack>
 
             {cropMode === 'panel' && snapshotOn && canAdjust && snapshotBase ? (
-              <SnapshotFrame src={snapshotBase} initial={snapshotAdjust} onCancel={() => setCropMode(null)} onSave={saveFrame} />
+              <SnapshotFrame src={snapshotBase} initial={snapshotAdjust} onCancel={() => setCropMode(null)} onSave={saveFrame} aspect={snapshotAspect} />
             ) : (
               <SnapshotPanel
                 snapshot={snapshot}
@@ -749,7 +752,7 @@ export default function TicketCreateLayout({
           )}
           {cropMode === 'fullscreen' && snapshotOn && canAdjust && snapshotBase && (
             <Box sx={{ position: 'absolute', inset: { xs: 6, sm: 12 }, zIndex: 20, display: 'flex', flexDirection: 'column', color: 'text.primary', bgcolor: 'background.paper', borderRadius: '16px', overflow: 'hidden' }}>
-              <SnapshotFrame src={snapshotBase} initial={snapshotAdjust} onCancel={() => setCropMode(null)} onSave={saveFrame} />
+              <SnapshotFrame src={snapshotBase} initial={snapshotAdjust} onCancel={() => setCropMode(null)} onSave={saveFrame} aspect={snapshotAspect} />
             </Box>
           )}
         </Box>

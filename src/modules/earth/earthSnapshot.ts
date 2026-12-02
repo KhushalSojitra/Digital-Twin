@@ -75,13 +75,38 @@ export function captureLiveEarth(map: maplibregl.Map, pin: { lat: number; lng: n
 
 /** Re-renders a stored map camera off-screen (completion frame, or a missing creation frame). */
 export function renderEarthSnapshot(view: EarthView, pin: { lat: number; lng: number }, timeoutMs = 20000): Promise<string | null> {
+  return renderEarth(view, pin, null, timeoutMs).then((r) => r.src)
+}
+
+/**
+ * "Adjust view" for Earth tickets: the user zoomed / moved within the creation frame (zoom factor and the
+ * chosen centre as a fraction of the frame). The map camera is moved to that point and zoom, rendered,
+ * and the new camera returned so the completion frame repeats it.
+ */
+export function renderEarthAdjusted(
+  view: EarthView,
+  adjust: { zoom: number; u: number; v: number },
+  pin: { lat: number; lng: number },
+): Promise<{ src: string | null; view: EarthView }> {
+  return renderEarth(view, pin, adjust)
+}
+
+function renderEarth(
+  view: EarthView,
+  pin: { lat: number; lng: number },
+  adjust: { zoom: number; u: number; v: number } | null,
+  timeoutMs = 20000,
+): Promise<{ src: string | null; view: EarthView }> {
   return new Promise((resolve) => {
     const scale = Math.min(1, MAX_SIDE / Math.max(view.width, view.height))
+    const w = Math.round(view.width * scale)
+    const h = Math.round(view.height * scale)
     const host = document.createElement('div')
-    host.style.cssText = `position:fixed;left:-20000px;top:0;width:${Math.round(view.width * scale)}px;height:${Math.round(view.height * scale)}px;pointer-events:none;opacity:0;`
+    host.style.cssText = `position:fixed;left:-20000px;top:0;width:${w}px;height:${h}px;pointer-events:none;opacity:0;`
     document.body.appendChild(host)
     let done = false
     let map: maplibregl.Map | null = null
+    let result: EarthView = view
     const finish = (src: string | null) => {
       if (done) return
       done = true
@@ -92,7 +117,7 @@ export function renderEarthSnapshot(view: EarthView, pin: { lat: number; lng: nu
         /* ignore */
       }
       host.remove()
-      resolve(src)
+      resolve({ src, view: result })
     }
     const timer = window.setTimeout(() => finish(map ? compose(map, pin) : null), timeoutMs)
     try {
@@ -109,10 +134,18 @@ export function renderEarthSnapshot(view: EarthView, pin: { lat: number; lng: nu
         fadeDuration: 0,
         canvasContextAttributes: { antialias: true, preserveDrawingBuffer: true },
       })
-      map.once('idle', () => finish(map ? compose(map, pin) : null))
-      map.on('error', () => {
-        /* tile errors are reported by the idle / timeout path */
-      })
+      const m = map
+      if (adjust && (Math.abs(adjust.zoom - 1) > 1e-3 || Math.abs(adjust.u - 0.5) > 1e-3 || Math.abs(adjust.v - 0.5) > 1e-3)) {
+        m.once('load', () => {
+          const target = m.unproject([adjust.u * w, adjust.v * h])
+          const zoom = view.zoom + Math.log2(Math.max(1, adjust.zoom))
+          result = { ...view, lat: target.lat, lng: target.lng, zoom }
+          m.jumpTo({ center: [target.lng, target.lat], zoom: zoom + Math.log2(scale) })
+          m.once('idle', () => finish(compose(m, pin)))
+        })
+      } else {
+        m.once('idle', () => finish(compose(m, pin)))
+      }
     } catch {
       finish(null)
     }

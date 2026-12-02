@@ -713,7 +713,7 @@ export default function TicketManageDialog({
     const allOn = ids.every((id) => selected.has(id))
     return (
       <TableRow key={g.key} sx={{ bgcolor: 'action.hover' }}>
-        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 1, bgcolor: 'transparent' }}>
+        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 2, ...tint('rgba(128,128,128,0.08)') }}>
           <Checkbox size="small" checked={allOn} indeterminate={!allOn && ids.some((id) => selected.has(id))} onChange={(e) => toggleSelect(ids, e.target.checked)} slotProps={{ input: { 'aria-label': `Select ${g.label}` } }} />
         </TableCell>
         <TableCell colSpan={colSpan} sx={{ py: 0.75 }}>
@@ -860,16 +860,10 @@ export default function TicketManageDialog({
     backgroundPosition: paperBox ? `0 ${paperBox.top}px` : '0 0',
     backgroundRepeat: 'no-repeat',
   }
-  const stickyBg = overflowX
-    ? {
-        bgcolor: tc.paper,
-        backgroundImage: `linear-gradient(180deg, ${tc.cardTop} 0%, ${tc.cardBottom} 100%)`,
-        backgroundAttachment: 'fixed',
-        backgroundSize: paperBox ? `100% ${paperBox.height}px` : '100% 100%',
-        backgroundPosition: paperBox ? `0 ${paperBox.top}px` : '0 0',
-        backgroundRepeat: 'no-repeat',
-      }
-    : { bgcolor: 'transparent' }
+  // Sticky edge cells always paint the dialog's own gradient (pinned to the dialog box), so they hide text
+  // scrolling under them and still look identical to the background.
+  const stickyBg = dialogFill
+  const tint = (rgba: string) => ({ ...dialogFill, backgroundImage: `linear-gradient(${rgba},${rgba}), ${dialogFill.backgroundImage}` })
   const headBg = dialogFill
   const edgeShadow = overflowX ? { boxShadow: (th: { palette: { divider: string } }) => `-1px 0 0 ${th.palette.divider}` } : {}
   const colSpan = shownColumns.length + 1
@@ -1146,7 +1140,7 @@ export default function TicketManageDialog({
                     const isSel = selected.has(t.id)
                     return (
                       <TableRow key={t.id} hover selected={isSel}>
-                        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 1, ...stickyBg }}>
+                        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 2, ...(isSel ? tint('rgba(10,132,255,0.10)') : stickyBg), '.MuiTableRow-hover:hover > &': tint('rgba(128,128,128,0.08)') }}>
                           <Checkbox size="small" checked={isSel} onChange={(e) => toggleSelect([t.id], e.target.checked)} slotProps={{ input: { 'aria-label': `Select ${t.title}` } }} />
                         </TableCell>
                         {shownColumns.map(({ state, def }, index) => (
@@ -1161,8 +1155,10 @@ export default function TicketManageDialog({
                             right: 0,
                             py: 0.5,
                             pr: { xs: 1, sm: 2 },
-                            ...stickyBg,
+                            zIndex: 2,
+                            ...(isSel ? tint('rgba(10,132,255,0.10)') : stickyBg),
                             ...edgeShadow,
+                            '.MuiTableRow-hover:hover > &': tint('rgba(128,128,128,0.08)'),
                           }}
                         >
                           <IconButton size="small" aria-label={`Actions for ${t.title}`} aria-haspopup="menu" onClick={(e) => setMenu({ anchor: e.currentTarget, ticket: t })}>

@@ -4,8 +4,6 @@ import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import { getSite } from '../../data/cameras'
 import {
-  LIFECYCLE_COLOR,
-  LIFECYCLE_LABEL,
   STATUS_COLOR,
   isCompleted,
   type Snapshot,
@@ -113,29 +111,6 @@ export default function ImprovementVerification({ ticket }: { ticket: Ticket }) 
           </Stack>
         </Box>
       )}
-
-      <Box sx={{ mt: 1.25 }}>
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{ display: 'block', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', mb: 0.5 }}
-        >
-          Timeline
-        </Typography>
-        <Stack spacing={0.4}>
-          {(ticket.timeline ?? [])
-            .filter((e) => e.state)
-            .map((e, i) => (
-              <Stack key={`${e.at}-${i}`} direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: LIFECYCLE_COLOR[e.state!], flexShrink: 0 }} />
-                <Typography sx={{ fontSize: 12, fontWeight: 600, minWidth: 74 }}>{e.label ?? LIFECYCLE_LABEL[e.state!]}</Typography>
-                <Typography variant="caption" color="text.secondary" noWrap>
-                  {formatDateTime(e.at)} · {e.by}
-                </Typography>
-              </Stack>
-            ))}
-        </Stack>
-      </Box>
 
       <Dialog open={Boolean(zoomed)} onClose={() => setZoomed(null)} maxWidth="md" fullWidth>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1, p: 1 }}>

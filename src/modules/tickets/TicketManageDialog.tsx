@@ -44,6 +44,7 @@ import { useWorkflow } from '../../state/WorkflowContext'
 import { useTickets } from '../../state/TicketsContext'
 import { useTicketActions } from './WorkflowActions'
 import { ticketDialogPaperSx } from '../../theme/hud'
+import { themeColors } from '../../theme/theme'
 import TicketManagementIcon from '../../components/icons/TicketManagementIcon'
 import { closeButtonSx, dialogIconSx } from '../../components/ui/figma'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
@@ -590,6 +591,18 @@ export default function TicketManageDialog({
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  const tableBoxRef = useRef<HTMLDivElement | null>(null)
+  const [overflowX, setOverflowX] = useState(false)
+  useEffect(() => {
+    const el = tableBoxRef.current
+    if (!el) return
+    const check = () => setOverflowX(el.scrollWidth > el.clientWidth + 1)
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [open, view, config.layout])
   const widthOf = (c: ColumnState) => (liveWidth?.id === c.id ? liveWidth.width : c.width)
 
   const pageRowIds = pageItems.filter((i): i is { kind: 'row'; row: Ticket; depth: number } => i.kind === 'row').map((i) => i.row.id)
@@ -691,7 +704,7 @@ export default function TicketManageDialog({
     const allOn = ids.every((id) => selected.has(id))
     return (
       <TableRow key={g.key} sx={{ bgcolor: 'action.hover' }}>
-        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 1, bgcolor: 'background.paper', backgroundImage: 'linear-gradient(rgba(128,128,128,0.08),rgba(128,128,128,0.08))' }}>
+        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 1, bgcolor: 'transparent' }}>
           <Checkbox size="small" checked={allOn} indeterminate={!allOn && ids.some((id) => selected.has(id))} onChange={(e) => toggleSelect(ids, e.target.checked)} slotProps={{ input: { 'aria-label': `Select ${g.label}` } }} />
         </TableCell>
         <TableCell colSpan={colSpan} sx={{ py: 0.75 }}>
@@ -826,7 +839,13 @@ export default function TicketManageDialog({
     </ButtonBase>
   )
 
-  const stickyBg = { bgcolor: 'background.paper' }
+  // Sticky edge columns need an opaque fill only while the table scrolls sideways; otherwise they stay
+  // transparent so the dialog's gradient shows through (no white strips in the light theme).
+  const tc = themeColors(theme.palette.mode)
+  const stickyFill = `color-mix(in srgb, ${tc.cardTop} 45%, ${tc.cardBottom})`
+  const stickyBg = overflowX ? { bgcolor: stickyFill } : { bgcolor: 'transparent' }
+  const headBg = { bgcolor: tc.cardTop }
+  const edgeShadow = overflowX ? { boxShadow: (th: { palette: { divider: string } }) => `-1px 0 0 ${th.palette.divider}` } : {}
   const colSpan = shownColumns.length + 1
 
   return (
@@ -1026,11 +1045,11 @@ export default function TicketManageDialog({
       ) : (
         <>
           {config.layout === 'list' ? (
-            <TableContainer sx={{ flex: 1, minHeight: 0, borderTop: 1, borderColor: 'divider' }}>
+            <TableContainer ref={tableBoxRef} sx={{ flex: 1, minHeight: 0, borderTop: 1, borderColor: 'divider' }}>
               <Table stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: '100%', width: 44 + 64 + shownColumns.reduce((n, c) => n + widthOf(c.state), 0) }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 4, ...stickyBg, width: 44 }}>
+                    <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 4, ...headBg, width: 44 }}>
                       <Checkbox
                         size="small"
                         checked={allPageSelected}
@@ -1058,7 +1077,7 @@ export default function TicketManageDialog({
                             fontWeight: 600,
                             color: 'text.secondary',
                             whiteSpace: 'nowrap',
-                            ...stickyBg,
+                            ...headBg,
                             cursor: 'grab',
                             opacity: dragCol === state.id ? 0.5 : 1,
                             userSelect: 'none',
@@ -1089,7 +1108,7 @@ export default function TicketManageDialog({
                         </TableCell>
                       )
                     })}
-                    <TableCell align="right" sx={{ position: 'sticky', right: 0, zIndex: 3, pr: { xs: 1.5, sm: 2.5 }, py: 1, fontSize: 12.5, fontWeight: 600, color: 'text.secondary', whiteSpace: 'nowrap', ...stickyBg, width: 64, boxShadow: (th) => `-1px 0 0 ${th.palette.divider}` }}>
+                    <TableCell align="right" sx={{ position: 'sticky', right: 0, zIndex: 3, pr: { xs: 1.5, sm: 2.5 }, py: 1, fontSize: 12.5, fontWeight: 600, color: 'text.secondary', whiteSpace: 'nowrap', ...headBg, width: 64, ...edgeShadow }}>
                       Actions
                     </TableCell>
                   </TableRow>
@@ -1101,7 +1120,7 @@ export default function TicketManageDialog({
                     const isSel = selected.has(t.id)
                     return (
                       <TableRow key={t.id} hover selected={isSel}>
-                        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 1, ...stickyBg, ...(isSel ? { backgroundImage: 'linear-gradient(rgba(10,132,255,0.10),rgba(10,132,255,0.10))' } : {}) }}>
+                        <TableCell padding="checkbox" sx={{ position: 'sticky', left: 0, zIndex: 1, ...stickyBg, ...(isSel && overflowX ? { backgroundImage: 'linear-gradient(rgba(10,132,255,0.10),rgba(10,132,255,0.10))' } : {}) }}>
                           <Checkbox size="small" checked={isSel} onChange={(e) => toggleSelect([t.id], e.target.checked)} slotProps={{ input: { 'aria-label': `Select ${t.title}` } }} />
                         </TableCell>
                         {shownColumns.map(({ state, def }, index) => (
@@ -1117,8 +1136,8 @@ export default function TicketManageDialog({
                             py: 0.5,
                             pr: { xs: 1, sm: 2 },
                             ...stickyBg,
-                            boxShadow: (th) => `-1px 0 0 ${th.palette.divider}`,
-                            '.MuiTableRow-hover:hover > &': { bgcolor: 'background.paper', backgroundImage: 'linear-gradient(rgba(128,128,128,0.08),rgba(128,128,128,0.08))' },
+                            ...edgeShadow,
+                            ...(overflowX ? { '.MuiTableRow-hover:hover > &': { backgroundImage: 'linear-gradient(rgba(128,128,128,0.08),rgba(128,128,128,0.08))' } } : {}),
                           }}
                         >
                           <IconButton size="small" aria-label={`Actions for ${t.title}`} aria-haspopup="menu" onClick={(e) => setMenu({ anchor: e.currentTarget, ticket: t })}>

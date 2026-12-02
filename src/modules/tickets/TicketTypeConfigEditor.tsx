@@ -58,7 +58,7 @@ export default function TicketTypeConfigEditor({
     <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', p: { xs: 1.5, sm: 2 }, gap: 1.5, boxSizing: 'border-box' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 32, flexWrap: 'wrap' }}>
         <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>
-          {title}
+          Work Flow Configuration - {title}
         </Typography>
         <InfoTip label="About this ticket type">
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
@@ -111,6 +111,7 @@ export default function TicketTypeConfigEditor({
 
       <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto' }}>
         <WorkflowPreview
+          hideTitle
           config={config}
           currentState={currentState}
           headerAction={

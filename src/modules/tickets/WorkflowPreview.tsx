@@ -83,11 +83,14 @@ export default function WorkflowPreview({
   config,
   currentState,
   headerAction,
+  hideTitle = false,
 }: {
   config: TicketTypeConfig
   /** Workflow state of the ticket the dialog was opened from; that step is highlighted. */
   currentState?: string
   headerAction?: ReactNode
+  /** The surrounding panel already titles the workflow. */
+  hideTitle?: boolean
 }) {
   const currentNode = currentState === 'on_hold' ? 'in_progress' : currentState
   const mainFlow = useMemo(() => previewDefinition(config).states.filter((state) => !HIDDEN_IN_PREVIEW.has(state.key)), [config])
@@ -136,9 +139,11 @@ export default function WorkflowPreview({
       sx={{ border: 1, borderColor: 'divider', borderRadius: '12px', p: 1.5, height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1.25 }}>
-        <Typography variant="subtitle2" component="h3" sx={{ fontWeight: 700 }}>
-          Workflow Preview
-        </Typography>
+        {!hideTitle && (
+          <Typography variant="subtitle2" component="h3" sx={{ fontWeight: 700 }}>
+            Workflow Preview
+          </Typography>
+        )}
         <InfoTip label="About the workflow preview">
           Solid steps are the main flow, including approvals. Dashed tags are optional: On Hold and Reopen are conditional transitions, and Pass On is an assignment action.
         </InfoTip>

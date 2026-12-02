@@ -318,7 +318,11 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
   const subtasks = useMemo(() => tickets.filter((t) => t.parentTicketId === ticket.id), [tickets, ticket.id])
   const openSubtasks = subtasks.filter(isSubtaskOpen)
   // Sub-tasks have no camera or location, so they open on Comments instead of Snapshot.
-  const [tab, setTab] = useState<DetailTab>(isSubtask && (initialTab === 'snapshot' || initialTab === 'additional') ? 'comments' : initialTab)
+  // Earth tickets have no camera to photograph: no Snapshot tab, open on Team instead.
+  const isEarth = ticket.source === 'EARTH' || !ticket.cameraId
+  const [tab, setTab] = useState<DetailTab>(
+    isSubtask && (initialTab === 'snapshot' || initialTab === 'additional') ? 'comments' : isEarth && initialTab === 'snapshot' ? 'team' : initialTab,
+  )
   const [closing, setClosing] = useState<{ action: WorkflowTransition; options?: RunOptions } | null>(null)
   const [title, setTitle] = useState(ticket.title)
   const [description, setDescription] = useState(ticket.description)
@@ -606,7 +610,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
           '& .MuiTab-root .MuiSvgIcon-root': { fontSize: 18 },
         }}
       >
-        {!isSubtask && <Tab value="snapshot" id={tabId('snapshot')} aria-controls={`${uid}-panel`} icon={<ImageOutlinedIcon />} iconPosition="start" label="Snapshot" />}
+        {!isSubtask && !isEarth && <Tab value="snapshot" id={tabId('snapshot')} aria-controls={`${uid}-panel`} icon={<ImageOutlinedIcon />} iconPosition="start" label="Snapshot" />}
         {subtasks.length > 0 && (
           <Tab
             value="subtasks"

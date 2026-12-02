@@ -144,10 +144,17 @@ export default function WorkflowPreview({
             Workflow Preview
           </Typography>
         )}
-        <InfoTip label="About the workflow preview">
+        {!hideTitle && (
+          <InfoTip label="About the workflow preview">
           Solid steps are the main flow, including approvals. Dashed tags are optional: On Hold and Reopen are conditional transitions, and Pass On is an assignment action.
-        </InfoTip>
+          </InfoTip>
+        )}
         <Box sx={{ flex: 1 }} />
+        {hideTitle && (
+          <InfoTip label="About the workflow preview">
+          Solid steps are the main flow, including approvals. Dashed tags are optional: On Hold and Reopen are conditional transitions, and Pass On is an assignment action.
+          </InfoTip>
+        )}
         {headerAction}
       </Box>
       {/* my: auto centres the flow vertically in the card and still scrolls from the top when it is taller. */}

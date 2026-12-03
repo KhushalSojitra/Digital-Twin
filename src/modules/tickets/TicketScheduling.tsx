@@ -10,8 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  MenuItem,
-  Select,
   Stack,
   Table,
   TableBody,
@@ -28,6 +26,7 @@ import {
 import PauseRoundedIcon from '@mui/icons-material/PauseRounded'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import { supabase } from '../../supabaseClient'
 import { getDbToken } from '../../dbToken'
 import { postTicketAction } from '../../auth/authApi'
@@ -142,6 +141,58 @@ export function useTicketSchedules(enabled: boolean) {
 
 // ---------------------------------------------------------------- create dialog
 
+/** Height of the frequency options area: fits the tallest (yearly: 2 rows of months + 4 rows of dates). */
+const OPTIONS_HEIGHT = 276
+
+/** In-place picker: a grid of small toggle cells (used instead of dropdowns so nothing opens outside the popup). */
+function PickGrid<T extends string | number>({
+  columns,
+  options,
+  value,
+  onChange,
+}: {
+  columns: number
+  options: { value: T; label: string; title?: string }[]
+  value: T
+  onChange: (value: T) => void
+}) {
+  return (
+    <Box role="radiogroup" sx={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 0.5 }}>
+      {options.map((o) => {
+        const selected = o.value === value
+        return (
+          <Box
+            key={String(o.value)}
+            component="button"
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            title={o.title}
+            onClick={() => onChange(o.value)}
+            sx={(t) => ({
+              height: 32,
+              borderRadius: '8px',
+              border: 1,
+              borderColor: selected ? 'primary.main' : 'divider',
+              bgcolor: selected ? 'primary.main' : 'transparent',
+              color: selected ? 'primary.contrastText' : 'text.primary',
+              font: 'inherit',
+              fontSize: 13,
+              fontWeight: selected ? 600 : 500,
+              cursor: 'pointer',
+              transition: 'background-color 120ms, border-color 120ms',
+              '&:hover': { borderColor: selected ? 'primary.main' : 'text.secondary', bgcolor: selected ? 'primary.main' : t.palette.action.hover },
+              '&:focus-visible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: 1 },
+            })}
+          >
+            {o.label}
+          </Box>
+        )
+      })}
+    </Box>
+  )
+}
+
 export function ScheduleTicketDialog({ ticket, onClose, onCreated }: { ticket: Ticket | null; onClose: () => void; onCreated: () => void }) {
   const [frequency, setFrequency] = useState<Frequency>('daily')
   const [weekday, setWeekday] = useState(1)
@@ -204,11 +255,41 @@ export function ScheduleTicketDialog({ ticket, onClose, onCreated }: { ticket: T
     }
   }
 
-  const selectProps = { size: 'small' as const, MenuProps: { sx: { zIndex: menuZ }, slotProps: { paper: { sx: { maxHeight: 300 } } } } }
+  const note = [
+    `${describeFrequency(rule)} at 12:00 AM a new ticket is created with the same details and assignee${deadlineInvalid ? '.' : `, due ${describeDeadline(d, h)} later.`}`,
+    frequency === 'monthly' && typeof monthDay === 'number' && monthDay > 28
+      ? `In months without the ${ordinal(monthDay)}, the ticket is created on the last day.`
+      : '',
+  ].filter(Boolean)
 
   return (
-    <Dialog open={Boolean(ticket)} onClose={saving ? undefined : onClose} fullWidth maxWidth="xs" sx={{ zIndex: layerZ }}>
-      <DialogTitle sx={{ pb: 0.5 }}>Auto scheduling</DialogTitle>
+    <Dialog
+      open={Boolean(ticket)}
+      onClose={saving ? undefined : onClose}
+      maxWidth={false}
+      sx={{ zIndex: layerZ }}
+      slotProps={{ paper: { sx: { width: 'min(460px, calc(100vw - 32px))' } } }}
+    >
+      <DialogTitle sx={{ pb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Box component="span" sx={{ flex: 1 }}>
+          Auto scheduling
+        </Box>
+        <Tooltip
+          placement="bottom-end"
+          slotProps={{ popper: { sx: { zIndex: menuZ } }, tooltip: { sx: { maxWidth: 300, fontSize: 13, lineHeight: 1.45, p: 1.25 } } }}
+          title={
+            <Stack spacing={0.75}>
+              {note.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </Stack>
+          }
+        >
+          <IconButton size="small" aria-label="How this schedule runs" sx={{ color: 'text.secondary' }}>
+            <InfoOutlinedIcon sx={{ fontSize: 20 }} />
+          </IconButton>
+        </Tooltip>
+      </DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }} noWrap title={ticket?.title}>
           {ticket?.title}
@@ -231,83 +312,83 @@ export function ScheduleTicketDialog({ ticket, onClose, onCreated }: { ticket: T
           <ToggleButton value="yearly">Yearly</ToggleButton>
         </ToggleButtonGroup>
 
-        {frequency === 'weekly' && (
-          <Stack sx={{ mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
-              Day of week
-            </Typography>
-            <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
-              {WEEKDAYS.map((name, i) => (
-                <Chip
-                  key={name}
-                  label={name.slice(0, 3)}
-                  color={weekday === i ? 'primary' : 'default'}
-                  variant={weekday === i ? 'filled' : 'outlined'}
-                  onClick={() => setWeekday(i)}
-                  aria-pressed={weekday === i}
-                />
-              ))}
-            </Stack>
-          </Stack>
-        )}
+        {/* Fixed height: the popup keeps one size for every frequency. Choices are picked in place (no dropdowns). */}
+        <Box sx={{ height: OPTIONS_HEIGHT, mb: 2, display: 'flex', flexDirection: 'column' }}>
+          {frequency === 'daily' && (
+            <Box
+              sx={{
+                flex: 1,
+                display: 'grid',
+                placeItems: 'center',
+                textAlign: 'center',
+                borderRadius: '12px',
+                border: '1px dashed',
+                borderColor: 'divider',
+                color: 'text.secondary',
+                px: 2,
+              }}
+            >
+              <Typography variant="body2">A new ticket is created every day at 12:00 AM.</Typography>
+            </Box>
+          )}
 
-        {frequency === 'monthly' && (
-          <Stack sx={{ mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
-              Date of month
-            </Typography>
-            <Select {...selectProps} value={String(monthDay)} onChange={(e) => setMonthDay(e.target.value === 'last' ? 'last' : Number(e.target.value))}>
-              {Array.from({ length: 31 }, (_, i) => (
-                <MenuItem key={i + 1} value={String(i + 1)}>
-                  {ordinal(i + 1)}
-                </MenuItem>
-              ))}
-              <MenuItem value="last">Last day of the month</MenuItem>
-            </Select>
-            {typeof monthDay === 'number' && monthDay > 28 && (
-              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
-                In months without the {ordinal(monthDay)}, the ticket is created on the last day.
+          {frequency === 'weekly' && (
+            <>
+              <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
+                Day of week
               </Typography>
-            )}
-          </Stack>
-        )}
+              <PickGrid
+                columns={7}
+                options={WEEKDAYS.map((name, i) => ({ value: i, label: name.slice(0, 3), title: name }))}
+                value={weekday}
+                onChange={setWeekday}
+              />
+            </>
+          )}
 
-        {frequency === 'yearly' && (
-          <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
-            <Stack sx={{ flex: 2 }}>
+          {frequency === 'monthly' && (
+            <>
+              <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
+                Date of month
+              </Typography>
+              <PickGrid<number | 'last'>
+                columns={8}
+                options={[
+                  ...Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: String(i + 1), title: ordinal(i + 1) })),
+                  { value: 'last', label: 'Last', title: 'Last day of the month' },
+                ]}
+                value={monthDay}
+                onChange={setMonthDay}
+              />
+            </>
+          )}
+
+          {frequency === 'yearly' && (
+            <>
               <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
                 Month
               </Typography>
-              <Select
-                {...selectProps}
+              <PickGrid
+                columns={6}
+                options={MONTHS.map((name, i) => ({ value: i + 1, label: name.slice(0, 3), title: name }))}
                 value={month}
-                onChange={(e) => {
-                  const m = Number(e.target.value)
+                onChange={(m) => {
                   setMonth(m)
                   setYearDay((d0) => Math.min(d0, DAYS_IN_MONTH[m - 1]))
                 }}
-              >
-                {MONTHS.map((name, i) => (
-                  <MenuItem key={name} value={i + 1}>
-                    {name}
-                  </MenuItem>
-                ))}
-              </Select>
-            </Stack>
-            <Stack sx={{ flex: 1 }}>
-              <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
+              />
+              <Typography variant="subtitle2" sx={{ mt: 1.5, mb: 0.75 }}>
                 Date
               </Typography>
-              <Select {...selectProps} value={yearDay} onChange={(e) => setYearDay(Number(e.target.value))}>
-                {Array.from({ length: maxYearDay }, (_, i) => (
-                  <MenuItem key={i + 1} value={i + 1}>
-                    {i + 1}
-                  </MenuItem>
-                ))}
-              </Select>
-            </Stack>
-          </Stack>
-        )}
+              <PickGrid
+                columns={8}
+                options={Array.from({ length: maxYearDay }, (_, i) => ({ value: i + 1, label: String(i + 1), title: `${i + 1} ${MONTHS[month - 1]}` }))}
+                value={yearDay}
+                onChange={setYearDay}
+              />
+            </>
+          )}
+        </Box>
 
         <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
           Deadline after creation
@@ -332,18 +413,9 @@ export function ScheduleTicketDialog({ ticket, onClose, onCreated }: { ticket: T
             sx={{ flex: 1 }}
           />
         </Stack>
-        {deadlineInvalid && (
-          <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5 }}>
-            Enter 0–365 days and 0–23 hours, and at least 1 hour in total.
-          </Typography>
-        )}
-
-        <Box sx={{ mt: 2, p: 1.25, borderRadius: '10px', bgcolor: 'action.hover' }}>
-          <Typography variant="body2">
-            {describeFrequency(rule)} at 12:00 AM a new ticket is created with the same details and assignee
-            {deadlineInvalid ? '.' : `, due ${describeDeadline(d, h)} later.`}
-          </Typography>
-        </Box>
+        <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5, minHeight: 20, visibility: deadlineInvalid ? 'visible' : 'hidden' }}>
+          Enter 0–365 days and 0–23 hours, and at least 1 hour in total.
+        </Typography>
         {error && (
           <Alert severity="error" sx={{ mt: 1.5 }}>
             {error}

@@ -40,6 +40,8 @@ interface Props {
   selectionKind: SelectionKind
   focus?: TicketFocus | null
   onClose: () => void
+  /** Earth tickets have no camera: open their location on Earth instead. */
+  onOpenEarthTicket?: (ticket: Ticket) => void
 }
 
 const FOV_360: [number, number] = [45, 115]
@@ -51,7 +53,7 @@ const HIGHLIGHT_MS = 3000
 
 const glass = (t: Theme) => hudOverlaySurface(t)
 
-export default function LiveView({ site, selectionKind, focus = null, onClose }: Props) {
+export default function LiveView({ site, selectionKind, focus = null, onClose, onOpenEarthTicket }: Props) {
   const theme = useTheme()
   const isSmall = useMediaQuery(theme.breakpoints.down('sm'))
   const { tickets: allTickets, addTicket } = useTickets()
@@ -207,6 +209,10 @@ export default function LiveView({ site, selectionKind, focus = null, onClose }:
   const targetTimer = useRef<number | null>(null)
   const goToTicket = useCallback(
     (ticket: Ticket) => {
+      if (onOpenEarthTicket && (ticket.source === 'EARTH' || !ticket.cameraId)) {
+        onOpenEarthTicket(ticket)
+        return
+      }
       const device = getDevice(ticket.cameraId) ?? site.cam360
       setPrimary(device.kind === 'ptz' ? 'ptz' : '360')
       if (device.kind === 'cctv' && device.siteId === site.id) {
@@ -219,7 +225,7 @@ export default function LiveView({ site, selectionKind, focus = null, onClose }:
       if (targetTimer.current) window.clearTimeout(targetTimer.current)
       targetTimer.current = window.setTimeout(() => setTargetTicketId(null), HIGHLIGHT_MS)
     },
-    [site, aim360, aimPtz],
+    [site, aim360, aimPtz, onOpenEarthTicket],
   )
   useEffect(
     () => () => {

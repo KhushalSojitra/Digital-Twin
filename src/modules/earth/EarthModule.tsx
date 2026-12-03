@@ -97,7 +97,17 @@ export default function EarthModule() {
     select(null)
   }, [select])
 
+  /** Earth ticket: close the dialogs, leave any camera view and fly to the ticket's pin. */
+  const openEarthLocation = (ticket: Ticket) => {
+    setEditorOpen(false)
+    setManageOpen(false)
+    select(null)
+    setSelectedTicketId(ticket.id)
+    setFlyTo({ lat: ticket.lat, lng: ticket.lng, nonce: Date.now() })
+  }
+
   const openTicketCamera = (ticket: Ticket, mode: TicketFocus['mode']) => {
+    if (ticket.source === 'EARTH' || !ticket.cameraId) return openEarthLocation(ticket)
     const cameraSite = ticket.siteId ? getSite(ticket.siteId) : undefined
     if (!cameraSite) return
     setEditorOpen(false)
@@ -343,7 +353,7 @@ export default function EarthModule() {
 
       {site && selection && (
         <Box sx={{ position: 'absolute', inset: 0, zIndex: 2 }}>
-          <LiveView key={selection.id} site={site} selectionKind={selection.kind} focus={focus} onClose={close} />
+          <LiveView key={selection.id} site={site} selectionKind={selection.kind} focus={focus} onClose={close} onOpenEarthTicket={openEarthLocation} />
         </Box>
       )}
     </Box>

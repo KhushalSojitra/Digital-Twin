@@ -18,6 +18,7 @@ import {
 } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
+import PublicRoundedIcon from '@mui/icons-material/PublicRounded'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
@@ -321,7 +322,7 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null)
   const next = canChangeState ? ticketActions.actionsFor(ticket) : []
   const currentStateLabel = stateLabel(ticket)
-  const canOpenCamera = !isSubtask && Boolean(onOpenCamera && (ticket.cameraId || ticket.siteId))
+  const canOpenCamera = !isSubtask && Boolean(onOpenCamera && (isEarth || ticket.cameraId || ticket.siteId))
 
   // An action that finishes the main ticket first asks what happens to its open sub-tasks.
   const finishes = (action: WorkflowTransition) => {
@@ -462,13 +463,13 @@ export default function TicketDetailView({ ticket, me, canEdit, canChangeState, 
         />
 
         {canOpenCamera && (
-          <Tooltip title="Open camera live view" placement="bottom">
+          <Tooltip title={isEarth ? 'Open location on Earth' : 'Open camera live view'} placement="bottom">
             <IconButton
               onClick={() => onOpenCamera?.(ticket)}
-              aria-label="Open camera live view"
+              aria-label={isEarth ? 'Open location on Earth' : 'Open camera live view'}
               sx={(t) => ({ ...toolButtonSx(t), flexShrink: 0, '& svg': { fontSize: 18 } })}
             >
-              <CameraAltRoundedIcon />
+              {isEarth ? <PublicRoundedIcon /> : <CameraAltRoundedIcon />}
             </IconButton>
           </Tooltip>
         )}

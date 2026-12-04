@@ -198,7 +198,8 @@ export default function TicketActionBar({ ticket, me, actions, onRun, replyTo, o
         px: { xs: 2, sm: 3.5 },
         py: 1.5,
         borderTop: `1px solid ${t.palette.divider}`,
-        bgcolor: 'background.paper',
+        // Transparent so the dialog's themed gradient runs through the footer (a flat paper colour showed as a white band in light mode).
+        bgcolor: 'transparent',
       })}
     >
       {replyTo && (

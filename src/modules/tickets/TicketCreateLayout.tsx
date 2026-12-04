@@ -33,9 +33,8 @@ import PersonRoundedIcon from '@mui/icons-material/PersonRounded'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
 import CenterFocusStrongRoundedIcon from '@mui/icons-material/CenterFocusStrongRounded'
 import { ASSIGNEES, PRIORITY_COLOR, PRIORITY_LABEL, UNASSIGNED, type TicketPriority } from '../../data/tickets'
-import { useAttachments, type Attachment } from './attachments'
+import { openAttachmentInNewTab, useAttachments } from './attachments'
 import AttachmentPopover from './AttachmentPopover'
-import DocumentPreview from './DocumentPreview'
 import SnapshotMarkup, { type MarkupShape } from './SnapshotMarkup'
 import SnapshotFrame from './SnapshotFrame'
 import { NO_ADJUST, type SnapshotAdjust } from './snapshotFraming'
@@ -375,7 +374,6 @@ export default function TicketCreateLayout({
   const timers = useRef<number[]>([])
   const attachments = useAttachments()
   const [attachAnchor, setAttachAnchor] = useState<HTMLElement | null>(null)
-  const [previewing, setPreviewing] = useState<Attachment | null>(null)
   const [editing, setEditing] = useState(false)
   const [shapes, setShapes] = useState<MarkupShape[]>([])
   const [markedImage, setMarkedImage] = useState<string | null>(null)
@@ -705,9 +703,8 @@ export default function TicketCreateLayout({
         anchorEl={attachAnchor}
         onClose={() => setAttachAnchor(null)}
         attachments={attachments}
-        onPreview={(item) => setPreviewing(item)}
+        onPreview={(item) => openAttachmentInNewTab(item.url)}
       />
-      <DocumentPreview attachment={previewing} onClose={() => setPreviewing(null)} />
 
       <Dialog
         open={fullscreen && canExpand}

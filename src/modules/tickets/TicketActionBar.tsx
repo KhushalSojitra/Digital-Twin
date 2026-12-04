@@ -21,14 +21,12 @@ import { isUnassigned, type CommentAttachment, type Ticket } from '../../data/ti
 import type { WorkflowTransition } from '../../data/workflows'
 import { initials } from '../../utils/format'
 import { useTickets } from '../../state/TicketsContext'
-import { uploadAttachments, useAttachments } from './attachments'
+import { openAttachmentInNewTab, uploadAttachments, useAttachments } from './attachments'
 import AttachmentPopover from './AttachmentPopover'
-import DocumentPreview from './DocumentPreview'
 import MentionEditor from './MentionEditor'
 import { useMockVoiceInput, VoiceMicButton, VoiceStatus } from './VoiceInput'
 import { findMentions } from './mentions'
 import { eligibleApprovers } from '../../data/permissions'
-import type { Attachment } from './attachments'
 import type { RunOptions } from './WorkflowActions'
 import { toolButtonSx } from '../../components/ui/figma'
 import { TOKENS, themeColors } from '../../theme/theme'
@@ -68,7 +66,6 @@ export default function TicketActionBar({ ticket, me, actions, onRun, replyTo, o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [attachAnchor, setAttachAnchor] = useState<HTMLElement | null>(null)
-  const [previewing, setPreviewing] = useState<Attachment | null>(null)
   const [subtaskChoice, setSubtaskChoice] = useState<Record<string, boolean> | null>(null)
   const voice = useMockVoiceInput(text, setText, { disabled: busy, maxLength: MAX_NOTE_LENGTH })
 
@@ -338,8 +335,7 @@ export default function TicketActionBar({ ticket, me, actions, onRun, replyTo, o
         </Typography>
       )}
 
-      <AttachmentPopover anchorEl={attachAnchor} onClose={() => setAttachAnchor(null)} attachments={attachments} onPreview={setPreviewing} />
-      <DocumentPreview attachment={previewing} onClose={() => setPreviewing(null)} />
+      <AttachmentPopover anchorEl={attachAnchor} onClose={() => setAttachAnchor(null)} attachments={attachments} onPreview={(item) => openAttachmentInNewTab(item.url)} />
 
       <Dialog open={subtaskChoice !== null} onClose={() => setSubtaskChoice(null)} sx={{ zIndex: (t) => t.zIndex.modal + 10 }}>
         <DialogTitle sx={{ fontWeight: 700 }}>Create sub-task for:</DialogTitle>

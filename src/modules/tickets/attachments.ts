@@ -123,3 +123,31 @@ export async function loadStoredAttachment(stored: CommentAttachment): Promise<A
   const file = new File([blob], stored.name, { type: stored.type || blob.type })
   return { id: stored.url, file, url: stored.url }
 }
+
+/**
+ * Open an attachment in a new browser tab so the browser renders it with its own viewer (PDF, image,
+ * video, text); types the browser cannot show are downloaded by it. The tab is opened synchronously
+ * inside the click so popup blockers allow it, then pointed at the URL once it is known.
+ */
+export function openAttachmentInNewTab(url: string | Promise<string>, onError?: (message: string) => void) {
+  const tab = window.open('', '_blank')
+  if (!tab) {
+    void Promise.resolve(url).then((resolved) => {
+      const link = document.createElement('a')
+      link.href = resolved
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+      link.click()
+    })
+    return
+  }
+  tab.opener = null
+  Promise.resolve(url)
+    .then((resolved) => {
+      tab.location.href = resolved
+    })
+    .catch((error) => {
+      tab.close()
+      onError?.(error instanceof Error ? error.message : 'Attachment could not be opened.')
+    })
+}

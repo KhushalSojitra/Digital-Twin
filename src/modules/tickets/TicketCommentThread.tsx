@@ -6,9 +6,8 @@ import ReplyRoundedIcon from '@mui/icons-material/ReplyRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import type { CommentAttachment, Ticket, TicketComment } from '../../data/tickets'
 import { formatDateTime, initials } from '../../utils/format'
-import { loadStoredAttachment, resolveAttachmentUrl, type Attachment } from './attachments'
+import { openAttachmentInNewTab, resolveAttachmentUrl } from './attachments'
 import type { ReplyTarget } from './TicketActionBar'
-import DocumentPreview from './DocumentPreview'
 import ClampedComment from './ClampedComment'
 
 /** Entries written before comment threading have no id, so their position stands in as a stable key. */
@@ -92,7 +91,6 @@ function QuoteStrip({
  */
 export default function TicketCommentThread({ ticket, me, onReply }: { ticket: Ticket; me: string; onReply?: (target: ReplyTarget) => void }) {
   const [sendError, setSendError] = useState('')
-  const [previewing, setPreviewing] = useState<Attachment | null>(null)
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const highlightTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -124,17 +122,8 @@ export default function TicketCommentThread({ ticket, me, onReply }: { ticket: T
     highlightTimer.current = setTimeout(() => setHighlighted(null), 1600)
   }
 
-  const openStored = async (file: CommentAttachment) => {
-    try {
-      setPreviewing(await loadStoredAttachment(file))
-    } catch {
-      try {
-        window.open(await resolveAttachmentUrl(file.url), '_blank', 'noopener,noreferrer')
-      } catch (error) {
-        setSendError(error instanceof Error ? error.message : 'Attachment could not be opened.')
-      }
-    }
-  }
+  /** Attachments open in a new browser tab (the browser's own viewer), not inside the app. */
+  const openStored = (file: CommentAttachment) => openAttachmentInNewTab(resolveAttachmentUrl(file.url), setSendError)
 
   return (
     <Box
@@ -268,7 +257,7 @@ export default function TicketCommentThread({ ticket, me, onReply }: { ticket: T
                                     clickable
                                     icon={<AttachFileRoundedIcon sx={{ transform: 'rotate(45deg)' }} />}
                                     label={file.name}
-                                    onClick={() => void openStored(file)}
+                                    onClick={() => openStored(file)}
                                     sx={{ maxWidth: 220 }}
                                   />
                                 ))}
@@ -309,7 +298,6 @@ export default function TicketCommentThread({ ticket, me, onReply }: { ticket: T
         </Typography>
       )}
 
-      <DocumentPreview attachment={previewing} onClose={() => setPreviewing(null)} />
     </Box>
   )
 }

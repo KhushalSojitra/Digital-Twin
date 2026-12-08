@@ -18,6 +18,10 @@ import { TOKENS } from '../../theme/theme'
 import { FOV_RANGE, Note, PITCH_RANGE, Seg, TmCard, TmViewer, ToolIcon, useTmSetting } from './tmUi'
 import { INTERVAL_MINUTES, TM_CAMERAS, capturesOf, dailyOf, tmActions, useTmStore, type TmCapture } from './tmStore'
 import { BottomStrip, CameraMarkers, GLASS, MiniMap, PremiseMap, VIEW_H, usePremiseNav } from './tmPremise'
+import { RecordingDatePicker } from './tmCalendar'
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
+import RouteRoundedIcon from '@mui/icons-material/RouteRounded'
+import { autoRoute } from './tmStore'
 
 const S = TOKENS.status
 const cam = (id: string) => TM_CAMERAS.find((c) => c.id === id) ?? TM_CAMERAS[0]
@@ -30,7 +34,7 @@ export function HowItWorksTab() {
   const s = useTmStore()
   const steps = [
     ['1 · Fixed 360 camera', 'Mounted for good (Cupola). Placed once on the premise map with its north offset, so the app knows where every camera is and which way you look.'],
-    ['2 · Recorder service', `Every ${INTERVAL_MINUTES} min (setting) it saves a 30 s clip from each camera, plus an extra one when a ticket is created.`],
+    ['2 · Recorder service', `Every ${INTERVAL_MINUTES} min (setting) it saves a 30 s clip from each camera.`],
     ['3 · Storage', 'The clip file goes to storage: tm/<camera>/<yyyymmddhhmm>.mp4. Old clips are thinned out by the retention rule.'],
     ['4 · Database row', 'One row per clip in tm_captures: camera, time, file, length, source. This is all the screens need.'],
     ['5 · Time Machine screens', 'Site view, Time lapse, Compare and Patrol read rows by camera + time. You move across the premise map from camera to camera; the time stays.'],
@@ -134,6 +138,7 @@ export function CamerasTab() {
           </Box>
           <Note>Each camera is placed once on the premise map with its north offset. From that, every screen knows where the other cameras are and which way you are looking.</Note>
         </TmCard>
+        <PatrolRouteCard />
       </Stack>
       <TmCard title="Recorder log">
         <Box sx={{ maxHeight: 220, overflow: 'auto', fontFamily: 'monospace', fontSize: 12, lineHeight: 1.7 }}>
@@ -148,7 +153,6 @@ export function CamerasTab() {
 
 const W = { color: '#FFFFFF' }
 const dim = { color: 'rgba(255,255,255,0.72)' }
-const glassBtn = { color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.5)' }
 const minutes = (iso: string) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16))
 
 function Missing({ text }: { text: string }) {
@@ -164,7 +168,7 @@ function Missing({ text }: { text: string }) {
 export function TimelineTab() {
   const s = useTmStore()
   const nav = usePremiseNav('C2')
-  const days = useMemo(() => [...new Set(s.captures.map((c) => c.at.slice(0, 10)))].sort(), [s])
+  const days = useMemo(() => [...new Set(capturesOf(s, nav.camId).map((c) => c.at.slice(0, 10)))], [s, nav.camId])
   const [date, setDate] = useState('2026-12-08')
   const [at, setAt] = useState('09:00')
   const clips = capturesOf(s, nav.camId).filter((c) => c.at.startsWith(date))
@@ -180,13 +184,9 @@ export function TimelineTab() {
   return (
     <Stack spacing={1.5}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <TextField select size="small" label="Day" value={date} onChange={(e) => setDate(e.target.value)} sx={{ width: 170 }}>
-          {days.slice().reverse().map((d) => <MenuItem key={d} value={d}>{day(d)}</MenuItem>)}
-        </TextField>
+        <RecordingDatePicker value={date} onChange={setDate} days={days} />
         <StatusChip label={`${nav.camId} · ${nav.cam.name} · ${clips.length} clips this day`} color={S.success} dot={false} />
         <Typography variant="caption" color="text.secondary">Move around the premise with the camera markers in the view or on the map. The time stays the same when you move.</Typography>
-        <Box sx={{ flex: 1 }} />
-        <Button size="small" variant="contained" disabled={!current} onClick={() => tmActions.captureNow(nav.camId, 'ticket')}>Create ticket from this frame</Button>
       </Stack>
       <Box sx={{ position: 'relative' }}>
         {current ? (
@@ -283,10 +283,12 @@ export function FixedCompareTab() {
   const [split, setSplit] = useState(50)
   const rView = locked ? lv : rv
   const setR = (v: View) => (locked ? setLv(v) : setRv(v))
+  const listDays = list.map((c) => c.at.slice(0, 10))
   const pick = (value: string, set: (v: string) => void, label: string) => (
-    <TextField select size="small" label={label} value={value} onChange={(e) => set(e.target.value)} sx={{ minWidth: 170 }}>
-      {list.map((c) => <MenuItem key={c.id} value={c.id}>{day(c.at)}</MenuItem>)}
-    </TextField>
+    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <RecordingDatePicker title={label} value={list.find((c) => c.id === value)!.at.slice(0, 10)} days={listDays} onChange={(d) => set(list.find((c) => c.at.startsWith(d))!.id)} />
+    </Stack>
   )
   const pane = (c: TmCapture, v: View, set: (v: View) => void, side: string) => (
     <TmViewer src={cam(camId).src} filter={c.look} view={v} onViewChange={set} height={VIEW_H} info={<><strong>{camId} · {side}</strong><br />{t(c.at)}</>} />
@@ -323,63 +325,143 @@ export function FixedCompareTab() {
   )
 }
 
-/* ================================================================== Patrol (across the premise) */
+/* ================================================================== Patrol: list + full-screen viewer */
+
+interface PatrolRow { id: string; date: string; time: string; covered: string[]; missing: string[] }
+
+/** Patrols are generated, not drawn (551 / 558): one round of the configured route for every daily patrol time. */
+function usePatrols() {
+  const s = useTmStore()
+  return useMemo<PatrolRow[]>(() => {
+    const dates = [...new Set(s.captures.map((c) => c.at.slice(0, 10)))].sort().reverse()
+    return dates.map((d) => {
+      const covered = s.route.filter((id) => dailyOf(s, id).some((c) => c.at.startsWith(d)))
+      return { id: `P-${d.replace(/-/g, '')}-0900`, date: d, time: '09:00', covered, missing: s.route.filter((id) => !covered.includes(id)) }
+    })
+  }, [s])
+}
 
 export function FixedPatrolTab() {
+  const patrols = usePatrols()
   const s = useTmStore()
   const [turnS] = useTmSetting('turnSeconds', 8)
-  const route = TM_CAMERAS.map((c) => c.id)
+  const [open, setOpen] = useState<PatrolRow | null>(null)
+  const [range, setRange] = useState<'7' | '30' | 'all'>('30')
+  const shown = patrols.filter((p) => range === 'all' || (Date.parse('2026-12-08') - Date.parse(p.date)) / 86_400_000 < Number(range))
+  if (open) return <PatrolPlayer patrol={open} onBack={() => setOpen(null)} />
+  return (
+    <TmCard
+      title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><span>Patrol list</span><Typography variant="caption" color="text.secondary">{shown.length} of {patrols.length} patrols</Typography></Stack>}
+      actions={<Seg label="Period" value={range} onChange={setRange} options={[{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: 'all', label: 'All' }]} />}
+      bodySx={{ p: 0 }}
+    >
+      <Box sx={{ px: 2, pt: 1.5 }}>
+        <Note>Patrols are created automatically: every day at 09:00 the system builds one round of the patrol route ({s.route.join(' → ')} → {s.route[0]}) from that day's recordings. The route is set once on Cameras &amp; Recording. Open a patrol to play it full screen.</Note>
+      </Box>
+      <Box sx={{ maxHeight: VIEW_H, overflow: 'auto' }}>
+        <Table size="small" stickyHeader>
+          <TableHead><TableRow>{['Patrol', 'Date', 'Time', 'Route', 'Cameras', 'Length', ''].map((h) => <TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead>
+          <TableBody>
+            {shown.map((p) => (
+              <TableRow key={p.id} hover sx={{ cursor: 'pointer' }} onClick={() => setOpen(p)}>
+                <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>{p.id}</TableCell>
+                <TableCell>{day(p.date)}</TableCell>
+                <TableCell>{p.time}</TableCell>
+                <TableCell>{s.route.join(' → ')}</TableCell>
+                <TableCell>{p.missing.length ? <StatusChip label={`${p.covered.length}/${s.route.length} · ${p.missing.join(', ')} offline`} color={S.warning} /> : <StatusChip label={`${p.covered.length}/${s.route.length}`} color={S.success} />}</TableCell>
+                <TableCell>{Math.round((p.covered.length * (turnS + 2)) / 6) / 10} min</TableCell>
+                <TableCell><Button size="small" variant="contained" startIcon={<PlayArrowRoundedIcon />}>Play</Button></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Box>
+    </TmCard>
+  )
+}
+
+function PatrolPlayer({ patrol, onBack }: { patrol: PatrolRow; onBack: () => void }) {
+  const s = useTmStore()
+  const [turnS] = useTmSetting('turnSeconds', 8)
+  const route = patrol.covered
   const nav = usePremiseNav(route[0])
-  const days = useMemo(() => dailyOf(s, 'C1'), [s])
-  const [dayId, setDayId] = useState<string | null>(null)
-  const when = (days.find((d) => d.id === dayId) ?? days.at(-1)!).at
-  const [playing, setPlaying] = useState(false)
+  const [playing, setPlaying] = useState(true)
   const turned = useRef(0)
-  const pos = route.indexOf(nav.camId)
+  const pos = Math.max(0, route.indexOf(nav.camId))
   const next = route[(pos + 1) % route.length]
   const prev = route[(pos - 1 + route.length) % route.length]
-  const cap = dailyOf(s, nav.camId).find((c) => c.at.slice(0, 10) === when.slice(0, 10))
+  const cap = dailyOf(s, nav.camId).find((c) => c.at.startsWith(patrol.date))
   const hop = (id: string) => nav.hop(id, () => (turned.current = 0))
   useEffect(() => {
     if (!playing) return
     const stepDeg = 360 / (turnS * 10)
     const h = window.setTimeout(() => {
-      if (!cap || turned.current >= 360) hop(next)
+      if (turned.current >= 360) hop(next)
       else {
         turned.current += stepDeg
         nav.setView((v) => ({ ...v, yaw: v.yaw + stepDeg }))
       }
-    }, cap ? 100 : 800)
+    }, 100)
     return () => window.clearTimeout(h)
   })
   return (
     <Stack spacing={1.5}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <TextField select size="small" label="Patrol at" value={dayId ?? days.at(-1)!.id} onChange={(e) => setDayId(e.target.value)} sx={{ width: 200 }}>
-          {days.slice().reverse().map((d) => <MenuItem key={d.id} value={d.id}>{day(d.at)} · 09:00</MenuItem>)}
-        </TextField>
-        <NeutralChip label={`Route: ${route.join(' → ')} → ${route[0]}`} />
-        <Typography variant="caption" color="text.secondary">At each camera: one full turn in {turnS} s, then it travels to the next camera on the premise (559, 949j). Offline cameras are skipped.</Typography>
+        <Button size="small" variant="outlined" startIcon={<ArrowBackRoundedIcon />} onClick={onBack}>Patrol list</Button>
+        <Typography variant="subtitle2">{patrol.id}</Typography>
+        <NeutralChip label={`${day(patrol.date)} · ${patrol.time}`} />
+        <NeutralChip label={`Route ${route.join(' → ')} → ${route[0]}`} />
+        {patrol.missing.length > 0 && <StatusChip label={`Skipped (offline): ${patrol.missing.join(', ')}`} color={S.warning} />}
       </Stack>
       <Box sx={{ position: 'relative' }}>
-        {cap ? (
+        {cap && (
           <TmViewer src={nav.cam.src} filter={cap.look} view={nav.view} onViewChange={nav.setView} height={VIEW_H} fadeKey={nav.camId} corner={`Stop ${pos + 1} of ${route.length}`} info={<><strong>{nav.camId} · {nav.cam.name}</strong><br />{t(cap.at)}</>}
-            overlay={<><CameraMarkers from={nav.cam} view={nav.view} onPick={hop} /><MiniMap active={nav.camId} view={nav.view} route={route} onPick={hop} bottom={84} /></>} />
-        ) : (
-          <Box sx={{ position: 'relative', height: VIEW_H, borderRadius: `${TOKENS.radius.md}px`, overflow: 'hidden' }}>
-            <Missing text={`${nav.camId} has no clip on ${day(when)}: skipping`} />
-            <MiniMap active={nav.camId} view={nav.view} route={route} onPick={hop} bottom={84} />
-          </Box>
+            overlay={<><CameraMarkers from={nav.cam} view={nav.view} onPick={hop} /><MiniMap active={nav.camId} view={nav.view} route={s.route} onPick={hop} bottom={84} /></>} />
         )}
         <Box sx={{ ...GLASS, position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: 16, borderRadius: `${TOKENS.radius.pill}px`, px: 1.5, py: 0.5, zIndex: 2 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <ToolIcon label={`Previous camera · ${prev}`} onClick={() => hop(prev)}><SkipPreviousRoundedIcon sx={W} /></ToolIcon>
-            <Button variant="contained" size="small" startIcon={playing ? <PauseRoundedIcon /> : <PlayArrowRoundedIcon />} onClick={() => setPlaying((p) => !p)}>{playing ? 'Pause patrol' : 'Play patrol'}</Button>
+            <Button variant="contained" size="small" startIcon={playing ? <PauseRoundedIcon /> : <PlayArrowRoundedIcon />} onClick={() => setPlaying((p) => !p)}>{playing ? 'Pause' : 'Play'}</Button>
             <ToolIcon label={`Next camera · ${next}`} onClick={() => hop(next)}><SkipNextRoundedIcon sx={W} /></ToolIcon>
-            <Button size="small" variant="outlined" sx={glassBtn} onClick={() => tmActions.captureNow(nav.camId, 'ticket')}>Create ticket here</Button>
+            <Typography variant="caption" sx={dim}>One full turn in {turnS} s at each camera, then on to the next</Typography>
           </Stack>
         </Box>
       </Box>
     </Stack>
+  )
+}
+
+/* ================================================================== Patrol route (configuration, on the Cameras tab) */
+
+export function PatrolRouteCard() {
+  const s = useTmStore()
+  const [draft, setDraft] = useState<string[] | null>(null)
+  const route = draft ?? s.route
+  const pick = (id: string) => {
+    if (!draft || draft.includes(id)) return
+    const nextDraft = [...draft, id]
+    if (nextDraft.length === TM_CAMERAS.length) {
+      tmActions.setRoute(nextDraft)
+      setDraft(null)
+    } else setDraft(nextDraft)
+  }
+  return (
+    <TmCard
+      title="Patrol route (configuration)"
+      sx={{ flex: '2 1 460px' }}
+      actions={draft ? <Button size="small" onClick={() => setDraft(null)}>Cancel</Button> : <>
+        <Button size="small" variant="outlined" onClick={() => tmActions.setRoute(autoRoute())}>Auto route</Button>
+        <Button size="small" variant="contained" startIcon={<RouteRoundedIcon />} onClick={() => setDraft([])}>Set route</Button>
+      </>}
+    >
+      <Box sx={(th) => ({ aspectRatio: '5 / 3', borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: draft ? S.info : 'divider', bgcolor: alpha(th.palette.background.paper, 0.6), color: 'text.primary' })}>
+        <PremiseMap route={route.length > 1 ? route : undefined} onPick={draft ? pick : undefined} />
+      </Box>
+      <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        {route.map((id, n) => <NeutralChip key={id} label={`${n + 1}. ${id}`} />)}
+        {route.length > 0 && <Typography variant="caption" color="text.secondary">→ back to {route[0]}</Typography>}
+      </Stack>
+      <Note>{draft ? `Click the cameras on the map in patrol order (${draft.length} of ${TM_CAMERAS.length}). It saves when every camera is in the route.` : 'Auto route starts at C1 and always goes to the nearest camera not yet visited, then closes the loop. Every daily patrol uses this route.'}</Note>
+    </TmCard>
   )
 }

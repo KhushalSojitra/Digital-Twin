@@ -67,6 +67,8 @@ export interface TmCapture {
 }
 
 interface State {
+  /** Patrol route: camera order, a closed loop (551 / 558). Set once on the Cameras tab. */
+  route: string[]
   captures: TmCapture[]
   recording: Record<string, boolean>
   /** Simulated clock for the recorder (ISO). */
@@ -108,7 +110,7 @@ function seed(): State {
     const d = new Date(`2026-12-08T${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)
     for (const cam of TM_CAMERAS) captures.push(row(cam.id, toLocalIso(d)))
   }
-  return { captures, recording: {}, clock: '2026-12-08T09:00', log: ['Seeded 1 Nov – 8 Dec: daily 09:00 key frames + today from 07:00.'] }
+  return { route: autoRoute(), captures, recording: {}, clock: '2026-12-08T09:00', log: ['Seeded 1 Nov – 8 Dec: daily 09:00 key frames + today from 07:00.'] }
 }
 
 function toLocalIso(d: Date) {
@@ -119,7 +121,10 @@ function toLocalIso(d: Date) {
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY)
-    if (raw) return { ...(JSON.parse(raw) as State), recording: {} }
+    if (raw) {
+      const saved = JSON.parse(raw) as State
+      return { ...saved, route: saved.route?.length ? saved.route : autoRoute(), recording: {} }
+    }
   } catch {
     /* storage unavailable: start from the seed */
   }
@@ -164,7 +169,22 @@ function tick() {
   })
 }
 
+/** Default route: start at C1, always go to the nearest camera not yet visited, then back to the start. */
+export function autoRoute() {
+  const left = [...TM_CAMERAS]
+  const out = [left.shift()!]
+  while (left.length) {
+    const here = out.at(-1)!
+    left.sort((a, b) => bearingTo(here, a).metres - bearingTo(here, b).metres)
+    out.push(left.shift()!)
+  }
+  return out.map((c) => c.id)
+}
+
 export const tmActions = {
+  setRoute(route: string[]) {
+    emit({ ...state, route, log: [`Patrol route set: ${route.join(' → ')} → ${route[0]}`, ...state.log] })
+  },
   setRecording(cameraId: string, on: boolean) {
     emit({ ...state, recording: { ...state.recording, [cameraId]: on }, log: [`${on ? 'Started' : 'Stopped'} schedule for ${cameraId} (every ${INTERVAL_MIN} min)`, ...state.log] })
     const any = Object.values(state.recording).some(Boolean)

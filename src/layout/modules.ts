@@ -4,6 +4,7 @@ import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded'
 import AssessmentRoundedIcon from '@mui/icons-material/AssessmentRounded'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded'
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 
 export interface ModuleDef {
   id: string
@@ -14,6 +15,7 @@ export interface ModuleDef {
 
 export const MODULES: ModuleDef[] = [
   { id: 'earth', label: 'Earth', path: '/earth', icon: PublicRoundedIcon },
+  { id: 'timemachine', label: 'Time Machine', path: '/time-machine', icon: HistoryRoundedIcon },
   { id: 'dashboard', label: 'Dashboard', path: '/dashboard', icon: DashboardRoundedIcon },
   { id: 'reports', label: 'Reports', path: '/reports', icon: AssessmentRoundedIcon },
   { id: 'alerts', label: 'Alerts', path: '/alerts', icon: WarningAmberRoundedIcon },

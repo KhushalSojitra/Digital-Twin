@@ -80,7 +80,7 @@ export default function AppShell() {
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <List sx={{ px: 1, py: 1.5, flex: 1 }}>
         {MODULES.map((m) => {
-          const active = location.pathname.startsWith(m.path)
+          const active = location.pathname === m.path || location.pathname.startsWith(`${m.path}/`)
           const Icon = m.icon
           const button = (
             <ListItemButton

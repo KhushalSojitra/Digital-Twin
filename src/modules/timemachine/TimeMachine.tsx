@@ -17,7 +17,7 @@ type Tab = 'how' | 'cameras' | 'timeline' | 'timelapse' | 'compare' | 'patrol' |
 const TABS: IconTabItem<Tab>[] = [
   { value: 'how', label: 'How it works', icon: <AccountTreeOutlinedIcon /> },
   { value: 'cameras', label: 'Cameras & Recording', icon: <VideocamOutlinedIcon /> },
-  { value: 'timeline', label: 'Timeline', icon: <ViewTimelineOutlinedIcon /> },
+  { value: 'timeline', label: 'Site View', icon: <ViewTimelineOutlinedIcon /> },
   { value: 'timelapse', label: 'Time Lapse', icon: <TimelapseRoundedIcon /> },
   { value: 'compare', label: 'Compare', icon: <CompareRoundedIcon /> },
   { value: 'patrol', label: 'Patrol', icon: <ReplayCircleFilledOutlinedIcon /> },

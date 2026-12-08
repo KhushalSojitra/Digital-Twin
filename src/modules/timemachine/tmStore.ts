@@ -27,9 +27,30 @@ export interface TmFixedCamera {
 }
 
 export const TM_CAMERAS: TmFixedCamera[] = [
-  { id: 'C1', name: 'Tower crane 360', site: 'Construction Site', src: '/panoramas/construction_site.png', ip: '10.0.4.21', northOffset: 0, x: 300, y: 260, heading: 20 },
-  { id: 'C2', name: 'Factory hall 360', site: 'Construction Site', src: '/panoramas/factory_1.png', ip: '10.0.4.22', northOffset: 12, x: 720, y: 360, heading: 200 },
+  { id: 'C1', name: 'Site entrance', site: 'Plant 1', src: '/panoramas/site_entrance_cctv.png', ip: '10.0.4.21', northOffset: 0, x: 130, y: 470, heading: 0 },
+  { id: 'C2', name: 'Construction zone', site: 'Plant 1', src: '/panoramas/construction_site.png', ip: '10.0.4.22', northOffset: 40, x: 300, y: 190, heading: 0 },
+  { id: 'C3', name: 'Material yard', site: 'Plant 1', src: '/panoramas/material_storage_cctv.png', ip: '10.0.4.23', northOffset: 90, x: 500, y: 450, heading: 0 },
+  { id: 'C4', name: 'Production hall', site: 'Plant 1', src: '/panoramas/factory_1.png', ip: '10.0.4.24', northOffset: 180, x: 640, y: 190, heading: 0 },
+  { id: 'C5', name: 'Warehouse', site: 'Plant 1', src: '/panoramas/warehouse_cctv.png', ip: '10.0.4.25', northOffset: 270, x: 860, y: 170, heading: 0 },
+  { id: 'C6', name: 'Dispatch bay', site: 'Plant 1', src: '/panoramas/factory2_dispatch_bay_cctv.png', ip: '10.0.4.26', northOffset: 315, x: 850, y: 460, heading: 0 },
 ]
+
+/** Premise plan zones (map units 1000 × 600). */
+export const TM_ZONES = [
+  { name: 'Entrance', x: 40, y: 380, w: 200, h: 180 },
+  { name: 'Construction zone', x: 160, y: 60, w: 300, h: 260 },
+  { name: 'Material yard', x: 380, y: 360, w: 260, h: 200 },
+  { name: 'Production hall', x: 500, y: 60, w: 260, h: 260 },
+  { name: 'Warehouse', x: 780, y: 60, w: 180, h: 240 },
+  { name: 'Dispatch bay', x: 700, y: 360, w: 260, h: 200 },
+]
+
+/** Compass bearing (0 = north / up on the plan) and distance from camera a to b, in plan units (1 unit ≈ 0.1 m). */
+export function bearingTo(a: TmFixedCamera, b: TmFixedCamera) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  return { bearing: ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360, metres: Math.round(Math.hypot(dx, dy) / 10) }
+}
 
 /** One row of `tm_captures`. */
 export interface TmCapture {
@@ -53,7 +74,7 @@ interface State {
   log: string[]
 }
 
-const KEY = 'tm.demo.v1'
+const KEY = 'tm.demo.v2'
 const INTERVAL_MIN = 15
 const listeners = new Set<() => void>()
 
@@ -73,13 +94,13 @@ function row(cameraId: string, at: string, source: TmCapture['source'] = 'schedu
   return { id: `${cameraId}-${stamp}`, cameraId, at, seconds: 30, file: `tm/${cameraId}/${stamp}.mp4 → ${cam.src}`, look: lookFor(at), source }
 }
 
-/** Seed: one daily key frame at 09:00 from 1 Nov, plus 07:00–09:00 today every 15 min. C2 is offline 4–5 Dec. */
+/** Seed: one daily key frame at 09:00 from 1 Nov, plus 07:00–09:00 today every 15 min. C4 is offline 4–5 Dec. */
 function seed(): State {
   const captures: TmCapture[] = []
   for (let d = new Date('2026-11-01T09:00'); d <= new Date('2026-12-07T09:00'); d.setDate(d.getDate() + 1)) {
     for (const cam of TM_CAMERAS) {
       const day = d.getDate()
-      if (cam.id === 'C2' && d.getMonth() === 11 && (day === 4 || day === 5)) continue
+      if (cam.id === 'C4' && d.getMonth() === 11 && (day === 4 || day === 5)) continue
       captures.push(row(cam.id, toLocalIso(d)))
     }
   }

@@ -13,7 +13,7 @@ const S = TOKENS.status
 export const camById = (id: string) => TM_CAMERAS.find((c) => c.id === id) ?? TM_CAMERAS[0]
 const norm = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180
 /** Viewer height for viewing screens: fill the page below the tabs. */
-export const VIEW_H = 'max(380px, calc(100vh - 230px))'
+export const VIEW_H = 'max(360px, calc(100vh - 290px))'
 export const GLASS = { bgcolor: 'rgba(5,8,11,0.7)', color: '#FFFFFF', backdropFilter: 'blur(6px)' }
 
 /**

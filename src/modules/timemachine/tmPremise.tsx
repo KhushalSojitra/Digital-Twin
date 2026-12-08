@@ -13,7 +13,7 @@ const S = TOKENS.status
 export const camById = (id: string) => TM_CAMERAS.find((c) => c.id === id) ?? TM_CAMERAS[0]
 const norm = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180
 /** Viewer height for viewing screens: fill the page below the tabs. */
-export const VIEW_H = 'max(520px, calc(100vh - 236px))'
+export const VIEW_H = 'max(380px, calc(100vh - 230px))'
 export const GLASS = { bgcolor: 'rgba(5,8,11,0.7)', color: '#FFFFFF', backdropFilter: 'blur(6px)' }
 
 /**
@@ -138,7 +138,12 @@ export function usePremiseNav(initial: string) {
   const [fov] = useTmSetting('fov', 55)
   const [ms] = useTmSetting('transitionMs', 1200)
   const [camId, setCamId] = useState(initial)
-  const [view, setView] = useState<View>({ yaw: 0, pitch: -6, fov })
+  // Start facing the nearest other camera, so its marker is in view.
+  const [view, setView] = useState<View>(() => {
+    const c = camById(initial)
+    const near = TM_CAMERAS.filter((o) => o.id !== c.id).sort((a, b) => bearingTo(c, a).metres - bearingTo(c, b).metres)[0]
+    return { yaw: bearingTo(c, near).bearing - c.northOffset, pitch: -6, fov }
+  })
   const busy = useRef(false)
   const hop = (to: string, after?: () => void) => {
     if (busy.current || to === camId) return

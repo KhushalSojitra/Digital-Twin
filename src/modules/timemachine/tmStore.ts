@@ -1,0 +1,183 @@
+import { useSyncExternalStore } from 'react'
+
+/**
+ * Time Machine demo back end, running in the browser.
+ *
+ * In production this is a small recorder service next to the cameras:
+ *   every N minutes → grab a 360 clip / frame from each fixed camera → save the file to storage
+ *   → insert one row in `tm_captures`. The Time Machine screens only read those rows.
+ *
+ * Here the same rows are created by a timer and kept in localStorage, so the flow can be shown
+ * end to end without a server. One demo second = one capture interval.
+ */
+
+export interface TmFixedCamera {
+  id: string
+  name: string
+  site: string
+  /** 360 image used as this camera's picture in the demo. */
+  src: string
+  ip: string
+  /** North offset set once at installation (degrees). */
+  northOffset: number
+  /** Position on the site drawing (0–1000 × 0–600). */
+  x: number
+  y: number
+  heading: number
+}
+
+export const TM_CAMERAS: TmFixedCamera[] = [
+  { id: 'C1', name: 'Tower crane 360', site: 'Construction Site', src: '/panoramas/construction_site.png', ip: '10.0.4.21', northOffset: 0, x: 300, y: 260, heading: 20 },
+  { id: 'C2', name: 'Factory hall 360', site: 'Construction Site', src: '/panoramas/factory_1.png', ip: '10.0.4.22', northOffset: 12, x: 720, y: 360, heading: 200 },
+]
+
+/** One row of `tm_captures`. */
+export interface TmCapture {
+  id: string
+  cameraId: string
+  /** ISO time the clip was taken. */
+  at: string
+  seconds: number
+  /** Storage path of the clip (demo: the camera's 360 image). */
+  file: string
+  /** How the picture looked at that time (demo stand-in for real changes). */
+  look: string
+  source: 'schedule' | 'ticket' | 'manual'
+}
+
+interface State {
+  captures: TmCapture[]
+  recording: Record<string, boolean>
+  /** Simulated clock for the recorder (ISO). */
+  clock: string
+  log: string[]
+}
+
+const KEY = 'tm.demo.v1'
+const INTERVAL_MIN = 15
+const listeners = new Set<() => void>()
+
+/** Light changes with the time of day, colour with the project's progress (days since start). */
+export function lookFor(iso: string) {
+  const d = new Date(iso)
+  const hour = d.getHours() + d.getMinutes() / 60
+  const sun = Math.max(0, Math.sin(((hour - 6) / 12) * Math.PI))
+  const day = Math.floor((d.getTime() - Date.parse('2026-11-01T00:00')) / 86_400_000)
+  const progress = Math.min(1, Math.max(0, day / 40))
+  return `brightness(${(0.45 + sun * 0.6).toFixed(2)}) saturate(${(0.45 + progress * 0.75).toFixed(2)}) sepia(${(0.35 - progress * 0.3).toFixed(2)})`
+}
+
+function row(cameraId: string, at: string, source: TmCapture['source'] = 'schedule'): TmCapture {
+  const cam = TM_CAMERAS.find((c) => c.id === cameraId)!
+  const stamp = at.slice(0, 16).replace(/[-:T]/g, '')
+  return { id: `${cameraId}-${stamp}`, cameraId, at, seconds: 30, file: `tm/${cameraId}/${stamp}.mp4 → ${cam.src}`, look: lookFor(at), source }
+}
+
+/** Seed: one daily key frame at 09:00 from 1 Nov, plus 07:00–09:00 today every 15 min. C2 is offline 4–5 Dec. */
+function seed(): State {
+  const captures: TmCapture[] = []
+  for (let d = new Date('2026-11-01T09:00'); d <= new Date('2026-12-07T09:00'); d.setDate(d.getDate() + 1)) {
+    for (const cam of TM_CAMERAS) {
+      const day = d.getDate()
+      if (cam.id === 'C2' && d.getMonth() === 11 && (day === 4 || day === 5)) continue
+      captures.push(row(cam.id, toLocalIso(d)))
+    }
+  }
+  for (let m = 7 * 60; m <= 9 * 60; m += INTERVAL_MIN) {
+    const d = new Date(`2026-12-08T${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)
+    for (const cam of TM_CAMERAS) captures.push(row(cam.id, toLocalIso(d)))
+  }
+  return { captures, recording: {}, clock: '2026-12-08T09:00', log: ['Seeded 1 Nov – 8 Dec: daily 09:00 key frames + today from 07:00.'] }
+}
+
+function toLocalIso(d: Date) {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+function load(): State {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) return { ...(JSON.parse(raw) as State), recording: {} }
+  } catch {
+    /* storage unavailable: start from the seed */
+  }
+  return seed()
+}
+
+let state: State = load()
+
+function emit(next: State) {
+  state = next
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...state, log: state.log.slice(0, 40) }))
+  } catch {
+    /* ignore quota or privacy-mode errors */
+  }
+  listeners.forEach((l) => l())
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+export function useTmStore() {
+  return useSyncExternalStore(subscribe, () => state)
+}
+
+let timer: number | undefined
+
+function tick() {
+  const active = TM_CAMERAS.filter((c) => state.recording[c.id])
+  if (!active.length) return
+  const next = new Date(state.clock)
+  next.setMinutes(next.getMinutes() + INTERVAL_MIN)
+  const at = toLocalIso(next)
+  const rows = active.map((c) => row(c.id, at))
+  emit({
+    ...state,
+    clock: at,
+    captures: [...state.captures, ...rows],
+    log: [`${at.replace('T', ' ')} · recorder saved ${rows.map((r) => r.cameraId).join(' + ')} (30 s clip each) → storage → tm_captures`, ...state.log],
+  })
+}
+
+export const tmActions = {
+  setRecording(cameraId: string, on: boolean) {
+    emit({ ...state, recording: { ...state.recording, [cameraId]: on }, log: [`${on ? 'Started' : 'Stopped'} schedule for ${cameraId} (every ${INTERVAL_MIN} min)`, ...state.log] })
+    const any = Object.values(state.recording).some(Boolean)
+    if (any && timer === undefined) timer = window.setInterval(tick, 1000)
+    if (!any && timer !== undefined) {
+      window.clearInterval(timer)
+      timer = undefined
+    }
+  },
+  captureNow(cameraId: string, source: TmCapture['source'] = 'manual') {
+    const r = row(cameraId, state.clock, source)
+    emit({ ...state, captures: [...state.captures, { ...r, id: `${r.id}-${source}-${state.captures.length}` }], log: [`${state.clock.replace('T', ' ')} · ${source === 'ticket' ? 'ticket event' : 'manual'} capture on ${cameraId}`, ...state.log] })
+  },
+  reset() {
+    Object.keys(state.recording).forEach((k) => (state.recording[k] = false))
+    if (timer !== undefined) window.clearInterval(timer)
+    timer = undefined
+    emit(seed())
+  },
+}
+
+export const INTERVAL_MINUTES = INTERVAL_MIN
+
+export function capturesOf(s: State, cameraId: string) {
+  return s.captures.filter((c) => c.cameraId === cameraId).sort((a, b) => a.at.localeCompare(b.at))
+}
+
+/** One capture per day (the first at or after 09:00) for time lapse and compare. */
+export function dailyOf(s: State, cameraId: string) {
+  const byDay = new Map<string, TmCapture>()
+  for (const c of capturesOf(s, cameraId)) {
+    const day = c.at.slice(0, 10)
+    const cur = byDay.get(day)
+    if (!cur || (c.at.slice(11) >= '09:00' && cur.at.slice(11) < '09:00')) byDay.set(day, c)
+  }
+  return [...byDay.values()]
+}

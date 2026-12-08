@@ -112,7 +112,7 @@ const GROUPS: { title: string; items: Def[] }[] = [
   {
     title: '360 viewer (shared by every screen)',
     items: [
-      { key: 'fov', label: 'Field of view', info: 'Zoom used in patrols and walks (945x).', unit: '°', dflt: 55, options: [45, 55, 65, 75] },
+      { key: 'fov', label: 'Field of view', info: 'Zoom used when opening a camera and in patrols (945x).', unit: '°', dflt: 55, options: [45, 55, 65, 75] },
       { key: 'transitionMs', label: 'Move transition', info: 'Zoom toward the next spot, then fade (949j).', unit: 'ms', dflt: 1200, options: [800, 1000, 1200, 1500] },
       { key: 'turnSeconds', label: 'One 360 turn at a stop', info: 'Patrol rotation speed (546g).', unit: 's', dflt: 8, options: [6, 8, 12, 16] },
     ],
@@ -120,13 +120,6 @@ const GROUPS: { title: string; items: Def[] }[] = [
   {
     title: 'Time lapse',
     items: [{ key: 'secondsPerDate', label: 'Seconds per date', info: 'Speed of "one frame per date" (68).', unit: 's', dflt: 1, options: [0.5, 1, 2, 3] }],
-  },
-  {
-    title: 'Walks',
-    items: [
-      { key: 'dotInterval', label: 'Dot interval', info: 'One dot per second of video, or per frame (04).', unit: 's', dflt: 1, options: [0.5, 1, 2] },
-      { key: 'proximityCm', label: 'Same-place radius', info: 'Used by compare and time lapse for walks (08, 10).', unit: 'cm', dflt: 30, options: [10, 30, 50] },
-    ],
   },
   {
     title: 'Fixed cameras',

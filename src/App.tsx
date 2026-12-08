@@ -14,7 +14,7 @@ import LoginPage from './pages/LoginPage'
 import EarthModule from './modules/earth/EarthModule'
 import ModulePlaceholder from './modules/ModulePlaceholder'
 import Administration from './modules/admin/Administration'
-import TimeMachine from './modules/timemachine/TimeMachine'
+import TimeMachine, { TimeMachineSetup } from './modules/timemachine/TimeMachine'
 import { MODULES } from './layout/modules'
 
 function RequireAuth() {
@@ -44,7 +44,8 @@ export default function App() {
                         <Route path="/earth" element={<EarthModule />} />
                         <Route path="/administration" element={<Administration />} />
                         <Route path="/time-machine" element={<TimeMachine />} />
-                        {MODULES.filter((m) => m.id !== 'earth' && m.id !== 'administration' && m.id !== 'timemachine').map((m) => (
+                        <Route path="/time-machine-setup" element={<TimeMachineSetup />} />
+                        {MODULES.filter((m) => m.id !== 'earth' && m.id !== 'administration' && m.id !== 'timemachine' && m.id !== 'timemachinesetup').map((m) => (
                           <Route key={m.id} path={m.path} element={<ModulePlaceholder moduleId={m.id} />} />
                         ))}
                       </Route>

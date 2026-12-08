@@ -76,7 +76,7 @@ export function HowItWorksTab() {
               </TableBody>
             </Table>
           </Box>
-          <Box sx={{ p: 2 }}><Note>Go to Cameras & Recording and press Start: a new row appears here every second (one demo second = {INTERVAL_MINUTES} minutes).</Note></Box>
+          <Box sx={{ p: 2 }}><Note>Go to Time Machine Setup → Cameras & Recording and press Start: a new row appears here every second (one demo second = {INTERVAL_MINUTES} minutes).</Note></Box>
         </TmCard>
         <TmCard title="Proposed data model" sx={{ flex: '2 1 360px' }}>
           <Box component="pre" sx={{ m: 0, fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap', color: 'text.secondary' }}>
@@ -138,7 +138,6 @@ export function CamerasTab() {
           </Box>
           <Note>Each camera is placed once on the premise map with its north offset. From that, every screen knows where the other cameras are and which way you are looking.</Note>
         </TmCard>
-        <PatrolRouteCard />
       </Stack>
       <TmCard title="Recorder log">
         <Box sx={{ maxHeight: 220, overflow: 'auto', fontFamily: 'monospace', fontSize: 12, lineHeight: 1.7 }}>
@@ -356,7 +355,7 @@ export function FixedPatrolTab() {
       bodySx={{ p: 0 }}
     >
       <Box sx={{ px: 2, pt: 1.5 }}>
-        <Note>Patrols are created automatically: every day at 09:00 the system builds one round of the patrol route ({s.route.join(' → ')} → {s.route[0]}) from that day's recordings. The route is set once on Cameras &amp; Recording. Open a patrol to play it full screen.</Note>
+        <Note>Patrols are created automatically: every day at 09:00 the system builds one round of the patrol route ({s.route.join(' → ')} → {s.route[0]}) from that day's recordings. The route is set once in Time Machine Setup → Patrol Route. Open a patrol to play it full screen.</Note>
       </Box>
       <Box sx={{ maxHeight: VIEW_H, overflow: 'auto' }}>
         <Table size="small" stickyHeader>
@@ -448,7 +447,6 @@ export function PatrolRouteCard() {
   return (
     <TmCard
       title="Patrol route (configuration)"
-      sx={{ flex: '2 1 460px' }}
       actions={draft ? <Button size="small" onClick={() => setDraft(null)}>Cancel</Button> : <>
         <Button size="small" variant="outlined" onClick={() => tmActions.setRoute(autoRoute())}>Auto route</Button>
         <Button size="small" variant="contained" startIcon={<RouteRoundedIcon />} onClick={() => setDraft([])}>Set route</Button>

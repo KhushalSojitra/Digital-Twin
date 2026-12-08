@@ -1,3 +1,4 @@
+import SettingsSuggestRoundedIcon from '@mui/icons-material/SettingsSuggestRounded'
 import type { SvgIconComponent } from '@mui/icons-material'
 import PublicRoundedIcon from '@mui/icons-material/PublicRounded'
 import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded'
@@ -16,6 +17,7 @@ export interface ModuleDef {
 export const MODULES: ModuleDef[] = [
   { id: 'earth', label: 'Earth', path: '/earth', icon: PublicRoundedIcon },
   { id: 'timemachine', label: 'Time Machine', path: '/time-machine', icon: HistoryRoundedIcon },
+  { id: 'timemachinesetup', label: 'Time Machine Setup', path: '/time-machine-setup', icon: SettingsSuggestRoundedIcon },
   { id: 'dashboard', label: 'Dashboard', path: '/dashboard', icon: DashboardRoundedIcon },
   { id: 'reports', label: 'Reports', path: '/reports', icon: AssessmentRoundedIcon },
   { id: 'alerts', label: 'Alerts', path: '/alerts', icon: WarningAmberRoundedIcon },

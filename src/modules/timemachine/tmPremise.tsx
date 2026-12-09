@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type React from 'react'
 import { Box, IconButton, Tooltip } from '@mui/material'
 import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded'
 import CloseFullscreenRoundedIcon from '@mui/icons-material/CloseFullscreenRounded'
@@ -20,14 +21,44 @@ export const GLASS = { bgcolor: 'rgba(5,8,11,0.7)', color: '#FFFFFF', backdropFi
  * The premise plan is the reference for everything: cameras have a fixed position and north offset on it,
  * so the look direction in any camera can be drawn on the plan and every other camera has a known bearing.
  */
-export function PremiseMap({ active, view, route, onPick, dark, labels = true }: { active?: string; view?: View; route?: string[]; onPick?: (id: string) => void; dark?: boolean; labels?: boolean }) {
+export interface MapDraft { x: number; y: number; north: number; label: string }
+
+export function PremiseMap({ active, view, route, onPick, dark, labels = true, selected, draft, onMapClick, closed = true, only }: {
+  active?: string
+  view?: View
+  route?: string[]
+  onPick?: (id: string) => void
+  dark?: boolean
+  labels?: boolean
+  /** Cameras shown as selected (tour set-up). */
+  selected?: string[]
+  /** A camera being placed: position + north arrow. */
+  draft?: MapDraft
+  /** Click on an empty spot of the plan, in plan units. */
+  onMapClick?: (x: number, y: number) => void
+  closed?: boolean
+  /** Show only these cameras. */
+  only?: string[]
+}) {
   const ink = dark ? '#FFFFFF' : 'currentColor'
   const cam = active ? camById(active) : undefined
   const look = cam && view ? view.yaw + cam.northOffset : 0
   const half = view ? Math.min(60, view.fov * 0.9) : 40
   const pts = route?.map((id) => camById(id))
+  const ref = useRef<SVGSVGElement>(null)
+  const click = (e: React.MouseEvent) => {
+    if (!onMapClick || !ref.current) return
+    const pt = ref.current.createSVGPoint()
+    pt.x = e.clientX
+    pt.y = e.clientY
+    const m = ref.current.getScreenCTM()
+    if (!m) return
+    const p = pt.matrixTransform(m.inverse())
+    onMapClick(Math.round(Math.min(960, Math.max(40, p.x))), Math.round(Math.min(560, Math.max(60, p.y))))
+  }
+  const cams = only ? TM_CAMERAS.filter((c) => only.includes(c.id)) : TM_CAMERAS
   return (
-    <svg viewBox="0 0 1000 600" width="100%" height="100%" role="img" aria-label="Premise plan with fixed 360 cameras" style={{ display: 'block', fontFamily: TOKENS.font.body }}>
+    <svg ref={ref} onClick={click} viewBox="0 0 1000 600" width="100%" height="100%" role="img" aria-label="Premise plan with fixed 360 cameras" style={{ display: 'block', fontFamily: TOKENS.font.body, cursor: onMapClick ? 'crosshair' : undefined }}>
       <rect x={20} y={40} width={960} height={540} rx={12} fill="none" stroke={ink} strokeOpacity={0.5} strokeWidth={4} />
       {TM_ZONES.map((z) => (
         <g key={z.name}>
@@ -40,7 +71,7 @@ export function PremiseMap({ active, view, route, onPick, dark, labels = true }:
         <text y={30} textAnchor="middle" fontSize={20} fontWeight={700}>N</text>
       </g>
       {pts && pts.length > 1 && (
-        <polyline points={[...pts, pts[0]].map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={S.info} strokeWidth={5} strokeDasharray="14 10" strokeLinejoin="round" />
+        <polyline points={[...pts, ...(closed ? [pts[0]] : [])].map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={S.info} strokeWidth={5} strokeDasharray="14 10" strokeLinejoin="round" />
       )}
       {cam && view && (
         <path
@@ -52,16 +83,32 @@ export function PremiseMap({ active, view, route, onPick, dark, labels = true }:
           strokeWidth={2}
         />
       )}
-      {TM_CAMERAS.map((c) => {
-        const on = c.id === active
+      {cams.map((c) => {
+        const on = c.id === active || selected?.includes(c.id)
+        const order = route?.indexOf(c.id) ?? -1
         return (
-          <g key={c.id} transform={`translate(${c.x} ${c.y})`} style={{ cursor: onPick ? 'pointer' : 'default' }} onClick={() => onPick?.(c.id)}>
+          <g key={c.id} transform={`translate(${c.x} ${c.y})`} style={{ cursor: onPick ? 'pointer' : 'default' }} onClick={(e) => { e.stopPropagation(); onPick?.(c.id) }}>
             <title>{`${c.id} · ${c.name}`}</title>
-            <circle r={on ? 30 : 24} fill={on ? S.danger : S.warning} stroke="#FFFFFF" strokeWidth={4} />
+            <circle r={on ? 30 : 24} fill={on ? S.danger : selected ? '#8A94A0' : S.warning} stroke="#FFFFFF" strokeWidth={4} />
             <text y={8} textAnchor="middle" fill="#FFFFFF" fontSize={22} fontWeight={700}>{c.id}</text>
+            {order >= 0 && (
+              <g transform="translate(24 -24)">
+                <circle r={15} fill={S.info} stroke="#FFFFFF" strokeWidth={3} />
+                <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={700}>{order + 1}</text>
+              </g>
+            )}
           </g>
         )
       })}
+      {draft && (
+        <g transform={`translate(${draft.x} ${draft.y})`} pointerEvents="none">
+          <path d="M0 0 L0 -90" stroke={S.info} strokeWidth={6} transform={`rotate(${draft.north})`} markerEnd="" />
+          <path d="M0 -104 L12 -80 L-12 -80 Z" fill={S.info} transform={`rotate(${draft.north})`} />
+          <text transform={`rotate(${draft.north}) translate(0 -112)`} textAnchor="middle" fill={S.info} fontSize={18} fontWeight={700}>FRONT</text>
+          <circle r={30} fill={S.info} stroke="#FFFFFF" strokeWidth={4} />
+          <text y={8} textAnchor="middle" fill="#FFFFFF" fontSize={20} fontWeight={700}>{draft.label}</text>
+        </g>
+      )}
     </svg>
   )
 }

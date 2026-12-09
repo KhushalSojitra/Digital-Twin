@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Chip, MenuItem, Slider, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Box, Chip, IconButton, MenuItem, Slider, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography, alpha } from '@mui/material'
+import type React from 'react'
+import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded'
+import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined'
+import VerticalSplitOutlinedIcon from '@mui/icons-material/VerticalSplitOutlined'
+import PictureInPictureAltOutlinedIcon from '@mui/icons-material/PictureInPictureAltOutlined'
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
+import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
+import OpenWithRoundedIcon from '@mui/icons-material/OpenWithRounded'
+import AddRoundedIcon from '@mui/icons-material/AddRounded'
+import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded'
+import PanoramaViewer from '../earth/PanoramaViewer'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import PauseRoundedIcon from '@mui/icons-material/PauseRounded'
 import SkipNextRoundedIcon from '@mui/icons-material/SkipNextRounded'
@@ -14,7 +25,7 @@ import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded'
 import type { View } from '../earth/panoramaMath'
 import { NeutralChip, StatusChip } from '../../components/ui/figma'
 import { TOKENS } from '../../theme/theme'
-import { TmCard, TmViewer, useTmSetting } from './tmUi'
+import { FOV_RANGE, PITCH_RANGE, TmCard, TmViewer, useTmSetting } from './tmUi'
 import { BottomStrip, CameraMarkers, GLASS, MiniMap, VIEW_H, camById, usePremiseNav } from './tmPremise'
 import { RecordingDatePicker } from './tmCalendar'
 import { IconBtn, Titled } from './tmWizard'
@@ -120,48 +131,177 @@ export function SiteViewScreen() {
 
 /* ================================================================== Compare up to 4 days */
 
+type CompareMode = 'side' | 'slider' | 'window'
+
+/** A vertical line you drag left / right (slider mode). */
+function Divider({ at, onMove, host }: { at: number; onMove: (pct: number) => void; host: React.RefObject<HTMLDivElement | null> }) {
+  const drag = (e: React.PointerEvent) => {
+    e.stopPropagation()
+    e.preventDefault()
+    const el = host.current
+    if (!el) return
+    const move = (ev: PointerEvent) => {
+      const r = el.getBoundingClientRect()
+      onMove(Math.min(98, Math.max(2, ((ev.clientX - r.left) / r.width) * 100)))
+    }
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  return (
+    <Box onPointerDown={drag} role="separator" aria-label="Drag to move the dividing line" sx={{ position: 'absolute', top: 0, bottom: 0, left: `${at}%`, width: 24, ml: '-12px', cursor: 'ew-resize', zIndex: 4, display: 'flex', justifyContent: 'center', touchAction: 'none' }}>
+      <Box sx={{ width: 3, height: '100%', bgcolor: '#FFFFFF', boxShadow: '0 0 6px rgba(0,0,0,0.6)' }} />
+      <Box sx={{ position: 'absolute', top: '50%', width: 32, height: 32, mt: '-16px', borderRadius: '50%', bgcolor: '#FFFFFF', color: TOKENS.light.header, display: 'grid', placeItems: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>
+        <SwapHorizRoundedIcon fontSize="small" />
+      </Box>
+    </Box>
+  )
+}
+
 export function CompareScreen() {
   const s = useTmStore()
   const [fov] = useTmSetting('fov', 55)
   const [camId, setCamId] = useState('C2')
   const days = useMemo(() => recordedDays(s, camId), [s, camId])
   const [count, setCount] = useState(2)
+  const [mode, setMode] = useState<CompareMode>('side')
   const [picked, setPicked] = useState<string[]>([])
   const [locked, setLocked] = useState(true)
-  const [views, setViews] = useState<View[]>(() => Array.from({ length: 4 }, () => ({ yaw: 30, pitch: -8, fov })))
+  const [align, setAlign] = useState(false)
+  const [offsets, setOffsets] = useState([0, 0, 0, 0])
+  const [main, setMain] = useState<View>({ yaw: 30, pitch: -8, fov })
+  const [own, setOwn] = useState<View[]>(() => Array.from({ length: 4 }, () => ({ yaw: 30, pitch: -8, fov })))
+  const [splits, setSplits] = useState<number[]>([])
+  const [win, setWin] = useState({ x: 52, y: 10, w: 40, h: 50, show: 1 })
+  const host = useRef<HTMLDivElement>(null)
   const defaults = [days[0], days.at(-1), days[Math.floor(days.length / 3)], days[Math.floor((2 * days.length) / 3)]]
   const dates = Array.from({ length: count }, (_, i) => (picked[i] && days.includes(picked[i]) ? picked[i] : defaults[i]) ?? days.at(-1)!)
-  const setView = (i: number, v: View) => setViews((vs) => (locked ? vs.map(() => v) : vs.map((x, j) => (j === i ? v : x))))
-  const h = count <= 2 ? VIEW_H : `calc((${VIEW_H}) / 2 - 4px)`
+  const caps = dates.map((d) => { const r = clipAt(s, camId, `${d}T09:00`); return r.clip ?? r.nearest })
   const c = camById(camId)
+  // Locked: one shared view (plus each picture's alignment offset). Unlocked: each picture keeps its own view.
+  const viewOf = (i: number): View => (locked || mode !== 'side' ? { ...main, yaw: main.yaw + offsets[i] } : own[i])
+  const setViewOf = (i: number, v: View) => (locked || mode !== 'side' ? setMain({ ...v, yaw: v.yaw - offsets[i] }) : setOwn((o) => o.map((x, j) => (j === i ? v : x))))
+  const cuts = splits.length === count - 1 ? splits : Array.from({ length: count - 1 }, (_, i) => ((i + 1) * 100) / count)
+  const setDate = (i: number, d: string) => setPicked(() => { const n = [...dates]; n[i] = d; return n })
+  const label = (i: number) => (count === 2 ? (i === 0 ? 'Before' : 'After') : `Date ${i + 1}`)
+  const datePick = (i: number, glass = true) => (
+    <Box sx={glass ? { ...GLASS, borderRadius: `${TOKENS.radius.md}px`, p: 0.5, '& .MuiButton-root': { color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.4)' }, '& .MuiIconButton-root': { color: '#FFFFFF' } } : undefined}>
+      <RecordingDatePicker title={label(i)} value={dates[i]} days={days} onChange={(d) => setDate(i, d)} />
+    </Box>
+  )
+  const empty = !caps.some(Boolean)
+  const viewer = (i: number, extra?: object) =>
+    caps[i] ? (
+      <PanoramaViewer src={c.src} view={viewOf(i)} fovRange={FOV_RANGE} pitchRange={PITCH_RANGE} smoothing={7} onViewChange={(v) => setViewOf(i, v)} cssFilter={caps[i]!.look} {...extra} />
+    ) : (
+      <Missing text={`No recording on ${dates[i]}`} />
+    )
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <CameraSelect value={camId} onChange={(v) => { setCamId(v); setPicked([]) }} />
         <Stack direction="row" spacing={0.5}>
-          {[2, 3, 4].map((n) => <IconBtn key={n} label={`Compare ${n} days`} active={count === n} onClick={() => setCount(n)}><Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'inherit' }}>{n}</Typography></IconBtn>)}
+          {[2, 3, 4].map((n) => <IconBtn key={n} label={`Compare ${n} dates`} active={count === n} onClick={() => { setCount(n); setSplits([]); setWin((w) => ({ ...w, show: Math.min(w.show, n - 1) })) }}><Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'inherit' }}>{n}</Typography></IconBtn>)}
         </Stack>
-        <IconBtn label={locked ? 'Locked: all turn together (click to unlock)' : 'Unlocked: each moves alone (click to lock)'} active={locked} onClick={() => setLocked((l) => !l)}>{locked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}</IconBtn>
-        <Titled title="" info="Same camera on up to 4 dates. Locked: drag any picture and all turn and zoom together. The camera never moves, so the pictures already line up." />
+        <Stack direction="row" spacing={0.5}>
+          <IconBtn label="Side by side" active={mode === 'side'} onClick={() => setMode('side')}><ViewColumnOutlinedIcon /></IconBtn>
+          <IconBtn label="Slider: one picture, drag the line(s) to reveal each date" active={mode === 'slider'} onClick={() => setMode('slider')}><VerticalSplitOutlinedIcon /></IconBtn>
+          <IconBtn label="Window: another date in a box you drag over the picture" active={mode === 'window'} onClick={() => setMode('window')}><PictureInPictureAltOutlinedIcon /></IconBtn>
+        </Stack>
+        <IconBtn label={locked ? 'Locked: all move together (click to unlock)' : 'Unlocked: each moves alone (click to lock)'} active={locked} disabled={mode !== 'side'} onClick={() => { if (locked) setOwn(dates.map((_, i) => viewOf(i)).concat(own.slice(count))); setLocked((l) => !l) }}>{locked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}</IconBtn>
+        <IconBtn label="Align pictures and fine zoom" active={align} onClick={() => setAlign((a) => !a)}><TuneRoundedIcon /></IconBtn>
+        <StatusChip label="Same fixed camera: already aligned" color={S.success} />
+        <Titled title="" info="Same camera on 2 to 4 dates. Side by side: one picture per date; Locked moves them together. Slider: one picture split by lines you drag. Window: a box showing another date that you drag over the picture. Align: fine-turn a date if it is slightly off; fine zoom for exact matching." />
       </Stack>
-      <Box sx={{ display: 'grid', gridTemplateColumns: count === 1 ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
-        {dates.map((d, i) => {
-          const clip = clipAt(s, camId, `${d}T09:00`)
-          const cap = clip.clip ?? clip.nearest
-          return (
-            <Box key={i} sx={{ position: 'relative', gridColumn: count === 3 && i === 2 ? '1 / -1' : undefined }}>
-              {cap ? (
-                <TmViewer src={c.src} filter={cap.look} view={views[i]} onViewChange={(v) => setView(i, v)} height={h} info={<><strong>{camId}</strong> · {t(cap.at)}</>} />
+      {align && (
+        <Stack direction="row" spacing={2} useFlexGap sx={(t) => ({ alignItems: 'center', flexWrap: 'wrap', p: 1, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.primary.main, 0.06) })}>
+          {dates.slice(1).map((_, k) => (
+            <Stack key={k} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Typography variant="caption" color="text.secondary">Turn {label(k + 1)}</Typography>
+              <Slider size="small" aria-label={`Turn ${label(k + 1)}`} min={-30} max={30} step={0.5} value={offsets[k + 1]} onChange={(_, v) => setOffsets((o) => o.map((x, j) => (j === k + 1 ? (v as number) : x)))} sx={{ width: 130 }} />
+              <Typography variant="caption" sx={{ width: 40 }}>{offsets[k + 1]}°</Typography>
+            </Stack>
+          ))}
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Typography variant="caption" color="text.secondary">Fine zoom</Typography>
+            <Slider size="small" aria-label="Fine zoom" min={FOV_RANGE[0]} max={FOV_RANGE[1]} step={0.1} value={main.fov} onChange={(_, v) => { setMain((m) => ({ ...m, fov: v as number })); setOwn((o) => o.map((x) => ({ ...x, fov: v as number }))) }} sx={{ width: 160 }} />
+            <Typography variant="caption" sx={{ width: 44 }}>{main.fov.toFixed(1)}°</Typography>
+          </Stack>
+          <IconBtn label="Reset alignment" onClick={() => setOffsets([0, 0, 0, 0])}><RestartAltRoundedIcon /></IconBtn>
+        </Stack>
+      )}
+      {empty ? (
+        <Box sx={{ position: 'relative', height: VIEW_H, borderRadius: 1, overflow: 'hidden' }}><Missing text="No recordings for this camera" /></Box>
+      ) : mode === 'side' ? (
+        <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`, gap: 1 }}>
+          {dates.map((d, i) => (
+            <Box key={i} sx={{ position: 'relative' }}>
+              {caps[i] ? (
+                <TmViewer src={c.src} filter={caps[i]!.look} view={viewOf(i)} onViewChange={(v) => setViewOf(i, v)} height={VIEW_H} info={<><strong>{label(i)}</strong><br />{t(caps[i]!.at)}</>} />
               ) : (
-                <Box sx={{ position: 'relative', height: h, borderRadius: 1, overflow: 'hidden' }}><Missing text="No recording" /></Box>
+                <Box sx={{ position: 'relative', height: VIEW_H, borderRadius: 1, overflow: 'hidden' }}><Missing text={`No recording on ${d}`} /></Box>
               )}
-              <Box sx={{ position: 'absolute', left: 12, bottom: 12, zIndex: 3, ...GLASS, borderRadius: `${TOKENS.radius.md}px`, p: 0.5, '& .MuiButton-root': { color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.4)' }, '& .MuiIconButton-root': { color: '#FFFFFF' } }}>
-                <RecordingDatePicker value={d} days={days} onChange={(nd) => setPicked((p) => { const n = [...dates]; n[i] = nd; return n.concat(p.slice(n.length)) })} />
-              </Box>
+              <Box sx={{ position: 'absolute', left: 8, bottom: 8, zIndex: 3 }}>{datePick(i)}</Box>
             </Box>
-          )
-        })}
-      </Box>
+          ))}
+        </Box>
+      ) : mode === 'slider' ? (
+        <Box ref={host} sx={{ position: 'relative', height: VIEW_H, borderRadius: `${TOKENS.radius.md}px`, overflow: 'hidden', bgcolor: TOKENS.light.header }}>
+          {dates.map((_, i) => {
+            const l = i === 0 ? 0 : cuts[i - 1]
+            const r = i === count - 1 ? 100 : cuts[i]
+            return (
+              <Box key={i} sx={{ position: 'absolute', inset: 0, clipPath: `inset(0 ${100 - r}% 0 ${l}%)`, pointerEvents: i === 0 ? 'auto' : 'none' }}>
+                {viewer(i)}
+                <Box sx={{ position: 'absolute', top: 12, left: `calc(${l}% + 12px)`, ...GLASS, px: 1, py: 0.25, borderRadius: 1, fontSize: 12 }}>{label(i)} · {caps[i] ? t(caps[i]!.at) : 'no recording'}</Box>
+              </Box>
+            )
+          })}
+          {cuts.map((x, k) => <Divider key={k} at={x} host={host} onMove={(p) => setSplits(() => { const n = [...cuts]; n[k] = Math.min(k < n.length - 1 ? n[k + 1] - 4 : 98, Math.max(k > 0 ? n[k - 1] + 4 : 2, p)); return n })} />)}
+          <Stack direction="row" spacing={1} sx={{ position: 'absolute', left: 12, right: 12, bottom: 12, zIndex: 5, justifyContent: 'space-between' }}>
+            {dates.map((_, i) => <Box key={i}>{datePick(i)}</Box>)}
+          </Stack>
+        </Box>
+      ) : (
+        <Box ref={host} sx={{ position: 'relative', height: VIEW_H, borderRadius: `${TOKENS.radius.md}px`, overflow: 'hidden', bgcolor: TOKENS.light.header }}>
+          <Box sx={{ position: 'absolute', inset: 0 }}>{viewer(0)}</Box>
+          <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', clipPath: `inset(${win.y}% ${100 - win.x - win.w}% ${100 - win.y - win.h}% ${win.x}%)` }}>{viewer(win.show)}</Box>
+          <Box
+            sx={{ position: 'absolute', left: `${win.x}%`, top: `${win.y}%`, width: `${win.w}%`, height: `${win.h}%`, border: '3px solid #FFFFFF', borderRadius: 1, boxShadow: '0 0 0 1px rgba(0,0,0,0.4), 0 6px 20px rgba(0,0,0,0.5)', pointerEvents: 'none', zIndex: 3 }}
+          >
+            <Stack
+              direction="row"
+              spacing={0.5}
+              onPointerDown={(e) => {
+                e.preventDefault()
+                const el = host.current
+                if (!el) return
+                const r = el.getBoundingClientRect()
+                const sx = e.clientX
+                const sy = e.clientY
+                const start = { ...win }
+                const move = (ev: PointerEvent) => setWin((w) => ({ ...w, x: Math.min(100 - w.w, Math.max(0, start.x + ((ev.clientX - sx) / r.width) * 100)), y: Math.min(100 - w.h, Math.max(0, start.y + ((ev.clientY - sy) / r.height) * 100)) }))
+                const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+                window.addEventListener('pointermove', move)
+                window.addEventListener('pointerup', up)
+              }}
+              sx={{ ...GLASS, pointerEvents: 'auto', cursor: 'move', alignItems: 'center', px: 1, py: 0.25, touchAction: 'none' }}
+            >
+              <OpenWithRoundedIcon sx={{ fontSize: 16 }} />
+              <Typography variant="caption" sx={{ color: '#FFFFFF', flex: 1 }}>{label(win.show)} · {caps[win.show] ? t(caps[win.show]!.at) : 'no recording'}</Typography>
+              <Tooltip title="Bigger window"><IconButton size="small" aria-label="Bigger window" sx={{ color: '#FFFFFF', p: 0.25 }} onClick={() => setWin((w) => ({ ...w, w: Math.min(80, w.w + 8), h: Math.min(80, w.h + 8), x: Math.min(w.x, 100 - Math.min(80, w.w + 8)), y: Math.min(w.y, 100 - Math.min(80, w.h + 8)) }))}><AddRoundedIcon sx={{ fontSize: 16 }} /></IconButton></Tooltip>
+              <Tooltip title="Smaller window"><IconButton size="small" aria-label="Smaller window" sx={{ color: '#FFFFFF', p: 0.25 }} onClick={() => setWin((w) => ({ ...w, w: Math.max(20, w.w - 8), h: Math.max(20, w.h - 8) }))}><RemoveRoundedIcon sx={{ fontSize: 16 }} /></IconButton></Tooltip>
+            </Stack>
+          </Box>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Box sx={{ ...GLASS, px: 1, py: 0.5, borderRadius: 1, fontSize: 12 }}>Picture</Box>
+            {datePick(0)}
+            <Box sx={{ ...GLASS, px: 1, py: 0.5, borderRadius: 1, fontSize: 12 }}>In the window</Box>
+            {count > 2 && dates.slice(1).map((_, k) => <Chip key={k} size="small" label={label(k + 1)} onClick={() => setWin((w) => ({ ...w, show: k + 1 }))} sx={{ color: '#FFFFFF', bgcolor: win.show === k + 1 ? S.info : 'rgba(0,0,0,0.5)' }} />)}
+            {datePick(win.show)}
+          </Stack>
+        </Box>
+      )}
     </Stack>
   )
 }

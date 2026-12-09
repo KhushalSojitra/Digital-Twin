@@ -191,7 +191,7 @@ export function SiteSetup() {
           <Box sx={(t) => ({ flex: 1, minHeight: 0, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.background.paper, 0.6), color: 'text.primary', outline: mode !== 'idle' ? `2px dashed ${S.info}` : 'none' })}>
             <PremiseMap
               drawingId={drawing?.id}
-              selected={sel ? [sel] : []}
+              selected={sel ? [sel] : undefined}
               onPick={(id) => { setSel(id); setMode('idle') }}
               onMapClick={mode !== 'idle' ? mapClick : undefined}
               draft={c && c.drawing === drawing?.id ? { x: c.x, y: c.y, north: c.northOffset, label: c.id } : undefined}

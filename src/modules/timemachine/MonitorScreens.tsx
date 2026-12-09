@@ -235,45 +235,59 @@ export function HighlightsScreen() {
 
 interface Step { cam: string; turn?: boolean; view?: TmPreset }
 
-/** Plays a list of steps: move to a camera (zoom-and-fade), make a full turn, or show a saved view for its time. */
+/**
+ * Plays a list of steps: move to a camera (zoom-and-fade), make a full turn, or show a saved view for its time.
+ * A steady 100 ms clock drives it, so waiting on a view keeps ticking even when nothing re-renders.
+ */
 function useSequence(steps: Step[], nav: ReturnType<typeof usePremiseNav>, playing: boolean, turnSeconds: number) {
   const [i, setI] = useState(0)
   const turned = useRef(0)
   const waited = useRef(0)
+  const idx = Math.min(i, Math.max(0, steps.length - 1))
   const go = (n: number) => {
     turned.current = 0
     waited.current = 0
-    setI(((n % steps.length) + steps.length) % steps.length)
+    setI(steps.length ? ((n % steps.length) + steps.length) % steps.length : 0)
+  }
+  const tick = useRef<() => void>(() => undefined)
+  tick.current = () => {
+    const st = steps[idx]
+    if (!st) return
+    if (st.cam !== nav.camId) {
+      nav.hop(st.cam)
+      return
+    }
+    if (st.turn && turned.current < 360) {
+      const d = 360 / (turnSeconds * 10)
+      turned.current += d
+      nav.setView((v) => ({ ...v, yaw: v.yaw + d, fov: Math.max(v.fov, 70) }))
+      return
+    }
+    if (st.view) {
+      if (waited.current === 0) nav.setView({ yaw: st.view.yaw, pitch: st.view.pitch, fov: st.view.fov })
+      waited.current += 100
+      if (waited.current < st.view.dwell * 1000 + 900) return
+    }
+    go(idx + 1)
   }
   useEffect(() => {
-    if (!playing || !steps.length) return
-    const st = steps[Math.min(i, steps.length - 1)]
-    const h = window.setTimeout(() => {
-      if (st.cam !== nav.camId) return nav.hop(st.cam)
-      if (st.turn && turned.current < 360) {
-        const d = 360 / (turnSeconds * 10)
-        turned.current += d
-        nav.setView((v) => ({ ...v, yaw: v.yaw + d, fov: Math.max(v.fov, 70) }))
-        return
-      }
-      if (st.view) {
-        if (waited.current === 0) nav.setView({ yaw: st.view.yaw, pitch: st.view.pitch, fov: st.view.fov })
-        waited.current += 100
-        if (waited.current < st.view.dwell * 1000 + 800) return
-      }
-      go(i + 1)
-    }, 100)
-    return () => window.clearTimeout(h)
-  })
-  // Manual mode: jumping to a step shows it at once.
+    if (!playing) return
+    const h = window.setInterval(() => tick.current(), 100)
+    return () => window.clearInterval(h)
+  }, [playing])
+  // Manual mode or a click on a step: show it at once.
   const jump = (n: number) => {
-    go(n)
-    const st = steps[((n % steps.length) + steps.length) % steps.length]
-    if (!st) return
+    if (!steps.length) return
+    const k = ((n % steps.length) + steps.length) % steps.length
+    go(k)
+    const st = steps[k]
     if (st.cam !== nav.camId) nav.hop(st.cam)
-    else if (st.view) nav.setView({ yaw: st.view.yaw, pitch: st.view.pitch, fov: st.view.fov })
+    else if (st.view) {
+      nav.setView({ yaw: st.view.yaw, pitch: st.view.pitch, fov: st.view.fov })
+      waited.current = 100
+    }
   }
-  return { i: Math.min(i, Math.max(0, steps.length - 1)), jump, restart: () => go(0) }
+  return { i: idx, jump }
 }
 
 function WhenPicker({ days, day, setDay, time, setTime }: { days: string[]; day: string; setDay: (d: string) => void; time: string; setTime: (t: string) => void }) {

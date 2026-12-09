@@ -15,7 +15,7 @@ import { IconTabs, NeutralChip, PageHeader, type IconTabItem } from '../../compo
 import { usePreference } from '../../state/PreferencesContext'
 import { SettingsTab } from './FixedSettingsTabs'
 import { HowItWorksTab } from './FixedModule'
-import { CamerasSetup, HighlightsSetup, PatrolSetup, TourSetup } from './SetupScreens'
+import { HighlightsSetup, PatrolSetup, SiteSetup, TourSetup } from './SetupScreens'
 import { CompareScreen, HighlightsScreen, HistoryScreen, PatrolPlayScreen, SiteViewScreen, TourPlayScreen } from './MonitorScreens'
 
 function Shell<T extends string>({ title, icon, kind, tabs, tab, setTab, children }: { title: string; icon: ReactElement; kind: string; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; children: ReactNode }) {
@@ -64,7 +64,7 @@ export default function TimeMachine() {
 
 type SetupTab = 'cameras' | 'patrols' | 'tours' | 'highlights' | 'settings' | 'how'
 const SETUP_TABS: IconTabItem<SetupTab>[] = [
-  { value: 'cameras', label: 'Cameras', icon: <VideocamOutlinedIcon /> },
+  { value: 'cameras', label: 'Site & Cameras', icon: <VideocamOutlinedIcon /> },
   { value: 'patrols', label: 'Patrols', icon: <BookmarksOutlinedIcon /> },
   { value: 'tours', label: 'Tours', icon: <RouteRoundedIcon /> },
   { value: 'highlights', label: 'Highlights', icon: <MovieFilterOutlinedIcon /> },
@@ -78,7 +78,7 @@ export function TimeMachineSetup() {
   const [tab, setTab] = usePreference<SetupTab>('tm.setup.tab2', 'cameras', isSetupTab)
   return (
     <Shell title="Time Machine Setup" icon={<SettingsSuggestRoundedIcon />} kind="Configuration" tabs={SETUP_TABS} tab={tab} setTab={setTab}>
-      {tab === 'cameras' && <CamerasSetup />}
+      {tab === 'cameras' && <SiteSetup />}
       {tab === 'patrols' && <PatrolSetup />}
       {tab === 'tours' && <TourSetup />}
       {tab === 'highlights' && <HighlightsSetup />}

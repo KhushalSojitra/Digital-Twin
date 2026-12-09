@@ -51,7 +51,10 @@ export interface TmTour { id: string; name: string; route: string[]; mode: TourM
 export interface TmRun { id: string; kind: 'patrol' | 'tour'; name: string; at: string; ranAt: string; auto: boolean; covered: number; total: number; missing: string[] }
 export interface TmHighlight { daySeconds: number; rangeSecondsPerDay: number }
 
-export const DRAWINGS = ['Plant 1 · Site plan.pdf', 'Plant 1 · Ground floor.pdf', 'Plant 1 · First floor.pdf']
+/** A drawing (plan) of the building or premise. The built-in one is drawn in code; uploaded ones are pictures. */
+export interface TmDrawing { id: string; name: string; src?: string }
+export const TM_DRAWINGS: TmDrawing[] = [{ id: 'D1', name: 'Plant 1 · Site plan' }]
+export const DRAWINGS = TM_DRAWINGS.map((d) => d.name)
 
 export const TM_CAMERAS: TmFixedCamera[] = [
   { id: 'C1', name: 'Site entrance', site: 'Plant 1', src: '/panoramas/site_entrance_cctv.png', ip: '10.0.4.21', northOffset: 0, x: 130, y: 470, heading: 0, rec: { type: 'continuous' } },
@@ -61,7 +64,7 @@ export const TM_CAMERAS: TmFixedCamera[] = [
   { id: 'C5', name: 'Warehouse', site: 'Plant 1', src: '/panoramas/warehouse_cctv.png', ip: '10.0.4.25', northOffset: 270, x: 860, y: 170, heading: 0, rec: { type: 'scheduled', times: ['09:00', '17:00'] } },
   { id: 'C6', name: 'Dispatch bay', site: 'Plant 1', src: '/panoramas/factory2_dispatch_bay_cctv.png', ip: '10.0.4.26', northOffset: 315, x: 850, y: 460, heading: 0, rec: { type: 'manual' } },
 ]
-const SEED_CAMERAS = TM_CAMERAS.map((c) => ({ ...c, rec: { ...c.rec! }, drawing: DRAWINGS[0], rtsp: `rtsp://${c.ip}:554/360`, mediamtx: `rtsp://mediamtx.local:8554/${c.id.toLowerCase()}` }))
+const SEED_CAMERAS = TM_CAMERAS.map((c) => ({ ...c, rec: { ...c.rec! }, drawing: 'D1', rtsp: `rtsp://${c.ip}:554/360`, mediamtx: `rtsp://mediamtx.local:8554/${c.id.toLowerCase()}` }))
 /** Spare 360 pictures for cameras added in the demo. */
 export const SPARE_PICTURES = ['/panoramas/construction_zone_cctv.png', '/panoramas/factory_2.png', '/panoramas/factory2_coil_store_cctv.png', '/panoramas/factory2_packaging_line_cctv.png']
 
@@ -97,6 +100,7 @@ export interface TmCapture {
 }
 
 export interface State {
+  drawings: TmDrawing[]
   cameras: TmFixedCamera[]
   patrols: TmPatrol[]
   tours: TmTour[]
@@ -111,7 +115,7 @@ export interface State {
   log: string[]
 }
 
-const KEY = 'tm.demo.v3'
+const KEY = 'tm.demo.v4'
 const INTERVAL_MIN = 15
 const listeners = new Set<() => void>()
 
@@ -138,6 +142,7 @@ function row(cameraId: string, at: string, source: TmCapture['source'] = 'schedu
  */
 function seed(): State {
   TM_CAMERAS.splice(0, TM_CAMERAS.length, ...SEED_CAMERAS.map((c) => ({ ...c })))
+  TM_DRAWINGS.splice(0, TM_DRAWINGS.length, { id: 'D1', name: 'Plant 1 · Site plan' })
   const captures: TmCapture[] = []
   for (let d = new Date('2026-11-01T09:00'); d <= new Date('2026-12-07T09:00'); d.setDate(d.getDate() + 1)) {
     const day = d.getDate()
@@ -174,6 +179,7 @@ function seed(): State {
   ]
   const tours: TmTour[] = [{ id: 'T1', name: 'Full site round', route: TM_CAMERAS.map((c) => c.id), mode: 'turnViews', turnSeconds: 8 }]
   return {
+    drawings: TM_DRAWINGS.map((d) => ({ ...d })),
     cameras: TM_CAMERAS.map((c) => ({ ...c })),
     patrols,
     tours,
@@ -198,6 +204,7 @@ function load(): State {
     if (raw) {
       const saved = JSON.parse(raw) as State
       if (saved.cameras?.length) TM_CAMERAS.splice(0, TM_CAMERAS.length, ...saved.cameras)
+      if (saved.drawings?.length) TM_DRAWINGS.splice(0, TM_DRAWINGS.length, ...saved.drawings)
       return { ...saved, route: saved.route?.length ? saved.route : autoRoute(), recording: {} }
     }
   } catch {
@@ -209,7 +216,7 @@ function load(): State {
 let state: State = load()
 
 function emit(next: State) {
-  state = { ...next, cameras: TM_CAMERAS.map((c) => ({ ...c })) }
+  state = { ...next, cameras: TM_CAMERAS.map((c) => ({ ...c })), drawings: TM_DRAWINGS.map((d) => ({ ...d })) }
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...state, log: state.log.slice(0, 40) }))
   } catch {
@@ -259,14 +266,20 @@ export const tmActions = {
     TM_CAMERAS.push({ ...c, id, heading: 0, site: 'Plant 1', ip, src: SPARE_PICTURES[(n - 7 + SPARE_PICTURES.length * 4) % SPARE_PICTURES.length] })
     const today = state.clock.slice(0, 10)
     const rows = c.rec?.type === 'scheduled' ? ['07:00', '08:00', '09:00'].map((t) => row(id, `${today}T${t}`)) : c.rec?.type === 'manual' ? [row(id, state.clock, 'manual')] : []
-    emit({ ...state, captures: [...state.captures, ...rows], log: [`Camera ${id} "${c.name}" added (ID ${id} is fixed for ever)`, ...state.log] })
+    emit({ ...state, captures: [...state.captures, ...rows], log: [`Camera ${id} added (ID ${id} is fixed for ever)`, ...state.log] })
     return id
   },
-  updateCamera(id: string, patch: Partial<TmFixedCamera>) {
+  updateCamera(id: string, patch: Partial<TmFixedCamera>, note?: string) {
     const i = TM_CAMERAS.findIndex((c) => c.id === id)
     if (i < 0) return
     TM_CAMERAS[i] = { ...TM_CAMERAS[i], ...patch }
-    emit({ ...state, log: [`Camera ${id} updated`, ...state.log] })
+    emit({ ...state, log: note ? [note, ...state.log] : state.log })
+  },
+  addDrawing(name: string, src: string) {
+    const id = `D${Math.max(0, ...TM_DRAWINGS.map((d) => Number(d.id.slice(1)))) + 1}`
+    TM_DRAWINGS.push({ id, name, src })
+    emit({ ...state, log: [`Drawing "${name}" uploaded`, ...state.log] })
+    return id
   },
   savePatrol(p: Omit<TmPatrol, 'id'> & { id?: string }) {
     const id = p.id ?? uid('P')

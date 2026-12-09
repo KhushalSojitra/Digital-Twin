@@ -8,7 +8,7 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import type { View } from '../earth/panoramaMath'
 import { TOKENS } from '../../theme/theme'
 import { FOV_RANGE, useTmSetting } from './tmUi'
-import { TM_CAMERAS, TM_ZONES, bearingTo, type TmFixedCamera } from './tmStore'
+import { TM_CAMERAS, TM_DRAWINGS, TM_ZONES, bearingTo, type TmFixedCamera } from './tmStore'
 
 const S = TOKENS.status
 export const camById = (id: string) => TM_CAMERAS.find((c) => c.id === id) ?? TM_CAMERAS[0]
@@ -23,7 +23,9 @@ export const GLASS = { bgcolor: 'rgba(5,8,11,0.7)', color: '#FFFFFF', backdropFi
  */
 export interface MapDraft { x: number; y: number; north: number; label: string }
 
-export function PremiseMap({ active, view, route, onPick, dark, labels = true, selected, draft, onMapClick, closed = true, only }: {
+export function PremiseMap({ active, view, route, onPick, dark, labels = true, selected, draft, onMapClick, closed = true, only, drawingId }: {
+  /** Which drawing to show. Default: the drawing of the active camera, else the first one. */
+  drawingId?: string
   active?: string
   view?: View
   route?: string[]
@@ -56,11 +58,17 @@ export function PremiseMap({ active, view, route, onPick, dark, labels = true, s
     const p = pt.matrixTransform(m.inverse())
     onMapClick(Math.round(Math.min(960, Math.max(40, p.x))), Math.round(Math.min(560, Math.max(60, p.y))))
   }
-  const cams = only ? TM_CAMERAS.filter((c) => only.includes(c.id)) : TM_CAMERAS
+  const did = drawingId ?? (active ? camById(active).drawing : undefined) ?? TM_DRAWINGS[0]?.id
+  const drawing = TM_DRAWINGS.find((d) => d.id === did)
+  const cams = (only ? TM_CAMERAS.filter((c) => only.includes(c.id)) : TM_CAMERAS).filter((c) => (c.drawing ?? 'D1') === did)
   return (
     <svg ref={ref} onClick={click} viewBox="0 0 1000 600" width="100%" height="100%" role="img" aria-label="Premise plan with fixed 360 cameras" style={{ display: 'block', fontFamily: TOKENS.font.body, cursor: onMapClick ? 'crosshair' : undefined }}>
-      <rect x={20} y={40} width={960} height={540} rx={12} fill="none" stroke={ink} strokeOpacity={0.5} strokeWidth={4} />
-      {TM_ZONES.map((z) => (
+      {drawing?.src ? (
+        <image href={drawing.src} x={10} y={10} width={980} height={580} preserveAspectRatio="xMidYMid meet" opacity={dark ? 0.85 : 1} />
+      ) : (
+        <rect x={20} y={40} width={960} height={540} rx={12} fill="none" stroke={ink} strokeOpacity={0.5} strokeWidth={4} />
+      )}
+      {!drawing?.src && TM_ZONES.map((z) => (
         <g key={z.name}>
           <rect x={z.x} y={z.y} width={z.w} height={z.h} rx={6} fill={ink} fillOpacity={0.05} stroke={ink} strokeOpacity={0.3} strokeWidth={2} />
           {labels && <text x={z.x + 10} y={z.y + 26} fill={ink} fillOpacity={0.6} fontSize={20}>{z.name}</text>}

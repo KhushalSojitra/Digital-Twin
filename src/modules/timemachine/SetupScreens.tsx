@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Alert, Box, Button, Chip, MenuItem, Slider, Stack, TextField, Typography, alpha } from '@mui/material'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Box, Button, Chip, MenuItem, Slider, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography, alpha } from '@mui/material'
+import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
+import AddLocationAltOutlinedIcon from '@mui/icons-material/AddLocationAltOutlined'
+import OpenWithRoundedIcon from '@mui/icons-material/OpenWithRounded'
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
-import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
-import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
 import FiberManualRecordRoundedIcon from '@mui/icons-material/FiberManualRecordRounded'
 import AllInclusiveRoundedIcon from '@mui/icons-material/AllInclusiveRounded'
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
@@ -38,9 +40,8 @@ import { GLASS, PremiseMap } from './tmPremise'
 import { RecordingDatePicker } from './tmCalendar'
 import { IconBtn, OptionCard, Thumb, Titled, Wizard } from './tmWizard'
 import {
-  DRAWINGS,
+  TM_DRAWINGS,
   REC_LABEL,
-  SPARE_PICTURES,
   TM_CAMERAS,
   autoRoute,
   clipAt,
@@ -66,199 +67,221 @@ export function presetsFor(s: State, cameraId: string): TmPreset[] {
   return s.patrols.filter((p) => p.cameraId === cameraId).flatMap((p) => p.presets)
 }
 
-/* ================================================================== Cameras */
+/* ================================================================== Site & cameras (drawing + cameras + recording, one screen) */
 
-export function CamerasSetup() {
-  const s = useTmStore()
-  const [edit, setEdit] = useState<string | null>(null)
-  const running = Object.values(s.recording).some(Boolean)
-  if (edit) return <CameraWizard id={edit === 'new' ? undefined : edit} onDone={() => setEdit(null)} />
+const SITE_H = 'max(480px, calc(100vh - 250px))'
+
+/** Turns an uploaded file into a picture we can draw cameras on: images are scaled down, PDFs show page 1. */
+async function fileToPicture(file: File): Promise<string> {
+  const toCanvas = (w: number, h: number) => {
+    const k = Math.min(1, 2000 / Math.max(w, h))
+    const c = document.createElement('canvas')
+    c.width = Math.round(w * k)
+    c.height = Math.round(h * k)
+    return { c, k }
+  }
+  if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+    const pdfjs = await import('pdfjs-dist')
+    const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+    pdfjs.GlobalWorkerOptions.workerSrc = worker.default
+    const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise
+    const page = await doc.getPage(1)
+    const base = page.getViewport({ scale: 1 })
+    const { c, k } = toCanvas(base.width * 2, base.height * 2)
+    const viewport = page.getViewport({ scale: 2 * k })
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fillRect(0, 0, c.width, c.height)
+    await page.render({ canvasContext: ctx, viewport, canvas: c }).promise
+    return c.toDataURL('image/jpeg', 0.8)
+  }
+  const url = URL.createObjectURL(file)
+  const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url })
+  const { c } = toCanvas(img.naturalWidth, img.naturalHeight)
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.drawImage(img, 0, 0, c.width, c.height)
+  URL.revokeObjectURL(url)
+  return c.toDataURL('image/jpeg', 0.8)
+}
+
+function StepPill({ n, label, icon, state }: { n: number; label: string; icon: React.ReactElement; state: 'done' | 'now' | 'next' }) {
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        <TmCard
-          sx={{ flex: '3 1 560px' }}
-          title={<Titled title={`Cameras (${TM_CAMERAS.length})`} info="Every fixed 360 camera on the site. Add one with the 4 steps: drawing, stream, place it, choose how it records. A camera's ID never changes." />}
-          actions={<Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setEdit('new')}>Add camera</Button>}
-        >
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 1.5 }}>
-            {TM_CAMERAS.map((c) => (
-              <Box key={c.id} sx={(t) => ({ border: 1, borderColor: 'divider', borderRadius: `${TOKENS.radius.lg}px`, p: 1, bgcolor: alpha(t.palette.background.paper, 0.6) })}>
-                <Thumb src={c.src} h={90} />
-                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 1 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{c.id}</Typography>
-                  <Typography variant="body2" noWrap sx={{ flex: 1 }}>{c.name}</Typography>
-                  <IconBtn label={`Edit ${c.id}`} onClick={() => setEdit(c.id)}><EditOutlinedIcon fontSize="small" /></IconBtn>
-                </Stack>
-                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 0.5 }}>
-                  <Chip size="small" icon={REC_ICON[c.rec?.type ?? 'scheduled']} label={recSummary(c)} />
-                  {c.rec?.type === 'manual' && <IconBtn label={`Record ${c.id} now`} onClick={() => tmActions.captureNow(c.id)}><FiberManualRecordRoundedIcon fontSize="small" sx={{ color: S.danger }} /></IconBtn>}
-                </Stack>
-              </Box>
-            ))}
-          </Box>
-        </TmCard>
-        <TmCard sx={{ flex: '2 1 380px' }} title={<Titled title="Premise map" info="Where each camera is. Click a camera to edit it." />}>
-          <Box sx={mapBox('auto')}><PremiseMap onPick={setEdit} /></Box>
-        </TmCard>
-      </Stack>
-      <TmCard
-        title={<Titled title="Demo recorder" info="Simulates the recorder service: every second it saves one scheduled recording (= 15 minutes on site) for the scheduled cameras." />}
-        actions={
-          <>
-            <IconBtn label={running ? 'Stop demo recorder' : 'Start demo recorder'} onClick={() => TM_CAMERAS.filter((c) => c.rec?.type === 'scheduled').forEach((c) => tmActions.setRecording(c.id, !running))}>
-              {running ? <StopRoundedIcon sx={{ color: S.danger }} /> : <PlayArrowRoundedIcon />}
-            </IconBtn>
-            <IconBtn label="Reset demo data" onClick={tmActions.reset}><RestartAltRoundedIcon /></IconBtn>
-          </>
-        }
-      >
-        <Box sx={{ maxHeight: 120, overflow: 'auto', fontFamily: 'monospace', fontSize: 12, lineHeight: 1.7, color: 'text.secondary' }}>
-          {s.log.slice(0, 12).map((l, i) => <div key={i}>{l}</div>)}
-        </Box>
-      </TmCard>
+    <Stack direction="row" spacing={0.75} sx={(t) => ({ alignItems: 'center', px: 1.25, py: 0.5, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: state === 'now' ? t.palette.primary.main : state === 'done' ? alpha(S.success, 0.14) : alpha(t.palette.text.primary, 0.06), color: state === 'now' ? '#FFFFFF' : state === 'done' ? S.success : 'text.secondary', '& svg': { fontSize: 18 } })}>
+      {state === 'done' ? <CheckCircleRoundedIcon /> : icon}
+      <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>{n}. {label}</Typography>
     </Stack>
   )
 }
 
-function CameraWizard({ id, onDone }: { id?: string; onDone: () => void }) {
-  const old: TmFixedCamera | undefined = id ? cam(id) : undefined
-  const [drawing, setDrawing] = useState(old?.drawing ?? '')
-  const [rtsp, setRtsp] = useState(old?.rtsp ?? '')
-  const [mediamtx, setMediamtx] = useState(old?.mediamtx ?? '')
-  const [test, setTest] = useState<'idle' | 'testing' | 'ok'>(old ? 'ok' : 'idle')
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(old ? { x: old.x, y: old.y } : null)
-  const [north, setNorth] = useState(old?.northOffset ?? 0)
-  const [name, setName] = useState(old?.name ?? '')
-  const [type, setType] = useState<RecordingType>(old?.rec?.type ?? 'scheduled')
-  const [mode, setMode] = useState<'every' | 'times'>(old?.rec?.times?.length ? 'times' : 'every')
-  const [every, setEvery] = useState(old?.rec?.everyMin ?? 15)
-  const [times, setTimes] = useState<string[]>(old?.rec?.times ?? ['09:00', '17:00'])
-  const nextId = `C${Math.max(0, ...TM_CAMERAS.map((c) => Number(c.id.slice(1)))) + 1}`
-  const label = old?.id ?? nextId
-  const picture = old?.src ?? SPARE_PICTURES[0]
-  const [view, setView] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
-  useEffect(() => {
-    if (test !== 'testing') return
-    const h = window.setTimeout(() => setTest('ok'), 1200)
-    return () => window.clearTimeout(h)
-  }, [test])
-  const moved = old && pos && (pos.x !== old.x || pos.y !== old.y || north !== old.northOffset)
-  const finish = () => {
-    const rec = { type, ...(type === 'scheduled' ? (mode === 'every' ? { everyMin: every } : { times: [...times].sort() }) : {}) }
-    const data = { name: name.trim(), drawing, rtsp, mediamtx, x: pos!.x, y: pos!.y, northOffset: north, rec }
-    if (old) tmActions.updateCamera(old.id, data)
-    else tmActions.addCamera(data)
-    onDone()
+export function SiteSetup() {
+  const s = useTmStore()
+  const [did, setDid] = useState(TM_DRAWINGS[0]?.id ?? '')
+  const [sel, setSel] = useState<string | null>(null)
+  const [mode, setMode] = useState<'idle' | 'add' | 'move'>('idle')
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState('')
+  const [tested, setTested] = useState<Record<string, 'testing' | 'ok'>>({})
+  const fileRef = useRef<HTMLInputElement>(null)
+  const drawing = TM_DRAWINGS.find((d) => d.id === did) ?? TM_DRAWINGS[0]
+  const cams = TM_CAMERAS.filter((c) => (c.drawing ?? 'D1') === drawing?.id)
+  const c = sel ? TM_CAMERAS.find((x) => x.id === sel) : undefined
+  const running = Object.values(s.recording).some(Boolean)
+  const stepState = (n: number): 'done' | 'now' | 'next' => {
+    const now = !drawing ? 1 : cams.length === 0 ? 2 : 3
+    return n < now ? 'done' : n === now ? 'now' : 'next'
   }
+  const upload = async (file: File) => {
+    setUploading(true)
+    setError('')
+    try {
+      const src = await fileToPicture(file)
+      const id = tmActions.addDrawing(file.name.replace(/\.[^.]+$/, ''), src)
+      setDid(id)
+      setSel(null)
+    } catch {
+      setError('Could not read this file. Use a PDF, PNG or JPG.')
+    } finally {
+      setUploading(false)
+    }
+  }
+  const mapClick = (x: number, y: number) => {
+    if (mode === 'add' && drawing) {
+      const id = tmActions.addCamera({ name: 'New camera', drawing: drawing.id, rtsp: '', mediamtx: '', x, y, northOffset: 0, rec: { type: 'scheduled', everyMin: 15 } })
+      setSel(id)
+      setMode('idle')
+    } else if (mode === 'move' && c) {
+      tmActions.updateCamera(c.id, { x, y }, `Camera ${c.id} moved (changes all its past recordings too)`)
+      setMode('idle')
+    }
+  }
+  const test = (id: string) => {
+    setTested((t) => ({ ...t, [id]: 'testing' }))
+    window.setTimeout(() => setTested((t) => ({ ...t, [id]: 'ok' })), 1200)
+  }
+  const setRec = (patch: Partial<NonNullable<TmFixedCamera['rec']>>) => c && tmActions.updateCamera(c.id, { rec: { ...(c.rec ?? { type: 'scheduled' }), ...patch } }, `Recording of ${c.id} changed`)
   return (
-    <Wizard
-      title={old ? `Edit camera ${old.id}` : 'Add a camera'}
-      onCancel={onDone}
-      onFinish={finish}
-      finishLabel={old ? 'Save changes' : 'Add camera'}
-      steps={[
-        {
-          label: 'Drawing',
-          icon: <PictureAsPdfOutlinedIcon />,
-          info: 'Pick the drawing (plan) this camera belongs to. The camera will be placed on it in step 3.',
-          ready: !!drawing,
-          hint: 'Pick a drawing',
-          content: (
-            <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-              {DRAWINGS.map((d) => <OptionCard key={d} icon={<PictureAsPdfOutlinedIcon />} title={d.split(' · ')[1]} text={d.split(' · ')[0]} selected={drawing === d} onClick={() => setDrawing(d)} />)}
+    <Stack spacing={1.5}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <StepPill n={1} label="Upload drawing" icon={<UploadFileRoundedIcon />} state={stepState(1)} />
+        <StepPill n={2} label="Place cameras" icon={<AddLocationAltOutlinedIcon />} state={stepState(2)} />
+        <StepPill n={3} label="Set recording" icon={<FiberManualRecordRoundedIcon />} state={stepState(3)} />
+        <Titled title="" info="1. Upload the drawing of the building or premise (PDF, PNG or JPG). 2. Press Add camera and click on the drawing where the camera is. 3. Click a camera to set its stream, direction and how it records." />
+      </Stack>
+      <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'stretch' }}>
+        <TmCard
+          sx={{ flex: '3 1 620px', height: SITE_H }}
+          bodySx={{ flex: 1, minHeight: 0, p: 1 }}
+          title={
+            <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              {TM_DRAWINGS.map((d) => <Chip key={d.id} icon={<PictureAsPdfOutlinedIcon />} label={d.name} color={d.id === drawing?.id ? 'primary' : 'default'} onClick={() => { setDid(d.id); setSel(null); setMode('idle') }} />)}
+              <IconBtn label={uploading ? 'Reading the file…' : 'Upload a drawing (PDF, PNG, JPG)'} disabled={uploading} onClick={() => fileRef.current?.click()}><UploadFileRoundedIcon /></IconBtn>
+              <input ref={fileRef} hidden type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} />
             </Stack>
-          ),
-        },
-        {
-          label: 'Stream',
-          icon: <LinkRoundedIcon />,
-          info: 'Connect the camera. The RTSP address comes from the camera; the MediaMTX address is the server that receives and records the stream. Press Test to check it works.',
-          ready: test === 'ok' && !!rtsp && !!mediamtx,
-          hint: 'Fill both addresses and press Test',
-          content: (
-            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-              <Stack spacing={2} sx={{ flex: '1 1 320px', maxWidth: 460 }}>
-                <TextField label="Camera RTSP address" placeholder="rtsp://192.168.1.100:554/cam1/stream" value={rtsp} onChange={(e) => { setRtsp(e.target.value); setTest('idle') }} fullWidth />
-                <TextField label="MediaMTX server address" placeholder="rtsp://server:8554/cam1" value={mediamtx} onChange={(e) => { setMediamtx(e.target.value); setTest('idle') }} fullWidth />
+          }
+          actions={
+            <>
+              {mode !== 'idle' && <Chip color="info" icon={<TouchAppOutlinedIcon />} label={mode === 'add' ? 'Click the drawing to place the camera' : `Click the new spot for ${c?.id}`} onDelete={() => setMode('idle')} />}
+              <Button variant={mode === 'add' ? 'outlined' : 'contained'} startIcon={<AddLocationAltOutlinedIcon />} disabled={!drawing} onClick={() => setMode(mode === 'add' ? 'idle' : 'add')}>Add camera</Button>
+            </>
+          }
+        >
+          {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+          <Box sx={(t) => ({ flex: 1, minHeight: 0, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.background.paper, 0.6), color: 'text.primary', outline: mode !== 'idle' ? `2px dashed ${S.info}` : 'none' })}>
+            <PremiseMap
+              drawingId={drawing?.id}
+              selected={sel ? [sel] : []}
+              onPick={(id) => { setSel(id); setMode('idle') }}
+              onMapClick={mode !== 'idle' ? mapClick : undefined}
+              draft={c && c.drawing === drawing?.id ? { x: c.x, y: c.y, north: c.northOffset, label: c.id } : undefined}
+            />
+          </Box>
+        </TmCard>
+        <TmCard
+          sx={{ flex: '2 1 380px', height: SITE_H }}
+          bodySx={{ flex: 1, minHeight: 0, overflow: 'auto' }}
+          title={c ? (
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <IconBtn label="Back to the camera list" onClick={() => { setSel(null); setMode('idle') }}><ArrowBackRoundedIcon /></IconBtn>
+              <span>{c.id} · {c.name}</span>
+            </Stack>
+          ) : <Titled title={`Cameras on this drawing (${cams.length})`} info="Click a camera here or on the drawing to set it up. A camera's ID never changes." />}
+          actions={!c && (
+            <>
+              <IconBtn label={running ? 'Stop demo recorder' : 'Start demo recorder (1 s = 15 min)'} onClick={() => TM_CAMERAS.filter((x) => x.rec?.type === 'scheduled').forEach((x) => tmActions.setRecording(x.id, !running))}>{running ? <StopRoundedIcon sx={{ color: S.danger }} /> : <PlayArrowRoundedIcon />}</IconBtn>
+              <IconBtn label="Reset demo data" onClick={() => { tmActions.reset(); setDid('D1'); setSel(null) }}><RestartAltRoundedIcon /></IconBtn>
+            </>
+          )}
+        >
+          {!c && cams.length === 0 && (
+            <Stack sx={{ alignItems: 'center', justifyContent: 'center', flex: 1, color: 'text.secondary', gap: 1 }}>
+              <AddLocationAltOutlinedIcon sx={{ fontSize: 48 }} />
+              <Typography variant="body2">Press Add camera, then click on the drawing</Typography>
+            </Stack>
+          )}
+          {!c && cams.map((x) => (
+            <Stack key={x.id} direction="row" spacing={1} onClick={() => setSel(x.id)} sx={(t) => ({ alignItems: 'center', p: 1, minHeight: 56, cursor: 'pointer', borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.6), '&:hover': { borderColor: 'primary.main' } })}>
+              <Box sx={{ width: 34, height: 34, borderRadius: '50%', bgcolor: S.warning, color: '#FFFFFF', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700, flexShrink: 0 }}>{x.id}</Box>
+              <Typography variant="body2" noWrap sx={{ flex: 1, fontWeight: 600 }}>{x.name}</Typography>
+              <Chip size="small" icon={REC_ICON[x.rec?.type ?? 'scheduled']} label={recSummary(x)} />
+              <EditOutlinedIcon fontSize="small" color="action" />
+            </Stack>
+          ))}
+          {c && (
+            <Stack spacing={2.5}>
+              <TextField label="Camera name" size="small" value={c.name} onChange={(e) => tmActions.updateCamera(c.id, { name: e.target.value })} />
+              <Titled title="Stream" info="RTSP address of the camera, and the MediaMTX server that receives and records it. Press Test to check the connection.">
+                <TextField label="Camera RTSP address" size="small" placeholder="rtsp://192.168.1.100:554/cam1" value={c.rtsp ?? ''} onChange={(e) => { tmActions.updateCamera(c.id, { rtsp: e.target.value }); setTested((t) => ({ ...t, [c.id]: undefined as never })) }} />
+                <TextField label="MediaMTX server address" size="small" placeholder="rtsp://server:8554/cam1" value={c.mediamtx ?? ''} onChange={(e) => tmActions.updateCamera(c.id, { mediamtx: e.target.value })} />
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                  <Button variant="outlined" startIcon={<WifiTetheringRoundedIcon />} disabled={!rtsp || !mediamtx || test === 'testing'} onClick={() => setTest('testing')}>{test === 'testing' ? 'Testing…' : 'Test connection'}</Button>
-                  {test === 'ok' && <StatusChip label="Streaming" color={S.success} />}
+                  <IconBtn label="Test connection" disabled={!c.rtsp || !c.mediamtx || tested[c.id] === 'testing'} onClick={() => test(c.id)}><WifiTetheringRoundedIcon /></IconBtn>
+                  {tested[c.id] === 'ok' ? <StatusChip label="Streaming" color={S.success} /> : tested[c.id] === 'testing' ? <NeutralChip label="Testing…" /> : <Typography variant="caption" color="text.secondary">Not tested</Typography>}
                 </Stack>
-              </Stack>
-              <Box sx={{ flex: '2 1 420px' }}>
-                {test === 'ok' ? (
-                  <TmViewer src={picture} view={view} onViewChange={setView} height={340} info={<><strong>{label}</strong> · live check</>} />
-                ) : (
-                  <Box sx={(t) => ({ height: 340, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: alpha(t.palette.text.primary, 0.06), color: 'text.secondary' })}>
-                    <Stack sx={{ alignItems: 'center' }}><VideocamOutlinedIcon sx={{ fontSize: 48 }} /><Typography variant="caption">Picture appears after the test</Typography></Stack>
-                  </Box>
-                )}
-              </Box>
-            </Stack>
-          ),
-        },
-        {
-          label: 'Place',
-          icon: <PlaceOutlinedIcon />,
-          info: 'Click on the map where the camera is mounted, give it a name, and turn the arrow to where the camera front points. This is set once: every screen uses it to know where cameras are and which way you look.',
-          ready: !!pos && name.trim().length > 1,
-          hint: 'Click the map and type a name',
-          content: (
-            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-              <Box sx={mapBox(BIG_VIEW)}>
-                <PremiseMap only={TM_CAMERAS.filter((c) => c.id !== old?.id).map((c) => c.id)} draft={pos ? { ...pos, north, label } : undefined} onMapClick={(x, y) => setPos({ x, y })} />
-              </Box>
-              <Stack spacing={2} sx={{ flex: '1 1 260px', maxWidth: 340 }}>
-                <TextField label={`Name of ${label}`} placeholder="e.g. Tower crane" value={name} onChange={(e) => setName(e.target.value)} fullWidth />
-                <Box>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <RotateRightRoundedIcon color="action" />
-                    <Typography variant="body2">Camera front: {north}°</Typography>
-                  </Stack>
-                  <Slider aria-label="Camera front direction" value={north} min={0} max={359} onChange={(_, v) => setNorth(v as number)} />
-                </Box>
-                {!pos && <Alert severity="info" icon={<TouchAppOutlinedIcon />}>Click on the map to place {label}</Alert>}
-                {moved && <Alert severity="warning">Moving a camera changes its position for all past recordings too (Sir: 949b).</Alert>}
-              </Stack>
-            </Stack>
-          ),
-        },
-        {
-          label: 'Recording',
-          icon: <FiberManualRecordRoundedIcon />,
-          info: 'How this camera records. Continuous: always, any moment can be watched later (most storage). Scheduled: at set times only. Manual: only when someone presses Record.',
-          ready: type !== 'scheduled' || mode === 'every' || times.length > 0,
-          hint: 'Pick at least one time',
-          content: (
-            <Stack spacing={2}>
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                <OptionCard icon={<AllInclusiveRoundedIcon />} title="Continuous" text="Records all the time" selected={type === 'continuous'} onClick={() => setType('continuous')} />
-                <OptionCard icon={<ScheduleRoundedIcon />} title="Scheduled" text="Records at set times" selected={type === 'scheduled'} onClick={() => setType('scheduled')} badge="Recommended" />
-                <OptionCard icon={<TouchAppOutlinedIcon />} title="Manual" text="Records when you press Record" selected={type === 'manual'} onClick={() => setType('manual')} />
-              </Stack>
-              {type === 'scheduled' && (
-                <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Chip icon={<ScheduleRoundedIcon />} label="Every…" color={mode === 'every' ? 'primary' : 'default'} onClick={() => setMode('every')} />
-                  <Chip icon={<CalendarMonthOutlinedIcon />} label="At set times" color={mode === 'times' ? 'primary' : 'default'} onClick={() => setMode('times')} />
-                  {mode === 'every' ? (
-                    <TextField select size="small" label="Every" value={every} onChange={(e) => setEvery(Number(e.target.value))} sx={{ width: 140 }}>
-                      {[5, 10, 15, 30, 60].map((m) => <MenuItem key={m} value={m}>{m} minutes</MenuItem>)}
-                    </TextField>
-                  ) : (
-                    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                      {Array.from({ length: 15 }, (_, i) => `${String(6 + i).padStart(2, '0')}:00`).map((h) => (
-                        <Chip key={h} label={h} size="small" color={times.includes(h) ? 'primary' : 'default'} onClick={() => setTimes((t) => (t.includes(h) ? t.filter((x) => x !== h) : [...t, h]))} />
-                      ))}
+              </Titled>
+              <Titled title="Position" info="Where the camera is on the drawing, and which way its front points (blue arrow). Set once at installation.">
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <IconBtn label="Move it on the drawing" active={mode === 'move'} onClick={() => setMode(mode === 'move' ? 'idle' : 'move')}><OpenWithRoundedIcon /></IconBtn>
+                  <RotateRightRoundedIcon color="action" />
+                  <Slider aria-label="Camera front direction" value={c.northOffset} min={0} max={359} onChange={(_, v) => tmActions.updateCamera(c.id, { northOffset: v as number })} sx={{ flex: 1 }} />
+                  <Typography variant="caption" sx={{ width: 36 }}>{c.northOffset}°</Typography>
+                </Stack>
+                {mode === 'move' && <Alert severity="warning">Moving a camera changes its position for all past recordings too (Sir: 949b).</Alert>}
+              </Titled>
+              <Titled title="Recording" info="Continuous: records all the time, any moment can be watched. Scheduled: at set times. Manual: only when someone presses Record.">
+                <ToggleButtonGroup exclusive fullWidth size="small" value={c.rec?.type ?? 'scheduled'} onChange={(_, v) => v && setRec({ type: v })}>
+                  {(['continuous', 'scheduled', 'manual'] as RecordingType[]).map((k) => (
+                    <ToggleButton key={k} value={k} sx={{ gap: 0.75, textTransform: 'none' }}>{REC_ICON[k]}{REC_LABEL[k]}</ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+                {c.rec?.type === 'scheduled' && (
+                  <Stack spacing={1}>
+                    <Stack direction="row" spacing={1}>
+                      <Chip icon={<ScheduleRoundedIcon />} label="Every…" color={!c.rec.times?.length ? 'primary' : 'default'} onClick={() => setRec({ times: undefined, everyMin: c.rec?.everyMin ?? 15 })} />
+                      <Chip icon={<CalendarMonthOutlinedIcon />} label="At set times" color={c.rec.times?.length ? 'primary' : 'default'} onClick={() => setRec({ times: c.rec?.times?.length ? c.rec.times : ['09:00', '17:00'] })} />
                     </Stack>
-                  )}
-                </Stack>
-              )}
+                    {!c.rec.times?.length ? (
+                      <TextField select size="small" label="Every" value={c.rec.everyMin ?? 15} onChange={(e) => setRec({ everyMin: Number(e.target.value) })} sx={{ width: 160 }}>
+                        {[5, 10, 15, 30, 60].map((m) => <MenuItem key={m} value={m}>{m} minutes</MenuItem>)}
+                      </TextField>
+                    ) : (
+                      <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                        {Array.from({ length: 15 }, (_, i) => `${String(6 + i).padStart(2, '0')}:00`).map((h) => {
+                          const on = c.rec?.times?.includes(h)
+                          return <Chip key={h} size="small" label={h} color={on ? 'primary' : 'default'} onClick={() => { const cur = c.rec?.times ?? []; const n = on ? cur.filter((x) => x !== h) : [...cur, h].sort(); if (n.length) setRec({ times: n }) }} />
+                        })}
+                      </Stack>
+                    )}
+                  </Stack>
+                )}
+                {c.rec?.type === 'manual' && <Button variant="outlined" color="error" startIcon={<FiberManualRecordRoundedIcon />} onClick={() => tmActions.captureNow(c.id)} sx={{ alignSelf: 'flex-start' }}>Record now</Button>}
+                {c.rec?.type === 'continuous' && <Typography variant="caption" color="text.secondary">Needs the most storage. How long recordings are kept: to be decided.</Typography>}
+              </Titled>
             </Stack>
-          ),
-        },
-      ]}
-    />
+          )}
+        </TmCard>
+      </Stack>
+    </Stack>
   )
 }
 
@@ -274,9 +297,9 @@ export function PatrolSetup() {
       actions={<Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setEdit('new')}>New patrol</Button>}
     >
       {s.patrols.length === 0 && <Typography color="text.secondary">No patrols yet. Press New patrol.</Typography>}
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 1.5 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gridAutoRows: '1fr', gap: 1.5 }}>
         {s.patrols.map((p) => (
-          <Box key={p.id} sx={(t) => ({ border: 1, borderColor: 'divider', borderRadius: `${TOKENS.radius.lg}px`, p: 1.25, bgcolor: alpha(t.palette.background.paper, 0.6) })}>
+          <Box key={p.id} sx={(t) => ({ border: 1, borderColor: 'divider', borderRadius: `${TOKENS.radius.lg}px`, p: 1.25, bgcolor: alpha(t.palette.background.paper, 0.6), height: 230, overflow: 'hidden', display: 'flex', flexDirection: 'column' })}>
             <Thumb src={cam(p.cameraId).src} h={100} />
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 1 }}>
               <Typography variant="subtitle2" noWrap sx={{ flex: 1, fontWeight: 600 }}>{p.name}</Typography>
@@ -455,10 +478,10 @@ export function TourSetup() {
       title={<Titled title={`Tours (${s.tours.length})`} info="A tour moves from camera to camera along a route. Note: Sir's videos call this a 'patrol'; to confirm." />}
       actions={<Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setEdit('new')}>New tour</Button>}
     >
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 1.5 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gridAutoRows: '1fr', gap: 1.5 }}>
         {s.tours.map((t) => (
-          <Box key={t.id} sx={(th) => ({ border: 1, borderColor: 'divider', borderRadius: `${TOKENS.radius.lg}px`, p: 1.25, bgcolor: alpha(th.palette.background.paper, 0.6) })}>
-            <Box sx={mapBox(150)}><PremiseMap route={t.route} labels={false} /></Box>
+          <Box key={t.id} sx={(th) => ({ border: 1, borderColor: 'divider', borderRadius: `${TOKENS.radius.lg}px`, p: 1.25, bgcolor: alpha(th.palette.background.paper, 0.6), height: 280, overflow: 'hidden', display: 'flex', flexDirection: 'column' })}>
+            <Box sx={(th) => ({ height: 150, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(th.palette.background.paper, 0.6), color: 'text.primary' })}><PremiseMap route={t.route} labels={false} /></Box>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 1 }}>
               <Typography variant="subtitle2" noWrap sx={{ flex: 1, fontWeight: 600 }}>{t.name}</Typography>
               <IconBtn label="Edit tour" onClick={() => setEdit(t.id)}><EditOutlinedIcon fontSize="small" /></IconBtn>

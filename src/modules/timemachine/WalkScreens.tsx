@@ -369,7 +369,7 @@ function ReviewWalk({ walk, onDone }: { walk: Walk; onDone: () => void }) {
       </Stack>
       <SplitPane
         height={SPLIT_H}
-        left={<><MapLegend review /><WalkMap drawing={drawing} path={path} at={at} yaw={view.yaw} fov={view.fov} start={walk.start} end={walk.end} pins={walk.pins} onMapClick={adding ? (x, y) => { walkActions.addPin(walk.id, { t: Math.round(t), x, y }); setAdding(false) } : undefined} onPointClick={adding ? undefined : (p) => setT(p.t)} /></>}
+        left={<><MapLegend review flags={low.length > 0} start end={!!walk.end} pins={walk.pins.length > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /><WalkMap drawing={drawing} path={path} at={at} yaw={view.yaw} fov={view.fov} start={walk.start} end={walk.end} pins={walk.pins} onMapClick={adding ? (x, y) => { walkActions.addPin(walk.id, { t: Math.round(t), x, y }); setAdding(false) } : undefined} onPointClick={adding ? undefined : (p) => setT(p.t)} /></>}
         right={<TmViewer src={pictureAt(frame.x, frame.y)} view={view} onViewChange={setView} height={SPLIT_H} fadeKey={pictureAt(frame.x, frame.y)} info={<><strong>{fmtSec(t)}</strong> · {roomAt(at.x, at.y, drawing)?.name ?? '—'}<br />{at.conf < 0.6 ? 'Flagged: position not sure' : 'Position sure'}</>} />}
       />
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -471,7 +471,7 @@ export function WalkthroughScreen() {
       <SplitPane
         height={VIEW_H}
         initial={36}
-        left={<><WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} /><MapLegend compare={!!other} /></>}
+        left={<><WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} start={walk.start} end={walk.end} pins={walk.pins} /><MapLegend compare={!!other} flags={path.some((q) => q.conf < 0.6)} start end={!!walk.end} pins={walk.pins.length > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
         right={
           <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
             <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>

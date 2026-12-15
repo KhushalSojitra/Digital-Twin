@@ -95,8 +95,8 @@ export function atSecond(t: number): PathPoint {
  * The computed path before review: good locally, but a dark stretch (garage, ~55–75 s) drifted,
  * as the 14 Dec experiment found. Those points get low confidence so they are flagged, never shown as correct.
  */
-function computedPath(seed: number): PathPoint[] {
-  return TRUE_PATH.map((p) => {
+function computedPath(seed: number, range?: [number, number]): PathPoint[] {
+  return TRUE_PATH.filter((p) => !range || (p.t >= range[0] && p.t <= range[1])).map((p) => {
     const dark = p.t >= 55 && p.t <= 75
     const k = dark ? Math.sin(((p.t - 55) / 20) * Math.PI) : 0
     const wobble = Math.sin(p.t * 0.7 + seed) * 3
@@ -151,16 +151,19 @@ export interface Walk {
   progress: number
   base: PathPoint[]
   createdAt: string
+  /** Demo only: the walk covered just this part of the sample route (seconds). */
+  range?: [number, number]
 }
 
 interface State { drawings: WalkDrawing[]; files: VideoFile[]; walks: Walk[] }
 
-const KEY = 'tm.walks.v1'
+const KEY = 'tm.walks.v2'
 const listeners = new Set<() => void>()
 const now = () => new Date().toISOString().slice(0, 16)
 
 function seed(): State {
   const files: VideoFile[] = [
+    { id: 'f0', name: 'VID_20261205_094012_00_188.insv', serial: 'IXSE4R7K9', at: '2026-12-05T09:40', seconds: 34, sizeMB: 640, gps: false, source: 'manual', walkId: 'w0' },
     { id: 'f1', name: 'VID_20261210_091502_00_201.insv', serial: 'IXSE4R2A1', at: '2026-12-10T09:15', seconds: WALK_SECONDS, sizeMB: 1840, gps: true, source: 'automatic', walkId: 'w1' },
     { id: 'f2', name: 'VID_20261212_093148_00_231.insv', serial: 'IXSE4R2A1', at: '2026-12-12T09:31', seconds: WALK_SECONDS, sizeMB: 1910, gps: true, source: 'automatic', walkId: 'w2' },
     { id: 'f3', name: 'VID_20261214_101205_00_240.insv', serial: 'IXSE4R7K9', at: '2026-12-14T10:12', seconds: 70, sizeMB: 820, gps: false, source: 'automatic' },
@@ -170,6 +173,7 @@ function seed(): State {
   const startPin: KnownPoint = { t: 0, x: TRUE_PATH[0].x, y: TRUE_PATH[0].y }
   const w1base = computedPath(1)
   const walks: Walk[] = [
+    { id: 'w0', drawingId: 'V1', files: ['f0'], at: '2026-12-05T09:40', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(4, [0, 34]), createdAt: '2026-12-05T12:10', range: [0, 34] },
     { id: 'w1', drawingId: 'V1', files: ['f1'], at: '2026-12-10T09:15', start: startPin, pins: [{ t: 65, x: atSecond(65).x, y: atSecond(65).y }], status: 'published', progress: 100, base: w1base, createdAt: '2026-12-10T11:02' },
     { id: 'w2', drawingId: 'V1', files: ['f2'], at: '2026-12-12T09:31', start: startPin, pins: [], status: 'review', progress: 100, base: computedPath(2), createdAt: '2026-12-12T11:40' },
   ]
@@ -291,3 +295,21 @@ export function walkPath(w: Walk): PathPoint[] {
 export const cameraName = (serial: string) => WALK_CAMERAS[serial] ?? (serial ? `Camera ${serial}` : 'Unknown camera')
 export const fmtSec = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 export const fmtAt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Date-time missing')
+
+/** How the site looked on a date (demo stand-in for real change between walks): older = greyer, browner. */
+export function dateLook(iso: string) {
+  const day = (Date.parse(iso) - Date.parse('2026-12-01T00:00')) / 86_400_000
+  const k = Math.max(0, Math.min(1, day / 14))
+  return `saturate(${(0.45 + k * 0.7).toFixed(2)}) sepia(${(0.35 - k * 0.3).toFixed(2)}) brightness(${(0.9 + k * 0.15).toFixed(2)})`
+}
+
+/**
+ * Compare / tolerance rule (Sir, 11 Dec): for a spot on one walk, the other walk counts only if it has a
+ * view within the radius. Outside the radius there is nothing to compare at that spot.
+ */
+export function matchAt(p: { x: number; y: number }, other: PathPoint[], radiusM: number): { q?: PathPoint; nearest?: PathPoint; metres: number } {
+  if (!other.length) return { metres: Infinity }
+  const nearest = other.reduce((b, q) => (Math.hypot(q.x - p.x, q.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? q : b))
+  const metres = Math.hypot(nearest.x - p.x, nearest.y - p.y) / UNITS_PER_M
+  return metres <= radiusM ? { q: nearest, nearest, metres } : { nearest, metres }
+}

@@ -29,7 +29,11 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import type { View } from '../earth/panoramaMath'
 import { NeutralChip, StatusChip } from '../../components/ui/figma'
 import { TOKENS } from '../../theme/theme'
-import { TmCard, TmViewer } from './tmUi'
+import { TmCard, TmViewer, useTmSetting } from './tmUi'
+import InfoTip from '../tickets/InfoTip'
+import LockRoundedIcon from '@mui/icons-material/LockRounded'
+import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded'
+import NearMeOutlinedIcon from '@mui/icons-material/NearMeOutlined'
 import { GLASS } from './tmPremise'
 import { IconBtn, OptionCard, Titled, Wizard } from './tmWizard'
 import { fileToPicture } from './SetupScreens'
@@ -39,6 +43,8 @@ import {
   UNITS_PER_M,
   WALK_CAMERAS,
   atSecond,
+  dateLook,
+  matchAt,
   cameraName,
   fmtAt,
   fmtSec,
@@ -415,12 +421,13 @@ export function WalkthroughScreen() {
   const [view, setView] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
   const [playing, setPlaying] = useState(false)
   const [map3d, setMap3d] = useState(false)
+  const [speed] = useTmSetting('walk.autoSeconds', 0.9)
   const k = Math.min(i, Math.max(0, path.length - 1))
   useEffect(() => {
     if (!playing) return
-    const h = window.setInterval(() => setI((x) => (x < path.length - 1 ? x + 1 : (setPlaying(false), x))), 900)
+    const h = window.setInterval(() => setI((x) => (x < path.length - 1 ? x + 1 : (setPlaying(false), x))), speed * 1000)
     return () => window.clearInterval(h)
-  }, [playing, path.length])
+  }, [playing, path.length, speed])
   if (!walk) return <TmCard title="Walkthrough"><Typography color="text.secondary">No published walks yet. Process and publish one in Time Machine Setup → Walks.</Typography></TmCard>
   const drawing = s.drawings.find((d) => d.id === walk.drawingId) ?? s.drawings[0]
   const p = path[k]
@@ -444,7 +451,7 @@ export function WalkthroughScreen() {
         left={<WalkMap drawing={drawing} path={path} at={p} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i)} showDots={!map3d} />}
         right={
           <Box sx={{ position: 'relative' }}>
-            <TmViewer src={pictureAt(truth.x, truth.y)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={pictureAt(truth.x, truth.y)}
+            <TmViewer src={pictureAt(truth.x, truth.y)} filter={dateLook(walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={pictureAt(truth.x, truth.y)}
               info={<><strong>{roomAt(p.x, p.y, drawing)?.name ?? '—'}</strong> · {drawing.name}<br />{fmtAt(walk.at)} · {fmtSec(p.t)}</>}
               overlay={<PathArrows path={path} i={k} yaw={view.yaw} onGo={go} />}
               corner={`View ${k + 1} of ${path.length}`} />
@@ -460,5 +467,120 @@ export function WalkthroughScreen() {
         }
       />
     </Stack>
+  )
+}
+
+/* ================================================================== Compare two walks at the same spot */
+
+export function WalkCompareScreen() {
+  const s = useWalks()
+  const published = s.walks.filter((w) => w.status === 'published').sort((a, b) => a.at.localeCompare(b.at))
+  const [radius] = useTmSetting('walk.radiusM', 0.5)
+  const [aId, setAId] = useState(published.at(-1)?.id ?? '')
+  const [bId, setBId] = useState(published[0]?.id ?? '')
+  const a = published.find((w) => w.id === aId) ?? published.at(-1)
+  const b = published.find((w) => w.id === bId && w.id !== a?.id) ?? published.find((w) => w.id !== a?.id)
+  const pa = useMemo(() => (a ? walkPath(a) : []), [a])
+  const pb = useMemo(() => (b ? walkPath(b) : []), [b])
+  const cover = useMemo(() => pa.map((p) => !!matchAt(p, pb, radius).q), [pa, pb, radius])
+  const [i, setI] = useState(() => Math.max(0, cover.indexOf(true)))
+  const [locked, setLocked] = useState(true)
+  const [va, setVa] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
+  const [vb, setVb] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
+  if (!a || !b) return <TmCard title="Compare"><Typography color="text.secondary">Compare needs at least two published walks on the same drawing.</Typography></TmCard>
+  const drawing = s.drawings.find((d) => d.id === a.drawingId) ?? s.drawings[0]
+  const k = Math.min(i, pa.length - 1)
+  const p = pa[k]
+  const m = matchAt(p, pb, radius)
+  const covered = cover.filter(Boolean).length
+  const ta = atSecond(p.t)
+  const tb = m.q ? atSecond(m.q.t) : undefined
+  const viewB = locked ? va : vb
+  const setB = (v: View) => (locked ? setVa(v) : setVb(v))
+  const go = (j: number) => setI(Math.max(0, Math.min(pa.length - 1, j)))
+  const nextCovered = (d: number) => { for (let j = k + d; j >= 0 && j < pa.length; j += d) if (cover[j] && !cover[j - d]) return go(j); const any = cover.indexOf(true); if (any >= 0) go(any) }
+  const H = 'max(380px, calc(100vh - 300px))'
+  return (
+    <Stack spacing={1}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <TextField select size="small" label="Walk" value={a.id} onChange={(e) => setAId(e.target.value)} sx={{ minWidth: 200 }}>
+          {published.map((w) => <MenuItem key={w.id} value={w.id}>{fmtAt(w.at)}</MenuItem>)}
+        </TextField>
+        <Typography variant="body2" color="text.secondary">compare with</Typography>
+        <TextField select size="small" label="Other walk" value={b.id} onChange={(e) => setBId(e.target.value)} sx={{ minWidth: 200 }}>
+          {published.filter((w) => w.id !== a.id).map((w) => <MenuItem key={w.id} value={w.id}>{fmtAt(w.at)}</MenuItem>)}
+        </TextField>
+        <StatusChip label={`Overlap: ${Math.round((covered / pa.length) * 100)}% of this walk`} color={covered ? S.success : S.warning} />
+        <NeutralChip label={`Same spot = within ${radius} m`} />
+        <Titled title="" info={`Compare works only where both walks passed the same spot (Sir's tolerance rule): green on the map. Grey = the other walk did not come within ${radius} m there, so there is nothing to compare. The radius is a setting.`} />
+        <Box sx={{ flex: 1 }} />
+        <IconBtn label="Previous overlapping stretch" onClick={() => nextCovered(-1)}><SkipPreviousRoundedIcon /></IconBtn>
+        <IconBtn label="Next overlapping stretch" onClick={() => nextCovered(1)}><SkipNextRoundedIcon /></IconBtn>
+        <IconBtn label={locked ? 'Locked: both turn together (click to unlock)' : 'Unlocked: each turns alone (click to lock)'} active={locked} onClick={() => { if (locked) setVb(va); setLocked((l) => !l) }}>{locked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}</IconBtn>
+      </Stack>
+      <SplitPane
+        height={H}
+        initial={28}
+        left={<WalkMap drawing={drawing} path={pa} cover={cover} at={p} yaw={va.yaw} fov={va.fov} onPointClick={(q) => go(q.i - pa[0].i)} />}
+        right={
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, height: '100%' }}>
+            <TmViewer src={pictureAt(ta.x, ta.y)} filter={dateLook(a.at)} view={va} onViewChange={setVa} height={H} fadeKey={pictureAt(ta.x, ta.y)} info={<><strong>{fmtAt(a.at)}</strong><br />{roomAt(p.x, p.y, drawing)?.name ?? '—'}</>} />
+            {m.q && tb ? (
+              <TmViewer src={pictureAt(tb.x, tb.y)} filter={dateLook(b.at)} view={viewB} onViewChange={setB} height={H} fadeKey={pictureAt(tb.x, tb.y)} info={<><strong>{fmtAt(b.at)}</strong><br />{m.metres.toFixed(2)} m from this spot</>} />
+            ) : (
+              <Stack sx={(t) => ({ height: H, borderRadius: `${TOKENS.radius.md}px`, alignItems: 'center', justifyContent: 'center', gap: 1.5, p: 3, textAlign: 'center', bgcolor: TOKENS.light.header, color: '#FFFFFF', border: `1px solid ${t.palette.divider}` })}>
+                <Typography variant="subtitle1">Not recorded here on {fmtAt(b.at)}</Typography>
+                <Typography variant="body2" sx={{ opacity: 0.75 }}>That walk's nearest view is {Number.isFinite(m.metres) ? `${m.metres.toFixed(1)} m` : 'far'} away, outside the {radius} m radius.</Typography>
+                <Button variant="contained" startIcon={<NearMeOutlinedIcon />} onClick={() => nextCovered(1)} disabled={!covered}>Go to the nearest overlapping spot</Button>
+              </Stack>
+            )}
+          </Box>
+        }
+      />
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1 }}>
+        <IconBtn label="Previous view" onClick={() => go(k - 1)}><SkipPreviousRoundedIcon /></IconBtn>
+        <Box sx={{ flex: 1, position: 'relative' }}>
+          <Box sx={{ position: 'absolute', left: 8, right: 8, top: 10, height: 8, display: 'flex', pointerEvents: 'none' }}>
+            {cover.map((c, j) => <Box key={j} sx={{ flex: 1, bgcolor: c ? alpha(S.success, 0.7) : 'transparent' }} />)}
+          </Box>
+          <Slider aria-label="Position on the walk" value={k} min={0} max={pa.length - 1} onChange={(_, v) => go(v as number)} />
+        </Box>
+        <IconBtn label="Next view" onClick={() => go(k + 1)}><SkipNextRoundedIcon /></IconBtn>
+      </Stack>
+    </Stack>
+  )
+}
+
+/* ================================================================== Settings for walks */
+
+const WALK_SETTINGS: { key: string; label: string; info: string; min: number; max: number; step: number; def: number; unit: string; live: boolean }[] = [
+  { key: 'walk.radiusM', label: 'Same-spot radius (compare, time-lapse)', info: "Views from two walks count as the same spot only if they are this close (Sir: 0.3 / 0.5 / 1 m). Too small hides real overlaps (paths agree to about 0.6–1 m locally); too big can pair views from both sides of a wall.", min: 0.3, max: 2, step: 0.1, def: 0.5, unit: 'm', live: true },
+  { key: 'walk.autoSeconds', label: 'Auto-walk: time per view', info: 'How long auto-walk stays on each view before moving on.', min: 0.3, max: 3, step: 0.1, def: 0.9, unit: 's', live: true },
+  { key: 'walk.spacingM', label: 'View spacing on the path', info: 'One 360 view is placed every this many metres. Applies to walks processed after the change.', min: 0.5, max: 3, step: 0.5, def: 1, unit: 'm', live: false },
+  { key: 'walk.pinSeconds', label: 'Known point: how far it bends the path', info: 'A known point added in review corrects the path only this many seconds before and after it.', min: 5, max: 40, step: 5, def: 15, unit: 's', live: false },
+  { key: 'walk.flagBelow', label: 'Flag positions below this confidence', info: 'Stretches where the system is less sure than this are shown amber and need review before they count as correct.', min: 30, max: 90, step: 5, def: 60, unit: '%', live: false },
+]
+
+function SettingRow({ d }: { d: (typeof WALK_SETTINGS)[number] }) {
+  const [v, setV] = useTmSetting(d.key, d.def)
+  return (
+    <Stack direction="row" spacing={2} sx={(t) => ({ alignItems: 'center', p: 1.5, minHeight: 72, borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.6) })}>
+      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flex: '0 0 340px' }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{d.label}</Typography>
+        <InfoTip label={`About: ${d.label}`}>{d.info}</InfoTip>
+      </Stack>
+      <Slider aria-label={d.label} value={v} min={d.min} max={d.max} step={d.step} onChange={(_, x) => setV(x as number)} sx={{ flex: 1 }} />
+      <Typography variant="body2" sx={{ width: 56, textAlign: 'right' }}>{v} {d.unit}</Typography>
+      {!d.live && <NeutralChip label="Processing" />}
+      <IconBtn label="Back to default" disabled={v === d.def} onClick={() => setV(d.def)}><RestartAltRoundedIcon fontSize="small" /></IconBtn>
+    </Stack>
+  )
+}
+
+export function WalkSettings() {
+  return (
+    <TmCard title={<Titled title="Walk settings" info="Saved for you; nothing is hard-coded. 'Processing' settings take effect for walks processed after the change." />}>
+      <Stack spacing={1}>{WALK_SETTINGS.map((d) => <SettingRow key={d.key} d={d} />)}</Stack>
+    </TmCard>
   )
 }

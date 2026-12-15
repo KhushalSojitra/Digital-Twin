@@ -7,8 +7,8 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import type { ReactElement, ReactNode } from 'react'
 import { IconTabs, NeutralChip, PageHeader, type IconTabItem } from '../../components/ui/figma'
 import { usePreference } from '../../state/PreferencesContext'
-import { SettingsTab } from './FixedSettingsTabs'
-import { WalkthroughScreen, WalksSetup } from './WalkScreens'
+import { WalkCompareScreen, WalkSettings, WalkthroughScreen, WalksSetup } from './WalkScreens'
+import CompareRoundedIcon from '@mui/icons-material/CompareRounded'
 
 function Shell<T extends string>({ title, icon, kind, tabs, tab, setTab, children }: { title: string; icon: ReactElement; kind: string; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; children: ReactNode }) {
   const current = tabs.find((t) => t.value === tab) ?? tabs[0]
@@ -26,8 +26,11 @@ function Shell<T extends string>({ title, icon, kind, tabs, tab, setTab, childre
 
 /* ---------------------------------------------------------------- Monitoring (everyday use) */
 
-type ViewTab = 'walkthrough'
-const VIEW_TABS: IconTabItem<ViewTab>[] = [{ value: 'walkthrough', label: 'Walkthrough', icon: <DirectionsWalkRoundedIcon /> }]
+type ViewTab = 'walkthrough' | 'compare'
+const VIEW_TABS: IconTabItem<ViewTab>[] = [
+  { value: 'walkthrough', label: 'Walkthrough', icon: <DirectionsWalkRoundedIcon /> },
+  { value: 'compare', label: 'Compare', icon: <CompareRoundedIcon /> },
+]
 const isViewTab = (v: ViewTab) => VIEW_TABS.some((t) => t.value === v)
 
 /** Time Machine (monitoring): walk through published site walks, Street View style. */
@@ -36,6 +39,7 @@ export default function TimeMachine() {
   return (
     <Shell title="Time Machine" icon={<HistoryRoundedIcon />} kind="Monitoring" tabs={VIEW_TABS} tab={tab} setTab={setTab}>
       {tab === 'walkthrough' && <WalkthroughScreen />}
+      {tab === 'compare' && <WalkCompareScreen />}
     </Shell>
   )
 }
@@ -55,7 +59,7 @@ export function TimeMachineSetup() {
   return (
     <Shell title="Time Machine Setup" icon={<SettingsSuggestRoundedIcon />} kind="Configuration" tabs={SETUP_TABS} tab={tab} setTab={setTab}>
       {tab === 'walks' && <WalksSetup />}
-      {tab === 'settings' && <SettingsTab />}
+      {tab === 'settings' && <WalkSettings />}
     </Shell>
   )
 }

@@ -25,7 +25,10 @@ export function WalkMap({
   mode3d,
   pending,
   showDots = true,
+  cover,
 }: {
+  /** Compare: true where the other walk has a view within the radius (drawn green), false = grey. */
+  cover?: boolean[]
   drawing: WalkDrawing
   path?: PathPoint[]
   at?: { x: number; y: number }
@@ -68,7 +71,7 @@ export function WalkMap({
   // Segments of equal confidence, so flagged stretches can be drawn differently.
   const segs: { pts: PathPoint[]; low: boolean }[] = []
   path?.forEach((p, i) => {
-    const low = p.conf < 0.6
+    const low = cover ? !cover[i] : p.conf < 0.6
     const last = segs.at(-1)
     if (!last || last.low !== low) segs.push({ pts: i ? [path[i - 1], p] : [p], low })
     else last.pts.push(p)
@@ -107,9 +110,9 @@ export function WalkMap({
             </>
           )}
           {segs.map((s, i) => (
-            <polyline key={i} points={s.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={s.low ? S.warning : '#7C4DFF'} strokeWidth={s.low ? 6 : 5} strokeDasharray={s.low ? '10 8' : undefined} strokeLinejoin="round" strokeLinecap="round" />
+            <polyline key={i} points={s.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={cover ? (s.low ? '#8A94A0' : S.success) : s.low ? S.warning : '#7C4DFF'} strokeWidth={cover && !s.low ? 8 : s.low ? 6 : 5} strokeDasharray={s.low ? '10 8' : undefined} strokeLinejoin="round" strokeLinecap="round" />
           ))}
-          {showDots && path?.map((p) => <circle key={p.i} cx={p.x} cy={p.y} r={4.5} fill={p.conf < 0.6 ? S.warning : '#7C4DFF'} stroke="#FFFFFF" strokeWidth={1.5} />)}
+          {showDots && path?.map((p, n) => <circle key={p.i} cx={p.x} cy={p.y} r={4.5} fill={cover ? (cover[n] ? S.success : '#8A94A0') : p.conf < 0.6 ? S.warning : '#7C4DFF'} stroke="#FFFFFF" strokeWidth={1.5} />)}
           {pins?.map((p) => (
             <g key={p.t} transform={`translate(${p.x} ${p.y})`}>
               <path d="M0 0 C-10 -14 -14 -20 -14 -28 A14 14 0 1 1 14 -28 C14 -20 10 -14 0 0 Z" fill={S.info} stroke="#FFFFFF" strokeWidth={2} />

@@ -1,0 +1,293 @@
+import { useSyncExternalStore } from 'react'
+
+/**
+ * Moving-camera Time Machine: demo back end in the browser.
+ *
+ * Flow (Sir, 11 Dec): the walker records freely with a helmet 360 camera. Videos arrive by automatic
+ * upload or manual transfer. In the office someone picks the drawing and the video(s), watches the video
+ * and marks where the walk started (and ended, if known). The system builds the path with vision
+ * anchoring (doors, openings, numbered markers) and adds it to the task list. A person reviews weak
+ * stretches, adds 1–2 known points if needed, and publishes. Then the walk can be viewed Street View style.
+ *
+ * Everything below is placeholder data: no real site data is used.
+ */
+
+export const UNITS_PER_M = 40 // drawing units per metre (1000 × 600 units = 25 m × 15 m)
+
+export interface Room { name: string; x: number; y: number; w: number; h: number; outdoor?: boolean }
+export interface Door { x1: number; y1: number; x2: number; y2: number }
+export interface WalkDrawing { id: string; name: string; src?: string; rooms?: Room[]; doors?: Door[] }
+
+const VILLA_ROOMS: Room[] = [
+  { name: 'Garden', x: 40, y: 40, w: 220, h: 520, outdoor: true },
+  { name: 'Living', x: 260, y: 40, w: 300, h: 260 },
+  { name: 'Dining', x: 560, y: 40, w: 200, h: 260 },
+  { name: 'Kitchen', x: 760, y: 40, w: 200, h: 180 },
+  { name: 'Corridor', x: 260, y: 300, w: 540, h: 80 },
+  { name: 'Bedroom 1', x: 260, y: 380, w: 220, h: 180 },
+  { name: 'Bath', x: 480, y: 380, w: 120, h: 180 },
+  { name: 'Bedroom 2', x: 600, y: 380, w: 200, h: 180 },
+  { name: 'Garage', x: 800, y: 220, w: 160, h: 340 },
+]
+/** Door / opening anchors: the places where the video is "stapled" to the drawing (Sir, 11 Dec). */
+const VILLA_DOORS: Door[] = [
+  { x1: 260, y1: 150, x2: 260, y2: 190 },
+  { x1: 560, y1: 150, x2: 560, y2: 190 },
+  { x1: 760, y1: 110, x2: 760, y2: 150 },
+  { x1: 390, y1: 300, x2: 430, y2: 300 },
+  { x1: 350, y1: 380, x2: 390, y2: 380 },
+  { x1: 520, y1: 380, x2: 560, y2: 380 },
+  { x1: 680, y1: 380, x2: 720, y2: 380 },
+  { x1: 800, y1: 320, x2: 800, y2: 360 },
+]
+
+export const SAMPLE_DRAWING: WalkDrawing = { id: 'V1', name: 'Villa A · Ground floor (sample)', rooms: VILLA_ROOMS, doors: VILLA_DOORS }
+
+const ROOM_PICTURE: Record<string, string> = {
+  Garden: '/panoramas/site_entrance_cctv.png',
+  Living: '/panoramas/construction_site.png',
+  Dining: '/panoramas/construction_zone_cctv.png',
+  Kitchen: '/panoramas/factory_1.png',
+  Corridor: '/panoramas/material_storage_cctv.png',
+  'Bedroom 1': '/panoramas/warehouse_cctv.png',
+  Bath: '/panoramas/factory2_coil_store_cctv.png',
+  'Bedroom 2': '/panoramas/factory_2.png',
+  Garage: '/panoramas/factory2_dispatch_bay_cctv.png',
+}
+
+export const roomAt = (x: number, y: number, d: WalkDrawing = SAMPLE_DRAWING) => d.rooms?.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
+export const pictureAt = (x: number, y: number) => ROOM_PICTURE[roomAt(x, y)?.name ?? 'Corridor'] ?? '/panoramas/construction_site.png'
+
+/** One view point on the path (about every metre). */
+export interface PathPoint { i: number; t: number; x: number; y: number; heading: number; conf: number }
+
+/** The route walked in the sample video: garden → living → corridor → rooms → back → dining → kitchen. */
+const ROUTE: [number, number][] = [
+  [150, 470], [150, 170], [260, 170], [410, 170], [410, 300], [410, 340], [370, 340], [370, 380], [370, 480], [370, 340],
+  [540, 340], [540, 380], [540, 470], [540, 340], [700, 340], [700, 380], [700, 480], [700, 340], [800, 340], [880, 420],
+  [880, 300], [800, 340], [410, 340], [410, 170], [560, 170], [660, 170], [760, 130], [860, 130],
+]
+
+/** The true walk, one point per metre, one second per metre. */
+function truePath(): PathPoint[] {
+  const out: PathPoint[] = []
+  for (let k = 0; k < ROUTE.length - 1; k++) {
+    const [ax, ay] = ROUTE[k]
+    const [bx, by] = ROUTE[k + 1]
+    const len = Math.hypot(bx - ax, by - ay)
+    const n = Math.max(1, Math.round(len / UNITS_PER_M))
+    const heading = ((Math.atan2(bx - ax, -(by - ay)) * 180) / Math.PI + 360) % 360
+    for (let s = 0; s < n; s++) out.push({ i: out.length, t: out.length, x: ax + ((bx - ax) * s) / n, y: ay + ((by - ay) * s) / n, heading, conf: 1 })
+  }
+  const [lx, ly] = ROUTE.at(-1)!
+  out.push({ i: out.length, t: out.length, x: lx, y: ly, heading: out.at(-1)!.heading, conf: 1 })
+  return out
+}
+export const TRUE_PATH = truePath()
+export const WALK_SECONDS = TRUE_PATH.length - 1
+
+/** Where the walker really was at second t of the video (used to show the right picture while scrubbing). */
+export function atSecond(t: number): PathPoint {
+  return TRUE_PATH[Math.max(0, Math.min(TRUE_PATH.length - 1, Math.round(t)))]
+}
+
+/**
+ * The computed path before review: good locally, but a dark stretch (garage, ~55–75 s) drifted,
+ * as the 14 Dec experiment found. Those points get low confidence so they are flagged, never shown as correct.
+ */
+function computedPath(seed: number): PathPoint[] {
+  return TRUE_PATH.map((p) => {
+    const dark = p.t >= 55 && p.t <= 75
+    const k = dark ? Math.sin(((p.t - 55) / 20) * Math.PI) : 0
+    const wobble = Math.sin(p.t * 0.7 + seed) * 3
+    return { ...p, x: p.x + k * 55 + wobble, y: p.y - k * 35 + wobble * 0.6, conf: dark ? 0.35 : 0.85 + 0.15 * Math.abs(Math.sin(p.t + seed)) }
+  })
+}
+
+/** A known point added in review: at this moment of the video the walker was here. It bends the path within ±15 s only. */
+export interface KnownPoint { t: number; x: number; y: number }
+export function applyKnownPoints(base: PathPoint[], pins: KnownPoint[]): PathPoint[] {
+  let pts = base.map((p) => ({ ...p }))
+  for (const pin of pins) {
+    const at = pts[Math.max(0, Math.min(pts.length - 1, Math.round(pin.t)))]
+    const dx = pin.x - at.x
+    const dy = pin.y - at.y
+    pts = pts.map((p) => {
+      const w = Math.max(0, 1 - Math.abs(p.t - pin.t) / 15)
+      return w ? { ...p, x: p.x + dx * w, y: p.y + dy * w, conf: Math.max(p.conf, 0.6 + 0.4 * w) } : p
+    })
+  }
+  return pts
+}
+
+/* ------------------------------------------------------------------ videos, cameras, walks */
+
+export const WALK_CAMERAS: Record<string, string> = { IXSE4R2A1: 'Helmet camera 1', IXSE4R7K9: 'Helmet camera 2' }
+
+export interface VideoFile {
+  id: string
+  name: string
+  serial: string
+  /** Recording date-time read from the file. Null when the camera clock was not set. */
+  at: string | null
+  seconds: number
+  sizeMB: number
+  /** The file carries GPS (from the GPS accessory). Used for the path only if it is useful. */
+  gps: boolean
+  source: 'automatic' | 'manual'
+  walkId?: string
+}
+
+export type WalkStatus = 'queued' | 'processing' | 'review' | 'published' | 'failed'
+export interface Walk {
+  id: string
+  drawingId: string
+  files: string[]
+  at: string
+  start: KnownPoint
+  end?: KnownPoint
+  pins: KnownPoint[]
+  status: WalkStatus
+  progress: number
+  base: PathPoint[]
+  createdAt: string
+}
+
+interface State { drawings: WalkDrawing[]; files: VideoFile[]; walks: Walk[] }
+
+const KEY = 'tm.walks.v1'
+const listeners = new Set<() => void>()
+const now = () => new Date().toISOString().slice(0, 16)
+
+function seed(): State {
+  const files: VideoFile[] = [
+    { id: 'f1', name: 'VID_20261210_091502_00_201.insv', serial: 'IXSE4R2A1', at: '2026-12-10T09:15', seconds: WALK_SECONDS, sizeMB: 1840, gps: true, source: 'automatic', walkId: 'w1' },
+    { id: 'f2', name: 'VID_20261212_093148_00_231.insv', serial: 'IXSE4R2A1', at: '2026-12-12T09:31', seconds: WALK_SECONDS, sizeMB: 1910, gps: true, source: 'automatic', walkId: 'w2' },
+    { id: 'f3', name: 'VID_20261214_101205_00_240.insv', serial: 'IXSE4R7K9', at: '2026-12-14T10:12', seconds: 70, sizeMB: 820, gps: false, source: 'automatic' },
+    { id: 'f4', name: 'VID_20261214_101420_00_241.insv', serial: 'IXSE4R7K9', at: '2026-12-14T10:14', seconds: WALK_SECONDS - 70, sizeMB: 960, gps: false, source: 'automatic' },
+    { id: 'f5', name: 'VID_20000101_000312_00_007.insv', serial: 'IXSE4R2A1', at: null, seconds: WALK_SECONDS, sizeMB: 1750, gps: false, source: 'manual' },
+  ]
+  const startPin: KnownPoint = { t: 0, x: TRUE_PATH[0].x, y: TRUE_PATH[0].y }
+  const w1base = computedPath(1)
+  const walks: Walk[] = [
+    { id: 'w1', drawingId: 'V1', files: ['f1'], at: '2026-12-10T09:15', start: startPin, pins: [{ t: 65, x: atSecond(65).x, y: atSecond(65).y }], status: 'published', progress: 100, base: w1base, createdAt: '2026-12-10T11:02' },
+    { id: 'w2', drawingId: 'V1', files: ['f2'], at: '2026-12-12T09:31', start: startPin, pins: [], status: 'review', progress: 100, base: computedPath(2), createdAt: '2026-12-12T11:40' },
+  ]
+  return { drawings: [SAMPLE_DRAWING], files, walks }
+}
+
+function load(): State {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) return JSON.parse(raw) as State
+  } catch {
+    /* start from the seed */
+  }
+  return seed()
+}
+
+let state: State = load()
+
+function emit(next: State) {
+  state = next
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state))
+  } catch {
+    /* an uploaded drawing may be too big to keep; it stays for this visit */
+  }
+  listeners.forEach((l) => l())
+}
+
+export function useWalks() {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
+}
+
+/** Processing steps shown in the task list. */
+export const STEPS = [
+  { upTo: 15, label: 'Reading video and motion data' },
+  { upTo: 40, label: 'Making 360 pictures (stitching)' },
+  { upTo: 70, label: 'Finding doors, openings and markers' },
+  { upTo: 92, label: 'Building the path on the drawing' },
+  { upTo: 100, label: 'Placing a view every metre' },
+]
+export const stepOf = (p: number) => STEPS.find((s) => p <= s.upTo) ?? STEPS.at(-1)!
+
+let timer: number | undefined
+function tick() {
+  const busy = state.walks.some((w) => w.status === 'queued' || w.status === 'processing')
+  if (!busy) {
+    window.clearInterval(timer)
+    timer = undefined
+    return
+  }
+  let started = false
+  const walks = state.walks.map((w) => {
+    if (w.status === 'processing') {
+      const p = Math.min(100, w.progress + 4)
+      return p >= 100 ? { ...w, progress: 100, status: 'review' as const, base: computedPath(Math.random() * 6) } : { ...w, progress: p }
+    }
+    if (w.status === 'queued' && !started && !state.walks.some((x) => x.status === 'processing')) {
+      started = true
+      return { ...w, status: 'processing' as const }
+    }
+    return w
+  })
+  emit({ ...state, walks })
+}
+function ensureTimer() {
+  if (timer === undefined) timer = window.setInterval(tick, 600)
+}
+if (typeof window !== 'undefined' && state.walks.some((w) => w.status === 'queued' || w.status === 'processing')) ensureTimer()
+
+export const walkActions = {
+  addDrawing(name: string, src: string) {
+    const id = `D${Date.now().toString(36)}`
+    emit({ ...state, drawings: [...state.drawings, { id, name, src }] })
+    return id
+  },
+  /** Manual transfer: a file the user picked on their computer. Date-time and camera come from the file name when possible. */
+  addManualFile(name: string, sizeMB: number) {
+    const m = name.match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/)
+    const year = m ? Number(m[1]) : 0
+    const at = m && year >= 2020 ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` : null
+    const f: VideoFile = { id: `f${Date.now().toString(36)}`, name, serial: '', at, seconds: WALK_SECONDS, sizeMB: Math.max(1, Math.round(sizeMB)), gps: false, source: 'manual' }
+    emit({ ...state, files: [f, ...state.files] })
+    return f.id
+  },
+  updateFile(id: string, patch: Partial<VideoFile>) {
+    emit({ ...state, files: state.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) })
+  },
+  /** Start processing: becomes a task in the list. */
+  createWalk(drawingId: string, fileIds: string[], start: KnownPoint, end?: KnownPoint) {
+    const id = `w${Date.now().toString(36)}`
+    const first = state.files.filter((f) => fileIds.includes(f.id)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))[0]
+    const walk: Walk = { id, drawingId, files: fileIds, at: first?.at ?? now(), start, end, pins: [], status: 'queued', progress: 0, base: [], createdAt: now() }
+    emit({ ...state, walks: [walk, ...state.walks], files: state.files.map((f) => (fileIds.includes(f.id) ? { ...f, walkId: id } : f)) })
+    ensureTimer()
+    return id
+  },
+  addPin(walkId: string, pin: KnownPoint) {
+    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, pins: [...w.pins.filter((p) => Math.abs(p.t - pin.t) > 2), pin] } : w)) })
+  },
+  removePin(walkId: string, t: number) {
+    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, pins: w.pins.filter((p) => p.t !== t) } : w)) })
+  },
+  publish(walkId: string) {
+    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, status: 'published' } : w)) })
+  },
+  remove(walkId: string) {
+    emit({ ...state, walks: state.walks.filter((w) => w.id !== walkId), files: state.files.map((f) => (f.walkId === walkId ? { ...f, walkId: undefined } : f)) })
+  },
+  reset() {
+    emit(seed())
+  },
+}
+
+/** The path as shown: computed path + start/end + known points. */
+export function walkPath(w: Walk): PathPoint[] {
+  return applyKnownPoints(w.base, [w.start, ...(w.end ? [w.end] : []), ...w.pins])
+}
+
+export const cameraName = (serial: string) => WALK_CAMERAS[serial] ?? (serial ? `Camera ${serial}` : 'Unknown camera')
+export const fmtSec = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+export const fmtAt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Date-time missing')

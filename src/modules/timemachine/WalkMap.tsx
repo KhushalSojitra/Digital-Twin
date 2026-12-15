@@ -4,6 +4,9 @@ import { TOKENS } from '../../theme/theme'
 import type { KnownPoint, PathPoint, WalkDrawing } from './walkData'
 
 const S = TOKENS.status
+/** Colour of the second (compared) day on the map and in the compare pane. */
+export const COMPARE_COLOR = '#00B8D9'
+export const MAIN_COLOR = '#7C4DFF'
 
 /**
  * The drawing with the walked path on it.
@@ -26,7 +29,12 @@ export function WalkMap({
   pending,
   showDots = true,
   cover,
+  path2,
+  at2,
 }: {
+  /** Compare: the other day's path, drawn in a second colour, and where that day's view is. */
+  path2?: PathPoint[]
+  at2?: { x: number; y: number }
   /** Compare: true where the other walk has a view within the radius (drawn green), false = grey. */
   cover?: boolean[]
   drawing: WalkDrawing
@@ -112,6 +120,8 @@ export function WalkMap({
           {segs.map((s, i) => (
             <polyline key={i} points={s.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={cover ? (s.low ? '#8A94A0' : S.success) : s.low ? S.warning : '#7C4DFF'} strokeWidth={cover && !s.low ? 8 : s.low ? 6 : 5} strokeDasharray={s.low ? '10 8' : undefined} strokeLinejoin="round" strokeLinecap="round" />
           ))}
+          {path2 && <polyline points={path2.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={COMPARE_COLOR} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" strokeOpacity={0.9} />}
+          {path2 && showDots && path2.map((p) => <circle key={`c${p.i}`} cx={p.x} cy={p.y} r={3.5} fill={COMPARE_COLOR} stroke="#FFFFFF" strokeWidth={1} />)}
           {showDots && path?.map((p, n) => <circle key={p.i} cx={p.x} cy={p.y} r={4.5} fill={cover ? (cover[n] ? S.success : '#8A94A0') : p.conf < 0.6 ? S.warning : '#7C4DFF'} stroke="#FFFFFF" strokeWidth={1.5} />)}
           {pins?.map((p) => (
             <g key={p.t} transform={`translate(${p.x} ${p.y})`}>
@@ -136,6 +146,7 @@ export function WalkMap({
               <animate attributeName="r" values="12;24;12" dur="1.4s" repeatCount="indefinite" />
             </circle>
           )}
+          {at2 && <circle cx={at2.x} cy={at2.y} r={12} fill="none" stroke={COMPARE_COLOR} strokeWidth={5} pointerEvents="none" />}
           {at && (
             <g transform={`translate(${at.x} ${at.y})`} pointerEvents="none">
               {yaw !== undefined && <path d={cone(110)} transform={`rotate(${yaw})`} fill={S.danger} fillOpacity={0.25} stroke={S.danger} strokeWidth={2} />}

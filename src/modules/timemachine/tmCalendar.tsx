@@ -16,17 +16,10 @@ const label = (iso: string) => new Date(`${iso}T12:00`).toLocaleDateString(undef
  */
 export function RecordingDatePicker({ value, onChange, days, title = 'Day' }: { value: string; onChange: (d: string) => void; days: string[]; title?: string }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const [month, setMonth] = useState(() => ({ y: Number(value.slice(0, 4)), m: Number(value.slice(5, 7)) - 1 }))
-  const set = new Set(days)
   const sorted = [...days].sort()
   const i = sorted.indexOf(value)
   const prev = i > 0 ? sorted[i - 1] : undefined
   const next = i >= 0 && i < sorted.length - 1 ? sorted[i + 1] : undefined
-  const first = new Date(month.y, month.m, 1)
-  const lead = (first.getDay() + 6) % 7 // weeks start on Monday
-  const count = new Date(month.y, month.m + 1, 0).getDate()
-  const inMonth = days.filter((d) => d.startsWith(`${month.y}-${pad(month.m + 1)}`)).length
-  const shift = (n: number) => setMonth(({ y, m }) => ({ y: m + n < 0 ? y - 1 : m + n > 11 ? y + 1 : y, m: (m + n + 12) % 12 }))
   return (
     <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
       <Tooltip title={prev ? `Previous recorded day · ${label(prev)}` : 'No earlier recordings'}>
@@ -37,7 +30,7 @@ export function RecordingDatePicker({ value, onChange, days, title = 'Day' }: { 
         variant="outlined"
         startIcon={<CalendarMonthOutlinedIcon />}
         aria-label={`${title}: ${label(value)}. Open calendar`}
-        onClick={(e) => { setMonth({ y: Number(value.slice(0, 4)), m: Number(value.slice(5, 7)) - 1 }); setAnchor(e.currentTarget) }}
+        onClick={(e) => setAnchor(e.currentTarget)}
         sx={{ minWidth: 150 }}
       >
         {label(value)}
@@ -45,7 +38,24 @@ export function RecordingDatePicker({ value, onChange, days, title = 'Day' }: { 
       <Tooltip title={next ? `Next recorded day · ${label(next)}` : 'No later recordings'}>
         <span><IconButton size="small" aria-label="Next recorded day" disabled={!next} onClick={() => next && onChange(next)}><ChevronRightRoundedIcon /></IconButton></span>
       </Tooltip>
-      <Popover open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} slotProps={{ paper: { sx: { p: 1.5, borderRadius: `${TOKENS.radius.lg}px`, width: 300 } } }}>
+      <CalendarPopover anchor={anchor} onClose={() => setAnchor(null)} value={value} days={days} onPick={(d) => { onChange(d); setAnchor(null) }} />
+    </Stack>
+  )
+}
+
+/** Month calendar: days with recordings are green and clickable; other days are greyed out. */
+export function CalendarPopover({ anchor, onClose, value, days, onPick, title }: { anchor: HTMLElement | null; onClose: () => void; value?: string; days: string[]; onPick: (d: string) => void; title?: string }) {
+  const startFrom = value ?? [...days].sort().at(-1) ?? new Date().toISOString().slice(0, 10)
+  const [month, setMonth] = useState(() => ({ y: Number(startFrom.slice(0, 4)), m: Number(startFrom.slice(5, 7)) - 1 }))
+  const set = new Set(days)
+  const first = new Date(month.y, month.m, 1)
+  const lead = (first.getDay() + 6) % 7 // weeks start on Monday
+  const count = new Date(month.y, month.m + 1, 0).getDate()
+  const inMonth = days.filter((d) => d.startsWith(`${month.y}-${pad(month.m + 1)}`)).length
+  const shift = (n: number) => setMonth(({ y, m }) => ({ y: m + n < 0 ? y - 1 : m + n > 11 ? y + 1 : y, m: (m + n + 12) % 12 }))
+  return (
+    <Popover open={!!anchor} anchorEl={anchor} onClose={onClose} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} slotProps={{ paper: { sx: { p: 1.5, borderRadius: `${TOKENS.radius.lg}px`, width: 300 } } }}>
+        {title && <Typography variant="subtitle2" sx={{ mb: 1 }}>{title}</Typography>}
         <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }}>
           <IconButton size="small" aria-label="Previous month" onClick={() => shift(-1)}><ChevronLeftRoundedIcon /></IconButton>
           <Box sx={{ flex: 1, textAlign: 'center' }}>
@@ -67,7 +77,7 @@ export function RecordingDatePicker({ value, onChange, days, title = 'Day' }: { 
                 component="button"
                 disabled={!has}
                 aria-label={`${label(k)}${has ? '' : ', no recordings'}`}
-                onClick={() => { onChange(k); setAnchor(null) }}
+                onClick={() => onPick(k)}
                 sx={(t) => ({
                   position: 'relative',
                   height: 34,
@@ -93,6 +103,5 @@ export function RecordingDatePicker({ value, onChange, days, title = 'Day' }: { 
           <Typography variant="caption" color="text.secondary">Recorded · grey days have no recordings</Typography>
         </Stack>
       </Popover>
-    </Stack>
   )
 }

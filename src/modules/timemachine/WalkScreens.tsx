@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, Box, Button, Checkbox, Chip, LinearProgress, MenuItem, Slider, Stack, TextField, Typography, alpha } from '@mui/material'
+import { Alert, Box, Button, Checkbox, Chip, IconButton, LinearProgress, MenuItem, Slider, Stack, TextField, Tooltip, Typography, alpha } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
@@ -33,11 +33,11 @@ import { TmCard, TmViewer, useTmSetting } from './tmUi'
 import InfoTip from '../tickets/InfoTip'
 import LockRoundedIcon from '@mui/icons-material/LockRounded'
 import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded'
-import NearMeOutlinedIcon from '@mui/icons-material/NearMeOutlined'
 import { GLASS } from './tmPremise'
 import { IconBtn, OptionCard, Titled, Wizard } from './tmWizard'
 import { fileToPicture } from './SetupScreens'
-import { WalkMap } from './WalkMap'
+import { COMPARE_COLOR, MAIN_COLOR, WalkMap } from './WalkMap'
+import { CalendarPopover, RecordingDatePicker } from './tmCalendar'
 import {
   STEPS,
   UNITS_PER_M,
@@ -413,14 +413,23 @@ function PathArrows({ path, i, yaw, onGo }: { path: PathPoint[]; i: number; yaw:
 
 export function WalkthroughScreen() {
   const s = useWalks()
-  const published = s.walks.filter((w) => w.status === 'published')
-  const [wid, setWid] = useState(published[0]?.id ?? '')
-  const walk = published.find((w) => w.id === wid) ?? published[0]
+  const published = useMemo(() => s.walks.filter((w) => w.status === 'published').sort((a, b) => a.at.localeCompare(b.at)), [s.walks])
+  const walkOnDay = (d: string) => published.find((w) => w.at.startsWith(d))
+  const days = useMemo(() => [...new Set(published.map((w) => w.at.slice(0, 10)))], [published])
+  const [wid, setWid] = useState(published.at(-1)?.id ?? '')
+  const walk = published.find((w) => w.id === wid) ?? published.at(-1)
   const path = useMemo(() => (walk ? walkPath(walk) : []), [walk])
+  const [cid, setCid] = useState<string | null>(null)
+  const other = cid && cid !== walk?.id ? published.find((w) => w.id === cid) : undefined
+  const path2 = useMemo(() => (other ? walkPath(other) : []), [other])
+  const [radius] = useTmSetting('walk.radiusM', 0.5)
   const [i, setI] = useState(0)
   const [view, setView] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
+  const [view2, setView2] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
+  const [locked, setLocked] = useState(true)
   const [playing, setPlaying] = useState(false)
   const [map3d, setMap3d] = useState(false)
+  const [plusAt, setPlusAt] = useState<HTMLElement | null>(null)
   const [speed] = useTmSetting('walk.autoSeconds', 0.9)
   const k = Math.min(i, Math.max(0, path.length - 1))
   useEffect(() => {
@@ -434,27 +443,57 @@ export function WalkthroughScreen() {
   const truth = atSecond(p.t)
   const files = s.files.filter((f) => walk.files.includes(f.id))
   const go = (j: number) => setI(Math.max(0, Math.min(path.length - 1, j)))
+  // Compare: the other day's view at this spot, only if within the same-spot radius (Sir's tolerance rule).
+  const m = other ? matchAt(p, path2, radius) : undefined
+  const both = !!(other && m?.q)
+  const truth2 = m?.q ? atSecond(m.q.t) : undefined
+  const v2 = locked ? view : view2
+  const setV2 = (v: View) => (locked ? setView(v) : setView2(v))
+  const compareDays = days.filter((d) => d !== walk.at.slice(0, 10))
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <TextField select size="small" label="Walk" value={walk.id} onChange={(e) => { setWid(e.target.value); setI(0); setPlaying(false) }} sx={{ minWidth: 260 }}>
-          {published.map((w) => <MenuItem key={w.id} value={w.id}>{fmtAt(w.at)}</MenuItem>)}
-        </TextField>
+        <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: MAIN_COLOR }} />
+        <RecordingDatePicker title="Walk" value={walk.at.slice(0, 10)} days={days} onChange={(d) => { const w = walkOnDay(d); if (w) { setWid(w.id); setI(0); setPlaying(false); if (cid === w.id) setCid(null) } }} />
+        {other && (
+          <>
+            <Typography variant="body2" color="text.secondary">compared with</Typography>
+            <Chip label={fmtAt(other.at)} onDelete={() => setCid(null)} sx={{ bgcolor: alpha(COMPARE_COLOR, 0.15), '& .MuiChip-label': { fontWeight: 600 } }} icon={<Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: COMPARE_COLOR, ml: '8px !important' }} />} />
+            {!both && <NeutralChip label={`Not recorded here that day (nearest ${Number.isFinite(m!.metres) ? `${m!.metres.toFixed(1)} m` : '—'})`} />}
+            {both && <IconBtn label={locked ? 'Locked: both turn together (click to unlock)' : 'Unlocked: each turns alone (click to lock)'} active={locked} onClick={() => { if (locked) setView2(view); setLocked((l) => !l) }}>{locked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}</IconBtn>}
+          </>
+        )}
         <NeutralChip label={`${drawing.name} · ${cameraName(files[0]?.serial ?? '')}`} />
-        <Titled title="" info="Street View on the drawing. Drag the picture to look around: the red cone on the map turns with you. Click the arrows (or a dot on the map) to move: the cross moves on the map. Play walks along by itself and keeps the direction you chose. 3D map tilts the map and turns it so the way you look is up, like a navigation map." />
+        <Titled title="" info={`Street View on the drawing. Drag the picture to look around: the cone on the map turns with you. Arrows or a dot on the map move you. Press + to compare with another day (green dates have a walk): its path is drawn in blue and its view opens next to yours wherever it passed within ${radius} m of you. Elsewhere it stays hidden.`} />
         <Box sx={{ flex: 1 }} />
-        <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((m) => !m)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
+        <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((x) => !x)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
       </Stack>
       <SplitPane
         height={VIEW_H}
-        initial={40}
-        left={<WalkMap drawing={drawing} path={path} at={p} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i)} showDots={!map3d} />}
+        initial={36}
+        left={<WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} />}
         right={
-          <Box sx={{ position: 'relative' }}>
-            <TmViewer src={pictureAt(truth.x, truth.y)} filter={dateLook(walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={pictureAt(truth.x, truth.y)}
-              info={<><strong>{roomAt(p.x, p.y, drawing)?.name ?? '—'}</strong> · {drawing.name}<br />{fmtAt(walk.at)} · {fmtSec(p.t)}</>}
-              overlay={<PathArrows path={path} i={k} yaw={view.yaw} onGo={go} />}
-              corner={`View ${k + 1} of ${path.length}`} />
+          <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
+            <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>
+              <TmViewer src={pictureAt(truth.x, truth.y)} filter={dateLook(walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={pictureAt(truth.x, truth.y)}
+                info={<><strong>{fmtAt(walk.at)}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}<br />{fmtSec(p.t)} · view {k + 1} of {path.length}</>}
+                overlay={<PathArrows path={path} i={k} yaw={view.yaw} onGo={(j) => go(j - path[0].i)} />} />
+            </Box>
+            <Box sx={{ flex: both ? 1 : 0, width: both ? 'auto' : 0, minWidth: 0, overflow: 'hidden', transition: 'flex 300ms', position: 'relative', outline: both ? `3px solid ${COMPARE_COLOR}` : 'none', borderRadius: `${TOKENS.radius.md}px` }}>
+              {both && truth2 && (
+                <TmViewer src={pictureAt(truth2.x, truth2.y)} filter={dateLook(other!.at)} view={v2} onViewChange={setV2} height={VIEW_H} fadeKey={pictureAt(truth2.x, truth2.y)}
+                  info={<><strong>{fmtAt(other!.at)}</strong><br />{m!.metres.toFixed(2)} m from your spot</>} />
+              )}
+            </Box>
+            <Tooltip title={compareDays.length ? 'Compare with another day' : 'No other day has a walk on this drawing'}>
+              <span style={{ position: 'absolute', right: 20, bottom: 84, zIndex: 4 }}>
+                <IconButton aria-label="Compare with another day" disabled={!compareDays.length} onClick={(e) => setPlusAt(e.currentTarget)}
+                  sx={{ width: 60, height: 60, bgcolor: 'primary.main', color: '#FFFFFF', boxShadow: '0 6px 18px rgba(0,0,0,0.45)', '&:hover': { bgcolor: 'primary.dark' }, '&.Mui-disabled': { bgcolor: 'action.disabledBackground' } }}>
+                  <AddRoundedIcon sx={{ fontSize: 34 }} />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <CalendarPopover title="Compare with which day?" anchor={plusAt} onClose={() => setPlusAt(null)} days={compareDays} value={other?.at.slice(0, 10)} onPick={(d) => { const w = walkOnDay(d); if (w) { setCid(w.id); setView2(view) } setPlusAt(null) }} />
             <Box sx={{ ...GLASS, position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: 16, borderRadius: `${TOKENS.radius.pill}px`, px: 1.5, py: 0.5, zIndex: 3 }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <IconBtn label="Previous view" onClick={() => go(k - 1)}><SkipPreviousRoundedIcon sx={{ color: '#FFFFFF' }} /></IconBtn>
@@ -466,87 +505,6 @@ export function WalkthroughScreen() {
           </Box>
         }
       />
-    </Stack>
-  )
-}
-
-/* ================================================================== Compare two walks at the same spot */
-
-export function WalkCompareScreen() {
-  const s = useWalks()
-  const published = s.walks.filter((w) => w.status === 'published').sort((a, b) => a.at.localeCompare(b.at))
-  const [radius] = useTmSetting('walk.radiusM', 0.5)
-  const [aId, setAId] = useState(published.at(-1)?.id ?? '')
-  const [bId, setBId] = useState(published[0]?.id ?? '')
-  const a = published.find((w) => w.id === aId) ?? published.at(-1)
-  const b = published.find((w) => w.id === bId && w.id !== a?.id) ?? published.find((w) => w.id !== a?.id)
-  const pa = useMemo(() => (a ? walkPath(a) : []), [a])
-  const pb = useMemo(() => (b ? walkPath(b) : []), [b])
-  const cover = useMemo(() => pa.map((p) => !!matchAt(p, pb, radius).q), [pa, pb, radius])
-  const [i, setI] = useState(() => Math.max(0, cover.indexOf(true)))
-  const [locked, setLocked] = useState(true)
-  const [va, setVa] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
-  const [vb, setVb] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
-  if (!a || !b) return <TmCard title="Compare"><Typography color="text.secondary">Compare needs at least two published walks on the same drawing.</Typography></TmCard>
-  const drawing = s.drawings.find((d) => d.id === a.drawingId) ?? s.drawings[0]
-  const k = Math.min(i, pa.length - 1)
-  const p = pa[k]
-  const m = matchAt(p, pb, radius)
-  const covered = cover.filter(Boolean).length
-  const ta = atSecond(p.t)
-  const tb = m.q ? atSecond(m.q.t) : undefined
-  const viewB = locked ? va : vb
-  const setB = (v: View) => (locked ? setVa(v) : setVb(v))
-  const go = (j: number) => setI(Math.max(0, Math.min(pa.length - 1, j)))
-  const nextCovered = (d: number) => { for (let j = k + d; j >= 0 && j < pa.length; j += d) if (cover[j] && !cover[j - d]) return go(j); const any = cover.indexOf(true); if (any >= 0) go(any) }
-  const H = 'max(380px, calc(100vh - 300px))'
-  return (
-    <Stack spacing={1}>
-      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <TextField select size="small" label="Walk" value={a.id} onChange={(e) => setAId(e.target.value)} sx={{ minWidth: 200 }}>
-          {published.map((w) => <MenuItem key={w.id} value={w.id}>{fmtAt(w.at)}</MenuItem>)}
-        </TextField>
-        <Typography variant="body2" color="text.secondary">compare with</Typography>
-        <TextField select size="small" label="Other walk" value={b.id} onChange={(e) => setBId(e.target.value)} sx={{ minWidth: 200 }}>
-          {published.filter((w) => w.id !== a.id).map((w) => <MenuItem key={w.id} value={w.id}>{fmtAt(w.at)}</MenuItem>)}
-        </TextField>
-        <StatusChip label={`Overlap: ${Math.round((covered / pa.length) * 100)}% of this walk`} color={covered ? S.success : S.warning} />
-        <NeutralChip label={`Same spot = within ${radius} m`} />
-        <Titled title="" info={`Compare works only where both walks passed the same spot (Sir's tolerance rule): green on the map. Grey = the other walk did not come within ${radius} m there, so there is nothing to compare. The radius is a setting.`} />
-        <Box sx={{ flex: 1 }} />
-        <IconBtn label="Previous overlapping stretch" onClick={() => nextCovered(-1)}><SkipPreviousRoundedIcon /></IconBtn>
-        <IconBtn label="Next overlapping stretch" onClick={() => nextCovered(1)}><SkipNextRoundedIcon /></IconBtn>
-        <IconBtn label={locked ? 'Locked: both turn together (click to unlock)' : 'Unlocked: each turns alone (click to lock)'} active={locked} onClick={() => { if (locked) setVb(va); setLocked((l) => !l) }}>{locked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}</IconBtn>
-      </Stack>
-      <SplitPane
-        height={H}
-        initial={28}
-        left={<WalkMap drawing={drawing} path={pa} cover={cover} at={p} yaw={va.yaw} fov={va.fov} onPointClick={(q) => go(q.i - pa[0].i)} />}
-        right={
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, height: '100%' }}>
-            <TmViewer src={pictureAt(ta.x, ta.y)} filter={dateLook(a.at)} view={va} onViewChange={setVa} height={H} fadeKey={pictureAt(ta.x, ta.y)} info={<><strong>{fmtAt(a.at)}</strong><br />{roomAt(p.x, p.y, drawing)?.name ?? '—'}</>} />
-            {m.q && tb ? (
-              <TmViewer src={pictureAt(tb.x, tb.y)} filter={dateLook(b.at)} view={viewB} onViewChange={setB} height={H} fadeKey={pictureAt(tb.x, tb.y)} info={<><strong>{fmtAt(b.at)}</strong><br />{m.metres.toFixed(2)} m from this spot</>} />
-            ) : (
-              <Stack sx={(t) => ({ height: H, borderRadius: `${TOKENS.radius.md}px`, alignItems: 'center', justifyContent: 'center', gap: 1.5, p: 3, textAlign: 'center', bgcolor: TOKENS.light.header, color: '#FFFFFF', border: `1px solid ${t.palette.divider}` })}>
-                <Typography variant="subtitle1">Not recorded here on {fmtAt(b.at)}</Typography>
-                <Typography variant="body2" sx={{ opacity: 0.75 }}>That walk's nearest view is {Number.isFinite(m.metres) ? `${m.metres.toFixed(1)} m` : 'far'} away, outside the {radius} m radius.</Typography>
-                <Button variant="contained" startIcon={<NearMeOutlinedIcon />} onClick={() => nextCovered(1)} disabled={!covered}>Go to the nearest overlapping spot</Button>
-              </Stack>
-            )}
-          </Box>
-        }
-      />
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1 }}>
-        <IconBtn label="Previous view" onClick={() => go(k - 1)}><SkipPreviousRoundedIcon /></IconBtn>
-        <Box sx={{ flex: 1, position: 'relative' }}>
-          <Box sx={{ position: 'absolute', left: 8, right: 8, top: 10, height: 8, display: 'flex', pointerEvents: 'none' }}>
-            {cover.map((c, j) => <Box key={j} sx={{ flex: 1, bgcolor: c ? alpha(S.success, 0.7) : 'transparent' }} />)}
-          </Box>
-          <Slider aria-label="Position on the walk" value={k} min={0} max={pa.length - 1} onChange={(_, v) => go(v as number)} />
-        </Box>
-        <IconBtn label="Next view" onClick={() => go(k + 1)}><SkipNextRoundedIcon /></IconBtn>
-      </Stack>
     </Stack>
   )
 }

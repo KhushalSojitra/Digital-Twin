@@ -1,5 +1,7 @@
 import { useRef, type MouseEvent } from 'react'
-import { useTheme } from '@mui/material'
+import type React from 'react'
+import { Box, IconButton, Stack, Tooltip, Typography, alpha, useTheme } from '@mui/material'
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import { TOKENS } from '../../theme/theme'
 import type { KnownPoint, PathPoint, WalkDrawing } from './walkData'
 
@@ -163,5 +165,46 @@ export function WalkMap({
         )}
       </svg>
     </div>
+  )
+}
+
+/** ⓘ inside the map: what each colour and mark means. Shows only the items that can appear on this map. */
+export function MapLegend({ compare, review }: { compare?: boolean; review?: boolean }) {
+  const line = (color: string, dashed?: boolean) => <Box sx={{ width: 26, height: 0, borderTop: `4px ${dashed ? 'dashed' : 'solid'} ${color}` }} />
+  const dot = (color: string, text?: string) => <Box sx={{ width: 18, height: 18, borderRadius: '50%', bgcolor: color, border: '2px solid #FFFFFF', color: '#FFFFFF', fontSize: 10, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{text}</Box>
+  const items: [React.ReactNode, string][] = [
+    [line(MAIN_COLOR), compare ? 'This walk (the day you picked)' : 'Path walked'],
+    ...(compare ? ([[line(COMPARE_COLOR), 'Compared day'], [<Box key="r" sx={{ width: 16, height: 16, borderRadius: '50%', border: `3px solid ${COMPARE_COLOR}` }} />, "Compared day's view shown next to yours"]] as [React.ReactNode, string][]) : []),
+    [line(S.warning, true), review ? 'Flagged: position not sure, needs review' : 'Flagged stretch (position not sure)'],
+    [<Box key="x" sx={{ color: S.danger, fontWeight: 900, fontSize: 18, lineHeight: 1, width: 26, textAlign: 'center' }}>✕</Box>, 'You are here'],
+    [<Box key="c" sx={{ width: 0, height: 0, borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderBottom: `16px solid ${alpha(S.danger, 0.45)}`, mx: '3px' }} />, 'Where you are looking'],
+    [dot(S.success, 'S'), 'Start point'],
+    [dot(S.danger, 'E'), 'End point'],
+    [<Box key="p" sx={{ width: 14, height: 18, borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)', bgcolor: S.info, mx: '6px' }} />, 'Known point added in review'],
+    [line(S.warning, true), 'Door or opening (used to anchor the path)'],
+    [<Box key="o" sx={{ width: 26, height: 14, border: `2px dashed ${alpha(S.success, 0.6)}`, bgcolor: alpha(S.success, 0.1) }} />, 'Outdoor area'],
+  ]
+  return (
+    <Tooltip
+      arrow
+      placement="bottom-end"
+      enterTouchDelay={0}
+      leaveTouchDelay={8000}
+      title={
+        <Stack spacing={0.75} sx={{ p: 0.5 }}>
+          <Typography variant="caption" sx={{ fontWeight: 700 }}>What the map shows</Typography>
+          {items.map(([icon, text]) => (
+            <Stack key={text} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Box sx={{ width: 28, display: 'flex', justifyContent: 'center' }}>{icon}</Box>
+              <Typography variant="caption">{text}</Typography>
+            </Stack>
+          ))}
+        </Stack>
+      }
+    >
+      <IconButton aria-label="What the colours on the map mean" size="small" sx={{ position: 'absolute', top: 8, right: 8, zIndex: 2, bgcolor: 'rgba(5,8,11,0.65)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(5,8,11,0.85)' } }}>
+        <InfoOutlinedIcon fontSize="small" />
+      </IconButton>
+    </Tooltip>
   )
 }

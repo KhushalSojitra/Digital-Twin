@@ -9,6 +9,8 @@ const S = TOKENS.status
 /** Colour of the second (compared) day on the map and in the compare pane. */
 export const COMPARE_COLOR = '#00B8D9'
 export const MAIN_COLOR = '#7C4DFF'
+/** Doors and openings on the drawing (anchor points); kept apart from the amber 'flagged' colour. */
+export const DOOR_COLOR = '#8D6E63'
 
 /**
  * The drawing with the walked path on it.
@@ -114,7 +116,7 @@ export function WalkMap({
               {drawing.doors?.map((d, i) => (
                 <g key={i}>
                   <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={th.palette.background.paper} strokeWidth={9} />
-                  <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={S.warning} strokeWidth={3} strokeDasharray="4 4" />
+                  <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={DOOR_COLOR} strokeWidth={4} strokeLinecap="round" />
                 </g>
               ))}
             </>
@@ -181,7 +183,7 @@ export function MapLegend({ compare, review }: { compare?: boolean; review?: boo
     [dot(S.success, 'S'), 'Start point'],
     [dot(S.danger, 'E'), 'End point'],
     [<Box key="p" sx={{ width: 14, height: 18, borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)', bgcolor: S.info, mx: '6px' }} />, 'Known point added in review'],
-    [line(S.warning, true), 'Door or opening (used to anchor the path)'],
+    [line(DOOR_COLOR), 'Door or opening (used to anchor the path)'],
     [<Box key="o" sx={{ width: 26, height: 14, border: `2px dashed ${alpha(S.success, 0.6)}`, bgcolor: alpha(S.success, 0.1) }} />, 'Outdoor area'],
   ]
   return (

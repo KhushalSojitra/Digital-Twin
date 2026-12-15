@@ -434,9 +434,9 @@ export function WalkthroughScreen() {
           {published.map((w) => <MenuItem key={w.id} value={w.id}>{fmtAt(w.at)}</MenuItem>)}
         </TextField>
         <NeutralChip label={`${drawing.name} · ${cameraName(files[0]?.serial ?? '')}`} />
-        <Titled title="" info="Street View on the drawing. Drag the picture to look around: the red cone on the map turns with you. Click the arrows (or a dot on the map) to move: the cross moves on the map. Play walks along by itself and keeps the direction you chose. 3D map turns the map so your walking direction is up." />
+        <Titled title="" info="Street View on the drawing. Drag the picture to look around: the red cone on the map turns with you. Click the arrows (or a dot on the map) to move: the cross moves on the map. Play walks along by itself and keeps the direction you chose. 3D map tilts the map and turns it so the way you look is up, like a navigation map." />
         <Box sx={{ flex: 1 }} />
-        <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (walking direction up)'} active={map3d} onClick={() => setMap3d((m) => !m)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
+        <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((m) => !m)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
       </Stack>
       <SplitPane
         height={VIEW_H}

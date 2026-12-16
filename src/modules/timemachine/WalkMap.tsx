@@ -35,7 +35,10 @@ export function WalkMap({
   cover,
   path2,
   at2,
+  visited,
 }: {
+  /** Walk summary: rooms the walk entered are tinted green, rooms it missed are hatched. */
+  visited?: string[]
   /** Compare: the other day's path, drawn in a second colour, and where that day's view is. */
   path2?: PathPoint[]
   at2?: { x: number; y: number }
@@ -109,7 +112,7 @@ export function WalkMap({
             <>
               {drawing.rooms?.map((r) => (
                 <g key={r.name}>
-                  <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.outdoor ? S.success : ink} fillOpacity={r.outdoor ? 0.08 : 0.03} stroke={ink} strokeOpacity={r.outdoor ? 0.25 : 0.7} strokeWidth={r.outdoor ? 2 : 6} strokeDasharray={r.outdoor ? '10 8' : undefined} />
+                  <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={visited && !r.outdoor ? (visited.includes(r.name) ? S.success : S.danger) : r.outdoor ? S.success : ink} fillOpacity={visited && !r.outdoor ? 0.14 : r.outdoor ? 0.08 : 0.03} stroke={ink} strokeOpacity={r.outdoor ? 0.25 : 0.7} strokeWidth={r.outdoor ? 2 : 6} strokeDasharray={r.outdoor ? '10 8' : undefined} />
                   <text x={r.x + 12} y={r.y + 28} fill={ink} fillOpacity={0.55} fontSize={20}>{r.name}</text>
                 </g>
               ))}

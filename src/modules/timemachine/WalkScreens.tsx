@@ -33,6 +33,10 @@ import { TmCard, TmViewer, useTmSetting } from './tmUi'
 import InfoTip from '../tickets/InfoTip'
 import LockRoundedIcon from '@mui/icons-material/LockRounded'
 import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded'
+import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded'
+import StraightenRoundedIcon from '@mui/icons-material/StraightenRounded'
+import UndoRoundedIcon from '@mui/icons-material/UndoRounded'
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { GLASS } from './tmPremise'
 import { IconBtn, OptionCard, Titled, Wizard } from './tmWizard'
 import { fileToPicture } from './SetupScreens'
@@ -45,6 +49,7 @@ import {
   atSecond,
   dateLook,
   matchAt,
+  walkSummary,
   cameraName,
   fmtAt,
   fmtSec,
@@ -58,6 +63,7 @@ import {
   type PathPoint,
   type Walk,
   type WalkStatus,
+  type WalkDrawing,
 } from './walkData'
 
 const S = TOKENS.status
@@ -317,7 +323,7 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
         {
           label: 'Process',
           icon: <PlayCircleOutlineRoundedIcon />,
-          info: 'The system now builds the path. It runs as a task: you can close this page. When it is done, the walk shows "Needs review" or "Published" in the list.',
+          info: 'The system now builds the path from the original video. Your start point is the first anchor; after that the path is pinned to every door, opening and numbered marker it recognises, so errors cannot build up. It runs as a task: you can close this page. Weak stretches come back flagged for review.',
           ready: true,
           content: (
             <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'stretch' }}>
@@ -431,6 +437,9 @@ export function WalkthroughScreen() {
   const [map3d, setMap3d] = useState(false)
   const [plusAt, setPlusAt] = useState<HTMLElement | null>(null)
   const [speed] = useTmSetting('walk.autoSeconds', 0.9)
+  const [camH] = useTmSetting('walk.cameraHeightM', 1.7)
+  const [showSummary, setShowSummary] = useState(false)
+  const [measuring, setMeasuring] = useState(false)
   const k = Math.min(i, Math.max(0, path.length - 1))
   useEffect(() => {
     if (!playing) return
@@ -466,18 +475,20 @@ export function WalkthroughScreen() {
         <NeutralChip label={`${drawing.name} · ${cameraName(files[0]?.serial ?? '')}`} />
         <Titled title="" info={`Street View on the drawing. Drag the picture to look around: the cone on the map turns with you. Arrows or a dot on the map move you. Press + to compare with another day (green dates have a walk): its path is drawn in blue and its view opens next to yours wherever it passed within ${radius} m of you. Elsewhere it stays hidden.`} />
         <Box sx={{ flex: 1 }} />
+        <IconBtn label="Walk summary: how much was walked and covered" active={showSummary} onClick={() => setShowSummary((x) => !x)}><InsightsRoundedIcon /></IconBtn>
+        <IconBtn label="Measure on the floor (rough)" active={measuring} onClick={() => { setMeasuring((x) => !x); setPlaying(false) }}><StraightenRoundedIcon /></IconBtn>
         <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((x) => !x)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
       </Stack>
       <SplitPane
         height={VIEW_H}
         initial={36}
-        left={<><WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} start={walk.start} end={walk.end} pins={walk.pins} /><MapLegend compare={!!other} flags={path.some((q) => q.conf < 0.6)} start end={!!walk.end} pins={walk.pins.length > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
+        left={<><WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} start={walk.start} end={walk.end} pins={walk.pins} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<MapLegend compare={!!other} flags={path.some((q) => q.conf < 0.6)} start end={!!walk.end} pins={walk.pins.length > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
         right={
           <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
             <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>
               <TmViewer src={pictureAt(truth.x, truth.y)} filter={dateLook(walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={pictureAt(truth.x, truth.y)}
                 info={<><strong>{fmtAt(walk.at)}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}<br />{fmtSec(p.t)} · view {k + 1} of {path.length}</>}
-                overlay={<PathArrows path={path} i={k} yaw={view.yaw} onGo={(j) => go(j - path[0].i)} />} />
+                overlay={measuring ? <FloorMeasure key={k} view={view} heightM={camH} onClose={() => setMeasuring(false)} /> : <PathArrows path={path} i={k} yaw={view.yaw} onGo={(j) => go(j - path[0].i)} />} />
             </Box>
             <Box sx={{ flex: both ? 1 : 0, width: both ? 'auto' : 0, minWidth: 0, overflow: 'hidden', transition: 'flex 300ms', position: 'relative', outline: both ? `3px solid ${COMPARE_COLOR}` : 'none', borderRadius: `${TOKENS.radius.md}px` }}>
               {both && truth2 && (
@@ -512,6 +523,7 @@ export function WalkthroughScreen() {
 /* ================================================================== Settings for walks */
 
 const WALK_SETTINGS: { key: string; label: string; info: string; min: number; max: number; step: number; def: number; unit: string; live: boolean }[] = [
+  { key: 'walk.cameraHeightM', label: 'Camera height (floor measuring)', info: 'Height of the camera above the floor, used by the rough floor measuring tool. Helmet camera on an average person: about 1.7 m. A 10 cm error here gives about a 6% error in every measurement.', min: 1.2, max: 2.2, step: 0.05, def: 1.7, unit: 'm', live: true },
   { key: 'walk.radiusM', label: 'Same-spot radius (compare, time-lapse)', info: "Views from two walks count as the same spot only if they are this close (Sir: 0.3 / 0.5 / 1 m). Too small hides real overlaps (paths agree to about 0.6–1 m locally); too big can pair views from both sides of a wall.", min: 0.3, max: 2, step: 0.1, def: 0.5, unit: 'm', live: true },
   { key: 'walk.autoSeconds', label: 'Auto-walk: time per view', info: 'How long auto-walk stays on each view before moving on.', min: 0.3, max: 3, step: 0.1, def: 0.9, unit: 's', live: true },
   { key: 'walk.spacingM', label: 'View spacing on the path', info: 'One 360 view is placed every this many metres. Applies to walks processed after the change.', min: 0.5, max: 3, step: 0.5, def: 1, unit: 'm', live: false },
@@ -540,5 +552,153 @@ export function WalkSettings() {
     <TmCard title={<Titled title="Walk settings" info="Saved for you; nothing is hard-coded. 'Processing' settings take effect for walks processed after the change." />}>
       <Stack spacing={1}>{WALK_SETTINGS.map((d) => <SettingRow key={d.key} d={d} />)}</Stack>
     </TmCard>
+  )
+}
+
+/* ================================================================== Walk summary (how much was walked) */
+
+function WalkSummaryCard({ path, drawing, onClose }: { path: PathPoint[]; drawing: WalkDrawing; onClose: () => void }) {
+  const w = walkSummary(path, drawing)
+  const pct = w.areaTotal ? Math.round((w.areaVisited / w.areaTotal) * 100) : 0
+  const max = Math.max(1, ...w.rooms.map((r) => r.seconds))
+  return (
+    <Box sx={(t) => ({ position: 'absolute', left: 8, bottom: 8, zIndex: 3, width: 'min(330px, calc(100% - 16px))', maxHeight: 'calc(100% - 56px)', overflow: 'auto', p: 1.5, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.background.paper, 0.96), border: 1, borderColor: 'divider', boxShadow: 6 })}>
+      <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, flex: 1 }}>Walk summary</Typography>
+        <InfoTip label="About the walk summary">Worked out from the drawn path, so it is only as good as the path. Distance uses the drawing's scale, so it cannot check that scale. Green rooms were entered; red rooms were not.</InfoTip>
+        <IconBtn label="Close summary" onClick={onClose}><CloseRoundedIcon fontSize="small" /></IconBtn>
+      </Stack>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1, mb: 1.25 }}>
+        {[
+          [`${w.metres.toFixed(0)} m`, 'walked'],
+          [fmtSec(w.seconds), 'time'],
+          [`${w.speed.toFixed(1)} m/s`, 'average pace'],
+          [`${w.roomsVisited}/${w.roomsTotal}`, 'rooms entered'],
+          [`${pct}%`, `of floor (${w.areaVisited.toFixed(0)} of ${w.areaTotal.toFixed(0)} m²)`],
+          [`${w.flaggedSeconds} s`, 'flagged'],
+        ].map(([v, l]) => (
+          <Box key={l} sx={(t) => ({ p: 1, borderRadius: `${TOKENS.radius.sm}px`, bgcolor: alpha(t.palette.primary.main, 0.06) })}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.1 }}>{v}</Typography>
+            <Typography variant="caption" color="text.secondary">{l}</Typography>
+          </Box>
+        ))}
+      </Box>
+      {w.missed.length > 0 && (
+        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', mb: 1, alignItems: 'center' }}>
+          <Typography variant="caption" color="text.secondary">Not entered:</Typography>
+          {w.missed.map((m) => <Chip key={m} size="small" label={m} sx={{ bgcolor: alpha(S.danger, 0.12) }} />)}
+        </Stack>
+      )}
+      <Typography variant="caption" color="text.secondary">Time in each area</Typography>
+      <Stack spacing={0.5} sx={{ mt: 0.5 }}>
+        {w.rooms.map((r) => (
+          <Stack key={r.name} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Typography variant="caption" sx={{ width: 78 }} noWrap>{r.name}</Typography>
+            <Box sx={{ flex: 1, height: 8, borderRadius: 4, bgcolor: alpha(S.success, 0.15) }}>
+              <Box sx={{ width: `${(r.seconds / max) * 100}%`, height: '100%', borderRadius: 4, bgcolor: S.success }} />
+            </Box>
+            <Typography variant="caption" sx={{ width: 36, textAlign: 'right' }}>{fmtSec(r.seconds)}</Typography>
+          </Stack>
+        ))}
+      </Stack>
+    </Box>
+  )
+}
+
+/* ================================================================== Floor measuring (rough, from camera height) */
+
+const RAD = Math.PI / 180
+/** Screen point (-1..1, y up) → direction (bearing, elevation) for the current view. Pinhole model. */
+function unproject(sx: number, sy: number, v: View, aspect: number) {
+  const tv = Math.tan((v.fov * RAD) / 2)
+  const dx = sx * tv * aspect
+  const dy = sy * tv
+  const p = v.pitch * RAD
+  const y1 = dy * Math.cos(p) + Math.sin(p)
+  const z1 = -dy * Math.sin(p) + Math.cos(p)
+  const yw = v.yaw * RAD
+  const X = dx * Math.cos(yw) + z1 * Math.sin(yw)
+  const Z = -dx * Math.sin(yw) + z1 * Math.cos(yw)
+  return { X, Y: y1, Z }
+}
+function project(X: number, Y: number, Z: number, v: View, aspect: number) {
+  const yw = v.yaw * RAD
+  const dx = X * Math.cos(yw) - Z * Math.sin(yw)
+  const z1 = X * Math.sin(yw) + Z * Math.cos(yw)
+  const p = v.pitch * RAD
+  const dy = Y * Math.cos(p) - z1 * Math.sin(p)
+  const dz = Y * Math.sin(p) + z1 * Math.cos(p)
+  if (dz <= 0.05) return null
+  const tv = Math.tan((v.fov * RAD) / 2)
+  return { sx: dx / dz / (tv * aspect), sy: dy / dz / tv }
+}
+
+/**
+ * Click floor points in the 360 view. Each click becomes a point on the floor using the camera height:
+ * distance = height ÷ tan(angle below horizon). Two points = distance, three or more = area.
+ * Rough by design: flat floor and a known camera height are assumed.
+ */
+function FloorMeasure({ view, heightM, onClose }: { view: View; heightM: number; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [pts, setPts] = useState<{ x: number; z: number }[]>([])
+  const [size, setSize] = useState({ w: 1, h: 1 })
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const aspect = size.w / Math.max(1, size.h)
+  const [warn, setWarn] = useState('')
+  const clickRef = useRef<(e: { clientX: number; clientY: number }) => void>(() => undefined)
+  // The view stays draggable: a press that does not move (a tap) adds a point, a drag turns the view.
+  useEffect(() => {
+    const host = box.current?.parentElement
+    if (!host) return
+    let down: { x: number; y: number } | null = null
+    const onDown = (e: PointerEvent) => { down = (e.target as HTMLElement).closest('[data-measure-bar]') ? null : { x: e.clientX, y: e.clientY } }
+    const onUp = (e: PointerEvent) => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) clickRef.current(e); down = null }
+    host.addEventListener('pointerdown', onDown)
+    host.addEventListener('pointerup', onUp)
+    return () => { host.removeEventListener('pointerdown', onDown); host.removeEventListener('pointerup', onUp) }
+  }, [])
+  const click = (e: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect()
+    const sx = ((e.clientX - r.left) / r.width) * 2 - 1
+    const sy = 1 - ((e.clientY - r.top) / r.height) * 2
+    const d = unproject(sx, sy, view, aspect)
+    if (d.Y > -0.05) return setWarn('Click on the floor (below the horizon).')
+    const k = -heightM / d.Y
+    const g = { x: d.X * k, z: d.Z * k }
+    if (Math.hypot(g.x, g.z) > 15) return setWarn('Too far away to measure: click closer than about 15 m.')
+    setWarn('')
+    setPts((p) => [...p, g])
+  }
+  clickRef.current = click
+  const screen = pts.map((g) => project(g.x, -heightM, g.z, view, aspect)).map((q) => (q ? { x: ((q.sx + 1) / 2) * size.w, y: ((1 - q.sy) / 2) * size.h } : null))
+  let len = 0
+  for (let k = 1; k < pts.length; k++) len += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z)
+  const area = pts.length >= 3 ? Math.abs(pts.reduce((n, p, k) => { const q = pts[(k + 1) % pts.length]; return n + p.x * q.z - q.x * p.z }, 0)) / 2 : 0
+  return (
+    <Box ref={box} sx={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
+      <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+        {pts.length >= 3 && <polygon points={screen.filter(Boolean).map((p) => `${p!.x},${p!.y}`).join(' ')} fill="rgba(0,184,217,0.25)" stroke="none" />}
+        {screen.map((p, k) => p && k > 0 && screen[k - 1] && <line key={`l${k}`} x1={screen[k - 1]!.x} y1={screen[k - 1]!.y} x2={p.x} y2={p.y} stroke="#FFFFFF" strokeWidth={3} strokeDasharray="8 5" />)}
+        {screen.map((p, k) => p && <circle key={k} cx={p.x} cy={p.y} r={7} fill={COMPARE_COLOR} stroke="#FFFFFF" strokeWidth={2.5} />)}
+      </svg>
+      <Box data-measure-bar="" sx={{ ...GLASS, pointerEvents: 'auto', position: 'absolute', top: 64, left: '50%', transform: 'translateX(-50%)', borderRadius: `${TOKENS.radius.md}px`, px: 1.5, py: 0.75, cursor: 'default' }}>
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+          <StraightenRoundedIcon fontSize="small" />
+          <Typography variant="subtitle2" sx={{ color: '#FFFFFF' }}>
+            {pts.length < 2 ? 'Click two points on the floor' : `${len.toFixed(2)} m${area ? ` · area ${area.toFixed(1)} m²` : ''}`}
+          </Typography>
+          <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.7)' }}>rough · camera height {heightM} m</Typography>
+          <IconBtn label="Remove last point" disabled={!pts.length} onClick={() => setPts((p) => p.slice(0, -1))}><UndoRoundedIcon fontSize="small" sx={{ color: '#FFFFFF' }} /></IconBtn>
+          <IconBtn label="Stop measuring" onClick={onClose}><CloseRoundedIcon fontSize="small" sx={{ color: '#FFFFFF' }} /></IconBtn>
+        </Stack>
+        {warn && <Typography variant="caption" sx={{ color: '#FFD580', display: 'block', mt: 0.5 }}>{warn}</Typography>}
+      </Box>
+    </Box>
   )
 }

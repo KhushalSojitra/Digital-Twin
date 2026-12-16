@@ -206,13 +206,18 @@ export function useWalks() {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
 }
 
-/** Processing steps shown in the task list. */
+/**
+ * Processing steps shown in the task list, in the order the path is built (Sir 11 Dec: vision + continuous
+ * anchoring; 14 Dec experiment: direction from wall edges, distance from anchors, automatic checks).
+ */
 export const STEPS = [
-  { upTo: 15, label: 'Reading video and motion data' },
-  { upTo: 40, label: 'Making 360 pictures (stitching)' },
-  { upTo: 70, label: 'Finding doors, openings and markers' },
-  { upTo: 92, label: 'Building the path on the drawing' },
-  { upTo: 100, label: 'Placing a view every metre' },
+  { upTo: 10, label: 'Reading the original video and motion data (GPS too, if present)' },
+  { upTo: 25, label: 'Making 360 pictures, levelled to the horizon' },
+  { upTo: 40, label: 'Following the camera frame by frame (direction from wall edges)' },
+  { upTo: 60, label: 'Finding doors, openings and numbered markers, and pinning the path to them' },
+  { upTo: 75, label: 'Checking: same things seen = same room, no walking through walls, revisits meet' },
+  { upTo: 90, label: 'Scoring how sure each stretch is, and flagging weak ones' },
+  { upTo: 100, label: 'Placing a 360 view every metre' },
 ]
 export const stepOf = (p: number) => STEPS.find((s) => p <= s.upTo) ?? STEPS.at(-1)!
 
@@ -312,4 +317,28 @@ export function matchAt(p: { x: number; y: number }, other: PathPoint[], radiusM
   const nearest = other.reduce((b, q) => (Math.hypot(q.x - p.x, q.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? q : b))
   const metres = Math.hypot(nearest.x - p.x, nearest.y - p.y) / UNITS_PER_M
   return metres <= radiusM ? { q: nearest, nearest, metres } : { nearest, metres }
+}
+
+/** Walk summary: how much was walked and how much of the drawing it covered (from the path, so only as good as the path). */
+export function walkSummary(path: PathPoint[], d: WalkDrawing) {
+  let metres = 0
+  for (let k = 1; k < path.length; k++) metres += Math.hypot(path[k].x - path[k - 1].x, path[k].y - path[k - 1].y) / UNITS_PER_M
+  const seconds = path.length ? path.at(-1)!.t - path[0].t : 0
+  const perRoom = new Map<string, number>()
+  path.forEach((p) => { const r = roomAt(p.x, p.y, d)?.name; if (r) perRoom.set(r, (perRoom.get(r) ?? 0) + 1) })
+  const indoor = (d.rooms ?? []).filter((r) => !r.outdoor)
+  const area = (r: Room) => (r.w * r.h) / UNITS_PER_M ** 2
+  const visited = indoor.filter((r) => perRoom.has(r.name))
+  return {
+    metres,
+    seconds,
+    speed: seconds ? metres / seconds : 0,
+    flaggedSeconds: path.filter((p) => p.conf < 0.6).length,
+    rooms: [...perRoom.entries()].map(([name, s]) => ({ name, seconds: s })).sort((a, b) => b.seconds - a.seconds),
+    roomsVisited: visited.length,
+    roomsTotal: indoor.length,
+    areaVisited: visited.reduce((n, r) => n + area(r), 0),
+    areaTotal: indoor.reduce((n, r) => n + area(r), 0),
+    missed: indoor.filter((r) => !perRoom.has(r.name)).map((r) => r.name),
+  }
 }

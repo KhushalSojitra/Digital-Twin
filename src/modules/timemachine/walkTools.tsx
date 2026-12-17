@@ -9,7 +9,7 @@ import { TOKENS } from '../../theme/theme'
 import { GLASS } from './tmPremise'
 import { IconBtn } from './tmWizard'
 import { COMPARE_COLOR } from './WalkMap'
-import { floorPoint } from './walkData'
+import { floorPoint, UNITS_PER_M, type PathPoint } from './walkData'
 
 const RAD = Math.PI / 180
 export type Dir = { X: number; Y: number; Z: number }
@@ -162,5 +162,65 @@ export function MeasureTool({ view, heightM, scale, calibrated, onClose }: { vie
         </>
       }
     />
+  )
+}
+
+/**
+ * Street View arrows along the walked path (Sir, videos 05–06): at the current view, light arrow icons are laid
+ * on the floor along every way the walker actually went from here (forward, back, and other passes of the walk
+ * that cross this spot). No arrows where nobody walked. Clicking an arrow moves to that view.
+ */
+export function PathChevrons({ path, i, view, heightM, size, opacity, onGo }: { path: PathPoint[]; i: number; view: View; heightM: number; size: number; opacity: number; onGo: (i: number) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [dim, setDim] = useState({ w: 1, h: 1 })
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setDim({ w: el.clientWidth, h: el.clientHeight }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const here = path[i]
+  const aspect = dim.w / Math.max(1, dim.h)
+  // Branches: forward along the walk, back along the walk, and other passes within 1.5 m (junctions).
+  const branches: { from: number; step: 1 | -1 }[] = [{ from: i, step: 1 }, { from: i, step: -1 }]
+  path.forEach((p, j) => {
+    if (Math.abs(p.t - here.t) > 4 && Math.hypot(p.x - here.x, p.y - here.y) < 1.5 * UNITS_PER_M && !branches.some((b) => b.from !== i && Math.abs(path[b.from].t - p.t) < 4)) branches.push({ from: j, step: 1 }, { from: j, step: -1 })
+  })
+  const toScreen = (x: number, y: number) => {
+    const dx = (x - here.x) / UNITS_PER_M
+    const dz = -(y - here.y) / UNITS_PER_M
+    const q = project({ X: dx, Y: -heightM, Z: dz }, view, aspect)
+    return q ? { x: ((q.sx + 1) / 2) * dim.w, y: ((1 - q.sy) / 2) * dim.h } : null
+  }
+  const icons: { key: string; j: number; x: number; y: number; ang: number; s: number }[] = []
+  branches.forEach((b, n) => {
+    // Arrows at about 1.2, 2.4 and 3.6 m along this branch.
+    let travelled = 0
+    let next = 1.2
+    for (let j = b.from + b.step; j >= 0 && j < path.length && next <= 3.7; j += b.step) {
+      const a = path[j - b.step]
+      const c = path[j]
+      travelled += Math.hypot(c.x - a.x, c.y - a.y) / UNITS_PER_M
+      if (travelled < next) continue
+      next += 1.2
+      const d = Math.hypot(c.x - here.x, c.y - here.y) / UNITS_PER_M
+      if (d < 0.6) continue
+      const P = toScreen(c.x, c.y)
+      const ahead = path[j + b.step] ?? c
+      const Q = toScreen(c.x + (ahead.x - a.x) * 0.5, c.y + (ahead.y - a.y) * 0.5)
+      if (!P || !Q || P.x < -40 || P.x > dim.w + 40 || P.y < 0 || P.y > dim.h + 40) continue
+      icons.push({ key: `${n}-${j}`, j, x: P.x, y: P.y, ang: (Math.atan2(Q.y - P.y, Q.x - P.x) * 180) / Math.PI + 90, s: Math.max(0.45, Math.min(1.3, 2 / d)) })
+    }
+  })
+  return (
+    <Box ref={box} sx={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none', overflow: 'hidden' }}>
+      {icons.map((c) => (
+        <Box key={c.key} component="button" aria-label={`Go to view at ${Math.round(path[c.j].t)} s`} onClick={() => onGo(c.j)}
+          sx={{ pointerEvents: 'auto', position: 'absolute', left: c.x, top: c.y, width: size * c.s, height: size * c.s, p: 0, border: 0, background: 'none', cursor: 'pointer', transform: `translate(-50%, -50%) rotate(${c.ang}deg) scaleY(0.75)`, opacity: opacity / 100, filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.7))', '&:hover': { opacity: 1 } }}>
+          <svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M12 3 L21 16 L12 11.5 L3 16 Z" fill="#F4F7FA" /></svg>
+        </Box>
+      ))}
+    </Box>
   )
 }

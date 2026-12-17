@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, Box, Button, Checkbox, Chip, IconButton, LinearProgress, MenuItem, Slider, Stack, TextField, Tooltip, Typography, alpha } from '@mui/material'
+import { Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, MenuItem, Slider, Stack, TextField, Tooltip, Typography, alpha } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
@@ -9,7 +9,6 @@ import PlayCircleOutlineRoundedIcon from '@mui/icons-material/PlayCircleOutlineR
 import CloudDoneOutlinedIcon from '@mui/icons-material/CloudDoneOutlined'
 import UsbRoundedIcon from '@mui/icons-material/UsbRounded'
 import GpsFixedRoundedIcon from '@mui/icons-material/GpsFixedRounded'
-import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import PublishRoundedIcon from '@mui/icons-material/PublishRounded'
@@ -41,9 +40,11 @@ import { IconBtn, OptionCard, Titled, Wizard } from './tmWizard'
 import { fileToPicture } from './SetupScreens'
 import { COMPARE_COLOR, MAIN_COLOR, MapLegend, WalkMap } from './WalkMap'
 import { CalendarPopover, RecordingDatePicker } from './tmCalendar'
-import { MeasureTool, TapOverlay, type Dir } from './walkTools'
+import TimelapseRoundedIcon from '@mui/icons-material/TimelapseRounded'
+import { MeasureTool, PathChevrons, TapOverlay, type Dir } from './walkTools'
 import { usePreference } from '../../state/PreferencesContext'
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined'
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import {
   STEPS,
   UNITS_PER_M,
@@ -76,7 +77,6 @@ import {
 const S = TOKENS.status
 const SPLIT_H = 'max(440px, calc(100vh - 330px))'
 const VIEW_H = 'max(460px, calc(100vh - 250px))'
-const norm = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180
 
 const STATUS: Record<WalkStatus, { label: string; color: string; icon: React.ReactElement }> = {
   queued: { label: 'Waiting', color: '#8A94A0', icon: <HourglassTopRoundedIcon fontSize="small" /> },
@@ -204,48 +204,7 @@ export function WalksSetup() {
           )
         })}
       </TmCard>
-      <VideoFolderCard />
     </Stack>
-  )
-}
-
-/** Everything in the video folder (Settings): automatic uploads, manual transfers and uploads from here. */
-function VideoFolderCard() {
-  const s = useWalks()
-  const [folder] = useVideoFolder()
-  const [filter, setFilter] = useState<'all' | 'todo' | 'done'>('todo')
-  const ref = useRef<HTMLInputElement>(null)
-  const rows = s.files.map((f) => ({ f, st: fileState(f, s.walks) })).filter(({ st }) => filter === 'all' || (filter === 'done' ? st.done : !st.done))
-  const todo = s.files.filter((f) => !fileState(f, s.walks).done).length
-  return (
-    <TmCard
-      title={<Titled title="Videos" info="Every video in the video folder, with whether it has been processed. Automatic uploads and manual transfers both land in this folder; Upload video copies a file from your computer into it. Change the folder in Settings (top right)." />}
-      actions={
-        <>
-          <Chip icon={<FolderOpenOutlinedIcon />} label={folder} sx={{ fontFamily: 'monospace', maxWidth: 320 }} />
-          <TextField select size="small" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} sx={{ width: 190 }} slotProps={{ htmlInput: { 'aria-label': 'Show videos' } }}>
-            <MenuItem value="todo">Not processed ({todo})</MenuItem>
-            <MenuItem value="done">Processed ({s.files.length - todo})</MenuItem>
-            <MenuItem value="all">All ({s.files.length})</MenuItem>
-          </TextField>
-          <Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => ref.current?.click()}>Upload video</Button>
-          <input ref={ref} hidden type="file" accept=".insv,.mp4,.mov,video/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) walkActions.addManualFile(f.name, f.size / 1e6); e.target.value = '' }} />
-        </>
-      }
-      bodySx={{ p: 1 }}
-    >
-      {rows.length === 0 && <Typography color="text.secondary" sx={{ p: 2 }}>Nothing here.</Typography>}
-      {rows.map(({ f, st }) => (
-        <Stack key={f.id} direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', p: 1, minHeight: 56, borderBottom: 1, borderColor: 'divider' }}>
-          <VideoFileOutlinedIcon color="action" />
-          <Typography variant="body2" noWrap sx={{ fontFamily: 'monospace', flex: '1 1 260px', minWidth: 0 }}>{f.name}</Typography>
-          <Chip size="small" icon={f.source === 'automatic' ? <CloudDoneOutlinedIcon /> : <UsbRoundedIcon />} label={f.source === 'automatic' ? 'Automatic upload' : 'Manual transfer'} />
-          <NeutralChip label={f.at ? fmtAt(f.at) : 'Date-time missing'} />
-          <NeutralChip label={`${cameraName(f.serial)} · ${fmtSec(f.seconds)}`} />
-          <StatusChip label={st.label} color={st.done ? S.success : st.label === 'Processing' ? S.info : '#8A94A0'} />
-        </Stack>
-      ))}
-    </TmCard>
   )
 }
 
@@ -277,7 +236,11 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
   const drawRef = useRef<HTMLInputElement>(null)
   const videoRef = useRef<HTMLInputElement>(null)
   const drawing = s.drawings.find((d) => d.id === drawingId) ?? s.drawings[0]
-  const free = s.files.filter((f) => !f.walkId)
+  const [filter, setFilter] = useState<'all' | 'todo' | 'done'>('todo')
+  const [folderOpen, setFolderOpen] = useState(false)
+  const states = s.files.map((f) => ({ f, st: fileState(f, s.walks) }))
+  const counts = { todo: states.filter((x) => !x.st.done).length, done: states.filter((x) => x.st.done).length }
+  const listed = states.filter(({ st }) => filter === 'all' || (filter === 'done' ? st.done : !st.done))
   const chosen = s.files.filter((f) => picked.includes(f.id)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
   const total = chosen.reduce((n, f) => n + f.seconds, 0) || 1
   const videoOk = chosen.length > 0 && chosen.every((f) => f.at && f.serial)
@@ -292,7 +255,6 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
   }
   // Calibration distance: from the drawing's scale when the drawing has one (vector drawing), else typed in.
   const hasScale = !drawing.src
-  const drawnM = dA && dB ? Math.hypot(dA.x - dB.x, dA.y - dB.y) / UNITS_PER_M : 0
   const m = Number(metres)
   const calOk = !!(vA && vB && dA && dB && m > 0.2)
   const calib: Calibration | undefined = calOk && !skipCal ? { video: [vA!, vB!], drawing: [dA!, dB!], metres: m } : undefined
@@ -336,40 +298,51 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
         {
           label: 'Videos',
           icon: <VideoFileOutlinedIcon />,
-          info: 'Pick the video(s) of this walk from the video folder (set in Settings, top right), or upload one: it is copied into the same folder. One walk can have several videos (card full, a stop): they are joined in time order. Date-time and camera are read from each file and can be corrected: compare and time-lapse depend on them.',
+          info: 'Pick the video(s) of this walk from the video folder, or upload one (it is copied into the folder). Several videos of one walk are joined in time order. Camera and date-time come from each file and can be corrected; compare and time-lapse depend on them. The gear sets the folder.',
           ready: videoOk,
           hint: chosen.length ? 'Fill the missing date-time / camera' : 'Pick at least one video',
           content: (
             <Stack spacing={1}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                <Typography variant="subtitle2" sx={{ flex: 1 }}>Not processed yet ({free.length})</Typography>
+                <TextField select size="small" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} sx={{ width: 200 }} slotProps={{ htmlInput: { 'aria-label': 'Show videos' } }}>
+                  <MenuItem value="todo">Not processed ({counts.todo})</MenuItem>
+                  <MenuItem value="done">Processed ({counts.done})</MenuItem>
+                  <MenuItem value="all">All ({s.files.length})</MenuItem>
+                </TextField>
+                <Box sx={{ flex: 1 }} />
                 <Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => videoRef.current?.click()}>Upload video</Button>
-                <input ref={videoRef} hidden type="file" accept=".insv,.mp4,.mov,video/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { const id = walkActions.addManualFile(f.name, f.size / 1e6); setPicked((p) => [...p, id]) } e.target.value = '' }} />
+                <input ref={videoRef} hidden type="file" accept=".insv,.mp4,.mov,video/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { const id = walkActions.addManualFile(f.name, f.size / 1e6); setPicked((p) => [...p, id]); setFilter('todo') } e.target.value = '' }} />
+                <IconBtn label="Video folder settings" onClick={() => setFolderOpen(true)}><SettingsOutlinedIcon /></IconBtn>
+                <VideoFolderDialog key={String(folderOpen)} open={folderOpen} onClose={() => setFolderOpen(false)} />
               </Stack>
-              {free.length === 0 && <Typography color="text.secondary">Every video in the folder is processed. Upload a new one.</Typography>}
-              {free.map((f) => {
+              {listed.length === 0 && <Typography color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>—</Typography>}
+              {listed.map(({ f, st }) => {
                 const on = picked.includes(f.id)
                 return (
-                  <Stack key={f.id} direction="row" spacing={1.5} useFlexGap sx={(th) => ({ alignItems: 'center', flexWrap: 'wrap', p: 1, minHeight: 64, borderRadius: `${TOKENS.radius.md}px`, border: 2, borderColor: on ? th.palette.primary.main : th.palette.divider, bgcolor: on ? alpha(th.palette.primary.main, 0.05) : 'transparent' })}>
-                    <Checkbox checked={on} onChange={() => setPicked((p) => (on ? p.filter((x) => x !== f.id) : [...p, f.id]))} slotProps={{ input: { 'aria-label': `Use ${f.name}` } }} />
+                  <Stack key={f.id} direction="row" spacing={1.5} useFlexGap sx={(th) => ({ alignItems: 'center', flexWrap: 'wrap', p: 1, minHeight: 64, borderRadius: `${TOKENS.radius.md}px`, border: 2, borderColor: on ? th.palette.primary.main : th.palette.divider, bgcolor: on ? alpha(th.palette.primary.main, 0.05) : 'transparent', opacity: st.done ? 0.7 : 1 })}>
+                    <Checkbox checked={on} disabled={!!f.walkId} onChange={() => setPicked((p) => (on ? p.filter((x) => x !== f.id) : [...p, f.id]))} slotProps={{ input: { 'aria-label': `Use ${f.name}` } }} />
                     <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
                       <Typography variant="body2" noWrap sx={{ fontFamily: 'monospace' }}>{f.name}</Typography>
-                      <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.5 }}>
-                        <Chip size="small" icon={f.source === 'automatic' ? <CloudDoneOutlinedIcon /> : <UsbRoundedIcon />} label={f.source === 'automatic' ? 'Automatic upload' : 'Manual transfer'} />
+                      <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.5, alignItems: 'center' }}>
+                        <Tooltip title={f.source === 'automatic' ? 'Automatic upload' : 'Manual transfer'}>{f.source === 'automatic' ? <CloudDoneOutlinedIcon fontSize="small" color="action" /> : <UsbRoundedIcon fontSize="small" color="action" />}</Tooltip>
                         <NeutralChip label={`${fmtSec(f.seconds)} · ${(f.sizeMB / 1000).toFixed(1)} GB`} />
-                        {f.gps && <Chip size="small" icon={<GpsFixedRoundedIcon />} label="Has GPS" />}
+                        {f.gps && <Tooltip title="Has GPS"><GpsFixedRoundedIcon fontSize="small" color="action" /></Tooltip>}
+                        <StatusChip label={st.label} color={st.done ? S.success : st.label === 'Processing' ? S.info : '#8A94A0'} />
                       </Stack>
                     </Box>
-                    <TextField select size="small" label="Camera" value={f.serial} onChange={(e) => walkActions.updateFile(f.id, { serial: e.target.value })} sx={{ width: 190 }} error={on && !f.serial}>
-                      {Object.entries(WALK_CAMERAS).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
-                      {f.serial && !WALK_CAMERAS[f.serial] && <MenuItem value={f.serial}>{cameraName(f.serial)}</MenuItem>}
-                    </TextField>
-                    <TextField type="datetime-local" size="small" label={f.at ? 'Date-time (from file)' : 'Date-time (missing)'} value={f.at ?? ''} error={!f.at} onChange={(e) => walkActions.updateFile(f.id, { at: e.target.value || null })} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 230 }} />
+                    {!f.walkId && (
+                      <>
+                        <TextField select size="small" label="Camera" value={f.serial} onChange={(e) => walkActions.updateFile(f.id, { serial: e.target.value })} sx={{ width: 190 }} error={on && !f.serial}>
+                          {Object.entries(WALK_CAMERAS).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
+                          {f.serial && !WALK_CAMERAS[f.serial] && <MenuItem value={f.serial}>{cameraName(f.serial)}</MenuItem>}
+                        </TextField>
+                        <TextField type="datetime-local" size="small" label="Date-time" value={f.at ?? ''} error={!f.at} onChange={(e) => walkActions.updateFile(f.id, { at: e.target.value || null })} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 230 }} />
+                      </>
+                    )}
+                    {f.walkId && <NeutralChip label={f.at ? fmtAt(f.at) : '—'} />}
                   </Stack>
                 )
               })}
-              {chosen.length > 1 && <Alert severity="info">{chosen.length} videos will be joined in time order into one walk ({fmtSec(total)}).</Alert>}
-              {chosen.some((f) => !f.at) && <Alert severity="warning" icon={<WarningAmberRoundedIcon />}>Camera clock was not set on a video. Enter its date-time: without it, compare and time-lapse can't place this walk.</Alert>}
             </Stack>
           ),
         },
@@ -386,13 +359,11 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
                 <Chip icon={<FlagOutlinedIcon />} color={mode === 'end' ? 'error' : 'default'} variant={end ? 'filled' : 'outlined'} label={end ? `End · ${fmtSec(end.t)}` : 'End (if known)'} onClick={() => { setMode('end'); setT(end?.t ?? total) }} onDelete={end ? () => setEnd(null) : undefined} />
                 <Chip icon={<AddLocationAltOutlinedIcon />} color={mode === 'known' ? 'info' : 'default'} label="Known point" onClick={() => setMode('known')} />
                 {known.map((p) => <Chip key={p.t} size="small" icon={<PlaceOutlinedIcon />} label={fmtSec(p.t)} onClick={() => setT(p.t)} onDelete={() => setKnown((k) => k.filter((q) => q.t !== p.t))} />)}
-                <Box sx={{ flex: 1 }} />
-                <Typography variant="caption" color="text.secondary">Marking <strong>{mode === 'known' ? 'a known point' : mode}</strong> at {fmtSec(t)}: click the spot on the drawing.</Typography>
               </Stack>
               <SplitPane
                 height={SPLIT_H}
                 left={<WalkMap drawing={drawing} start={start ?? undefined} end={end ?? undefined} pins={known} onMapClick={place} />}
-                right={<TmViewer src={pictureAt(frame.x, frame.y)} view={view} onViewChange={setView} height={SPLIT_H} fadeKey={pictureAt(frame.x, frame.y)} info={<><strong>Video {(bounds.findIndex((b) => t <= b.to) + 1) || 1}</strong> · {fmtSec(t)} of {fmtSec(total)}<br />Look around: find a place you can recognise on the drawing</>} />}
+                right={<TmViewer src={pictureAt(frame.x, frame.y)} view={view} onViewChange={setView} height={SPLIT_H} fadeKey={pictureAt(frame.x, frame.y)} info={<><strong>Video {(bounds.findIndex((b) => t <= b.to) + 1) || 1}</strong> · {fmtSec(t)} / {fmtSec(total)}</>} />}
               />
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <IconBtn label="Go to the first second" onClick={() => setT(0)}><SkipPreviousRoundedIcon /></IconBtn>
@@ -406,14 +377,13 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
                 </Box>
                 <IconBtn label="Go to the last second" onClick={() => setT(total)}><SkipNextRoundedIcon /></IconBtn>
               </Stack>
-              {bounds.length > 1 && missing.length > 0 && <Alert severity="info">Each video needs at least one point. Missing in: {missing.map((b) => `video ${bounds.indexOf(b) + 1} (${fmtSec(b.from)}–${fmtSec(b.to)})`).join(', ')}.</Alert>}
             </Stack>
           ),
         },
         {
           label: 'Calibration',
           icon: <StraightenRoundedIcon />,
-          info: "Sir's calibration input: pick two wall corners you can see in the video (where the wall meets the floor), click them in the video as A and B, then click the same two corners on the drawing. The distance comes from the drawing and can be corrected. This sets the scale for every measurement on this walk.",
+          info: "Pick two wall corners visible in the video (where wall meets floor, within a few metres). Click them in the video as A and B, then the same two on the drawing. The distance comes from the drawing's dimensions and can be corrected. It sets the scale for measuring and for the path. Moving the video clears the video corners.",
           ready: skipCal || calOk,
           hint: 'Mark A and B in the video and on the drawing, or skip',
           content: (
@@ -421,11 +391,12 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
               <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <StatusChip label={vA && vB ? 'Video: A and B marked' : vA ? 'Video: click B' : 'Video: click A'} color={vA && vB ? S.success : CAL_COLOR} />
                 <StatusChip label={dA && dB ? 'Drawing: A and B marked' : dA ? 'Drawing: click B' : 'Drawing: click A'} color={dA && dB ? S.success : CAL_COLOR} />
-                <TextField size="small" label="Real distance A–B" value={metres} onChange={(e) => setMetres(e.target.value)} disabled={skipCal} helperText={hasScale ? (drawnM ? `From the drawing: ${drawnM.toFixed(2)} m` : 'Filled from the drawing') : 'This drawing has no scale: type it from its dimensions'} slotProps={{ input: { endAdornment: <Typography variant="caption">m</Typography> } }} sx={{ width: 240 }} />
+                <TextField size="small" label="Real distance A–B" value={metres} onChange={(e) => setMetres(e.target.value)} disabled={skipCal} slotProps={{ input: { endAdornment: <Typography variant="caption">m</Typography> } }} sx={{ width: 240 }} />
                 <Box sx={{ flex: 1 }} />
                 <Stack direction="row" sx={{ alignItems: 'center' }}>
                   <Checkbox checked={skipCal} onChange={(e) => setSkipCal(e.target.checked)} slotProps={{ input: { 'aria-label': 'Skip calibration' } }} />
-                  <Typography variant="body2">Skip: no corners visible (measurements will be rough)</Typography>
+                  <Typography variant="body2">Skip</Typography>
+                  <InfoTip label="About: Skip calibration">No two corners visible? Skip: measurements on this walk will be marked rough.</InfoTip>
                 </Stack>
               </Stack>
               <SplitPane
@@ -433,14 +404,13 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
                 left={<WalkMap drawing={drawing} onMapClick={skipCal ? undefined : tapDrawing} marks={[...(dA ? [{ ...dA, label: 'A', color: CAL_COLOR }] : []), ...(dB ? [{ ...dB, label: 'B', color: CAL_COLOR }] : [])]} />}
                 right={
                   <TmViewer src={pictureAt(calFrame.x, calFrame.y)} view={calView} onViewChange={setCalView} height={SPLIT_H} fadeKey={pictureAt(calFrame.x, calFrame.y)}
-                    info={<><strong>{fmtSec(calT)}</strong> · click corner A, then B<br />Drag to look around</>}
+                    info={<><strong>{fmtSec(calT)}</strong></>}
                     overlay={<TapOverlay view={calView} onTap={skipCal ? undefined : tapVideo} lines marks={[...(vA && Math.abs(vA.t - calT) < 1 ? [{ dir: vA, label: 'A', color: CAL_COLOR }] : []), ...(vB && Math.abs(vB.t - calT) < 1 ? [{ dir: vB, label: 'B', color: CAL_COLOR }] : [])]} segLabels={m > 0 ? [`${m.toFixed(2)} m`] : undefined} />} />
                 }
               />
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Box sx={{ flex: 1 }}><Scrubber t={calT} setT={(x) => { setCalT(x); if (vA && Math.abs(vA.t - x) > 1) { setVA(null); setVB(null) } }} total={total} marks={vA ? [{ t: vA.t, color: CAL_COLOR, label: 'Calibration frame' }] : []} /></Box>
               </Stack>
-              <Alert severity="info">Pick both corners in the same moment of the video, close to the camera (within a few metres). Moving the video clears the corners.</Alert>
             </Stack>
           ),
         },
@@ -514,36 +484,6 @@ function ReviewWalk({ walk, onDone }: { walk: Walk; onDone: () => void }) {
 /* ================================================================== Monitoring: Street View walkthrough */
 
 /** Arrows to the next / previous view points and to crossing points of the walk, at their real direction. */
-function PathArrows({ path, i, yaw, onGo }: { path: PathPoint[]; i: number; yaw: number; onGo: (i: number) => void }) {
-  const here = path[i]
-  const [size] = useTmSetting('walk.arrowSize', 54)
-  const [opacity] = useTmSetting('walk.arrowOpacity', 75)
-  const targets = useMemo(() => {
-    const out: { j: number; kind: string }[] = []
-    if (path[i + 1]) out.push({ j: i + 1, kind: 'Forward' })
-    if (path[i - 1]) out.push({ j: i - 1, kind: 'Back' })
-    // Junctions: other moments of the walk within 1.5 m (TM-FR-09-07).
-    path.forEach((p) => { if (Math.abs(p.t - here.t) > 4 && Math.hypot(p.x - here.x, p.y - here.y) < 1.5 * UNITS_PER_M && !out.some((o) => Math.abs(path[o.j].t - p.t) < 4)) out.push({ j: p.i, kind: 'Junction' }) })
-    return out.slice(0, 5)
-  }, [path, i, here])
-  return (
-    <Box sx={{ position: 'absolute', left: 0, right: 0, bottom: 90, height: 120, pointerEvents: 'none', zIndex: 2 }}>
-      {targets.map(({ j, kind }) => {
-        const p = path[j]
-        const bearing = (Math.atan2(p.x - here.x, -(p.y - here.y)) * 180) / Math.PI
-        const d = norm(bearing - yaw)
-        const x = 50 + Math.max(-45, Math.min(45, d / 2))
-        return (
-          <Box key={j} component="button" aria-label={`${kind}: go to ${fmtSec(p.t)}`} title={kind} onClick={() => onGo(j)}
-            sx={{ pointerEvents: 'auto', position: 'absolute', left: `${x}%`, top: kind === 'Junction' ? 50 : 20, transform: `translate(-50%, 0) perspective(200px) rotateX(55deg) rotate(${d}deg)`, width: size, height: size, border: 0, borderRadius: '50%', cursor: 'pointer', bgcolor: kind === 'Junction' ? `rgba(124,77,255,${opacity / 100})` : `rgba(255,255,255,${opacity / 100})`, color: TOKENS.light.header, display: 'grid', placeItems: 'center', fontSize: size * 0.55, fontWeight: 900, boxShadow: '0 4px 14px rgba(0,0,0,0.45)', '&:hover': { bgcolor: '#FFFFFF' } }}>
-            ▲
-          </Box>
-        )
-      })}
-    </Box>
-  )
-}
-
 export function WalkthroughScreen() {
   const s = useWalks()
   const published = useMemo(() => s.walks.filter((w) => w.status === 'published').sort((a, b) => a.at.localeCompare(b.at)), [s.walks])
@@ -568,12 +508,30 @@ export function WalkthroughScreen() {
   const [showSummary, setShowSummary] = useState(false)
   const [measuring, setMeasuring] = useState(false)
   const [dotEvery] = useTmSetting('walk.dotEvery', 1)
+  const [arrowSize] = useTmSetting('walk.arrowSize', 54)
+  const [arrowOpacity] = useTmSetting('walk.arrowOpacity', 60)
+  // Time-lapse (Sir, video 10): every walk on this drawing with a view within the same-spot radius of here.
+  const [lapse, setLapse] = useState(false)
+  const [li, setLi] = useState(0)
+  const [lapsePlay, setLapsePlay] = useState(false)
+  const [lapseSec] = useTmSetting('walk.lapseSeconds', 1)
+  const allPaths = useMemo(() => new Map(published.map((w) => [w.id, walkPath(w)])), [published])
   const k = Math.min(i, Math.max(0, path.length - 1))
   useEffect(() => {
     if (!playing) return
     const h = window.setInterval(() => setI((x) => (x < path.length - 1 ? x + 1 : (setPlaying(false), x))), speed * 1000)
     return () => window.clearInterval(h)
   }, [playing, path.length, speed])
+  const lapseList = useMemo(() => {
+    const here = path[Math.min(i, path.length - 1)]
+    if (!lapse || !walk || !here) return []
+    return published.filter((w) => w.drawingId === walk.drawingId).map((w) => ({ w, q: matchAt(here, allPaths.get(w.id) ?? [], radius).q })).filter((x) => x.q).sort((a, b) => a.w.at.localeCompare(b.w.at))
+  }, [lapse, walk, path, i, published, allPaths, radius])
+  useEffect(() => {
+    if (!lapsePlay || lapseList.length < 2) return
+    const h = window.setInterval(() => setLi((x) => (x + 1) % lapseList.length), lapseSec * 1000)
+    return () => window.clearInterval(h)
+  }, [lapsePlay, lapseList.length, lapseSec])
   if (!walk) return <TmCard title="Walkthrough"><Typography color="text.secondary">No published walks yet. Process and publish one in Time Machine Setup → Walks.</Typography></TmCard>
   const drawing = s.drawings.find((d) => d.id === walk.drawingId) ?? s.drawings[0]
   const p = path[k]
@@ -587,6 +545,15 @@ export function WalkthroughScreen() {
   const v2 = locked ? view : view2
   const setV2 = (v: View) => (locked ? setView(v) : setView2(v))
   const compareDays = days.filter((d) => d !== walk.at.slice(0, 10))
+  const lp = lapse ? lapseList[Math.min(li, lapseList.length - 1)] : undefined
+  const lt = lp?.q ? atSecond(lp.q.t) : undefined
+  const startLapse = () => {
+    if (lapse) { setLapse(false); setLapsePlay(false); return }
+    setLapse(true); setPlaying(false); setMeasuring(false); setCid(null)
+    const here = path[k]
+    const list = published.filter((w) => w.drawingId === walk.drawingId && matchAt(here, allPaths.get(w.id) ?? [], radius).q).sort((a, b) => a.at.localeCompare(b.at))
+    setLi(Math.max(0, list.findIndex((w) => w.id === walk.id)))
+  }
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -603,6 +570,7 @@ export function WalkthroughScreen() {
         <NeutralChip label={`${drawing.name} · ${cameraName(files[0]?.serial ?? '')}`} />
         <Titled title="" info={`Street View on the drawing. Drag the picture to look around: the cone on the map turns with you. Arrows or a dot on the map move you. Press + to compare with another day (green dates have a walk): its path is drawn in blue and its view opens next to yours wherever it passed within ${radius} m of you. Elsewhere it stays hidden.`} />
         <Box sx={{ flex: 1 }} />
+        <IconBtn label="Time-lapse: this spot on every date" active={lapse} onClick={startLapse}><TimelapseRoundedIcon /></IconBtn>
         <IconBtn label="Walk summary: how much was walked and covered" active={showSummary} onClick={() => setShowSummary((x) => !x)}><InsightsRoundedIcon /></IconBtn>
         <IconBtn label={walk.calib ? 'Measure length and area (calibrated)' : 'Measure length and area (not calibrated: rough)'} active={measuring} onClick={() => { setMeasuring((x) => !x); setPlaying(false) }}><StraightenRoundedIcon /></IconBtn>
         <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((x) => !x)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
@@ -614,9 +582,9 @@ export function WalkthroughScreen() {
         right={
           <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
             <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>
-              <TmViewer src={pictureAt(truth.x, truth.y)} filter={dateLook(walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={pictureAt(truth.x, truth.y)}
-                info={<><strong>{fmtAt(walk.at)}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}<br />{fmtSec(p.t)} · view {k + 1} of {path.length}</>}
-                overlay={measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathArrows path={path} i={k} yaw={view.yaw} onGo={(j) => go(j - path[0].i)} />} />
+              <TmViewer src={lt ? pictureAt(lt.x, lt.y) : pictureAt(truth.x, truth.y)} filter={dateLook(lp ? lp.w.at : walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? `${lp.w.id}-${lp.q!.i}` : pictureAt(truth.x, truth.y)}
+                info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <><strong>{fmtAt(walk.at)}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}<br />{fmtSec(p.t)} · {k + 1} / {path.length}</>}
+                overlay={lapse ? undefined : measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathChevrons path={path} i={k} view={view} heightM={camH} size={arrowSize} opacity={arrowOpacity} onGo={(j) => go(j)} />} />
             </Box>
             <Box sx={{ flex: both ? 1 : 0, width: both ? 'auto' : 0, minWidth: 0, overflow: 'hidden', transition: 'flex 300ms', position: 'relative', outline: both ? `3px solid ${COMPARE_COLOR}` : 'none', borderRadius: `${TOKENS.radius.md}px` }}>
               {both && truth2 && (
@@ -625,7 +593,7 @@ export function WalkthroughScreen() {
               )}
             </Box>
             <Tooltip title={compareDays.length ? 'Compare with another day' : 'No other day has a walk on this drawing'}>
-              <span style={{ position: 'absolute', right: 20, bottom: 84, zIndex: 4 }}>
+              <span style={{ position: 'absolute', right: 20, bottom: 84, zIndex: 4, display: lapse ? 'none' : undefined }}>
                 <IconButton aria-label="Compare with another day" disabled={!compareDays.length} onClick={(e) => setPlusAt(e.currentTarget)}
                   sx={{ width: 60, height: 60, bgcolor: 'primary.main', color: '#FFFFFF', boxShadow: '0 6px 18px rgba(0,0,0,0.45)', '&:hover': { bgcolor: 'primary.dark' }, '&.Mui-disabled': { bgcolor: 'action.disabledBackground' } }}>
                   <AddRoundedIcon sx={{ fontSize: 34 }} />
@@ -634,12 +602,25 @@ export function WalkthroughScreen() {
             </Tooltip>
             <CalendarPopover title="Compare with which day?" anchor={plusAt} onClose={() => setPlusAt(null)} days={compareDays} value={other?.at.slice(0, 10)} onPick={(d) => { const w = walkOnDay(d); if (w) { setCid(w.id); setView2(view) } setPlusAt(null) }} />
             <Box sx={{ ...GLASS, position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: 16, borderRadius: `${TOKENS.radius.pill}px`, px: 1.5, py: 0.5, zIndex: 3 }}>
+              {lapse ? (
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <TimelapseRoundedIcon sx={{ color: '#FFFFFF' }} />
+                  <IconBtn label={lapsePlay ? 'Pause time-lapse' : 'Play time-lapse'} disabled={lapseList.length < 2} onClick={() => setLapsePlay((x) => !x)}>{lapsePlay ? <PauseRoundedIcon sx={{ color: '#FFFFFF' }} /> : <PlayArrowRoundedIcon sx={{ color: '#FFFFFF' }} />}</IconBtn>
+                  {lapseList.length < 2 ? (
+                    <Typography variant="caption" sx={{ color: '#FFFFFF', px: 1 }}>Only one date within {radius} m</Typography>
+                  ) : (
+                    <Slider aria-label="Date" value={Math.min(li, lapseList.length - 1)} min={0} max={lapseList.length - 1} step={1} marks={lapseList.map((x, n) => ({ value: n, label: x.w.at.slice(8, 10) + '/' + x.w.at.slice(5, 7) }))} onChange={(_, v) => { setLi(v as number); setLapsePlay(false) }} sx={{ width: Math.max(160, lapseList.length * 60), color: '#FFFFFF', mb: 1.5, '& .MuiSlider-markLabel': { color: '#FFFFFF', fontSize: 11 } }} />
+                  )}
+                  <IconBtn label="Close time-lapse" onClick={startLapse}><CloseRoundedIcon sx={{ color: '#FFFFFF' }} /></IconBtn>
+                </Stack>
+              ) : (
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <IconBtn label="Previous view" onClick={() => go(k - 1)}><SkipPreviousRoundedIcon sx={{ color: '#FFFFFF' }} /></IconBtn>
                 <IconBtn label={playing ? 'Pause' : 'Auto-walk'} onClick={() => setPlaying((x) => !x)}>{playing ? <PauseRoundedIcon sx={{ color: '#FFFFFF' }} /> : <PlayArrowRoundedIcon sx={{ color: '#FFFFFF' }} />}</IconBtn>
                 <IconBtn label="Next view" onClick={() => go(k + 1)}><SkipNextRoundedIcon sx={{ color: '#FFFFFF' }} /></IconBtn>
                 <Slider aria-label="Position on the walk" value={k} min={0} max={path.length - 1} onChange={(_, v) => go(v as number)} sx={{ width: 200, color: '#FFFFFF' }} />
               </Stack>
+              )}
             </Box>
           </Box>
         }
@@ -655,8 +636,8 @@ const WALK_SETTINGS: { key: string; label: string; info: string; min: number; ma
   { key: 'walk.splitMax', label: 'Splitter: largest map width', info: 'How wide the drawing side can be dragged (Sir: 90, 95 or 100%).', min: 70, max: 100, step: 5, def: 90, unit: '%', live: true },
   { key: 'walk.dotEvery', label: 'Path dots: one every', info: 'A dot on the drawing for every this many seconds of video. Each dot is a 360 view you can click (Sir, video 04).', min: 1, max: 10, step: 1, def: 1, unit: 's', live: true },
   { key: 'walk.arrowSize', label: 'Arrows in the view: size', info: 'Size of the Street View arrows in the 360 view (Sir, video 05).', min: 32, max: 90, step: 2, def: 54, unit: 'px', live: true },
-  { key: 'walk.arrowOpacity', label: 'Arrows in the view: opacity', info: 'How see-through the arrows are.', min: 20, max: 100, step: 5, def: 75, unit: '%', live: true },
-  { key: 'walk.lapseSeconds', label: 'Time-lapse: time per date', info: 'How long each date stays on screen when a time-lapse plays (Sir, video 10). Time-lapse comes in release 1c.', min: 0.5, max: 5, step: 0.5, def: 1, unit: 's', live: true },
+  { key: 'walk.arrowOpacity', label: 'Arrows in the view: opacity', info: 'How see-through the arrows are.', min: 20, max: 100, step: 5, def: 60, unit: '%', live: true },
+  { key: 'walk.lapseSeconds', label: 'Time-lapse: time per date', info: 'How long each date stays on screen when a time-lapse plays (Sir, video 10). ', min: 0.5, max: 5, step: 0.5, def: 1, unit: 's', live: true },
   { key: 'walk.cameraHeightM', label: 'Camera height (floor measuring)', info: 'Height of the camera above the floor, used by the rough floor measuring tool. Helmet camera on an average person: about 1.7 m. A 10 cm error here gives about a 6% error in every measurement.', min: 1.2, max: 2.2, step: 0.05, def: 1.7, unit: 'm', live: true },
   { key: 'walk.radiusM', label: 'Same-spot radius (compare, time-lapse)', info: "Views from two walks count as the same spot only if they are this close (Sir: 0.3 / 0.5 / 1 m). Too small hides real overlaps (paths agree to about 0.6–1 m locally); too big can pair views from both sides of a wall.", min: 0.3, max: 2, step: 0.1, def: 0.5, unit: 'm', live: true },
   { key: 'walk.autoSeconds', label: 'Auto-walk: time per view', info: 'How long auto-walk stays on each view before moving on.', min: 0.3, max: 3, step: 0.1, def: 0.9, unit: 's', live: true },
@@ -685,22 +666,30 @@ export function useVideoFolder() {
   return usePreference<string>('tm.walk.videoFolder', DEFAULT_VIDEO_FOLDER, (v) => typeof v === 'string' && v.trim().length > 0)
 }
 
-export function WalkSettings() {
+/** Settings of one screen (rule: each screen's gear shows only that screen's settings). */
+export function WalkSettings({ group }: { group: 'processing' | 'viewing' }) {
+  return <Stack spacing={1}>{WALK_SETTINGS.filter((d) => d.live === (group === 'viewing')).map((d) => <SettingRow key={d.key} d={d} />)}</Stack>
+}
+
+/** Video folder setting (gear on the Videos step): where automatic uploads, manual transfers and uploads land. */
+function VideoFolderDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [folder, setFolder] = useVideoFolder()
   const [draft, setDraft] = useState(folder)
   return (
-    <Stack spacing={1}>
-      <Stack direction="row" spacing={2} useFlexGap sx={(t) => ({ alignItems: 'center', flexWrap: 'wrap', p: 1.5, minHeight: 72, borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.6) })}>
-        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flex: '0 0 340px' }}>
-          <FolderOpenOutlinedIcon fontSize="small" />
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>Video folder</Typography>
-          <InfoTip label="About: Video folder">The folder on the processing server where every walk video lands: automatic uploads from the camera, manual transfers from the memory card, and videos uploaded here. The Walks page lists what is in it and what is processed.</InfoTip>
-        </Stack>
-        <TextField size="small" value={draft} onChange={(e) => setDraft(e.target.value)} sx={{ flex: '1 1 260px' }} slotProps={{ input: { sx: { fontFamily: 'monospace' } } }} />
-        <Button variant="contained" disabled={!draft.trim() || draft === folder} onClick={() => setFolder(draft.trim())}>Save</Button>
-      </Stack>
-      {WALK_SETTINGS.map((d) => <SettingRow key={d.key} d={d} />)}
-    </Stack>
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <FolderOpenOutlinedIcon />
+        <Typography variant="h6" sx={{ flex: 1 }}>Video folder</Typography>
+        <InfoTip label="About: Video folder">A network folder on the processing server. Automatic uploads from the camera, manual transfers from the memory card and videos uploaded here all land in it; the server lists it.</InfoTip>
+      </DialogTitle>
+      <DialogContent dividers>
+        <TextField fullWidth size="small" value={draft} onChange={(e) => setDraft(e.target.value)} slotProps={{ input: { sx: { fontFamily: 'monospace' } } }} />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={!draft.trim()} onClick={() => { setFolder(draft.trim()); onClose() }}>Save</Button>
+      </DialogActions>
+    </Dialog>
   )
 }
 

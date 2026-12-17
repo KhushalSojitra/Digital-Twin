@@ -105,7 +105,7 @@ function computedPath(seed: number, range?: [number, number]): PathPoint[] {
 }
 
 /** A known point added in review: at this moment of the video the walker was here. It bends the path within ±15 s only. */
-export interface KnownPoint { t: number; x: number; y: number }
+export interface KnownPoint { t: number; x: number; y: number; /** Start only: walking direction, degrees clockwise from drawing-up (optional, Sir 17 Dec). */ heading?: number }
 export function applyKnownPoints(base: PathPoint[], pins: KnownPoint[]): PathPoint[] {
   let pts = base.map((p) => ({ ...p }))
   for (const pin of pins) {
@@ -119,6 +119,19 @@ export function applyKnownPoints(base: PathPoint[], pins: KnownPoint[]): PathPoi
   }
   return pts
 }
+
+/** Unsure stretches of a path (runs of low confidence), with the middle point for the "!" icon on the drawing. */
+export function flaggedStretches(path: PathPoint[], below = 0.6) {
+  const out: { id: string; from: number; to: number; mid: PathPoint }[] = []
+  let run: PathPoint[] = []
+  const close = () => { if (run.length) out.push({ id: `f${run[0].t}`, from: run[0].t, to: run.at(-1)!.t, mid: run[Math.floor(run.length / 2)] }); run = [] }
+  for (const p of path) { if (p.conf < below) run.push(p); else close() }
+  close()
+  return out
+}
+
+/** One colour per walk on a drawing (by date), for drawing several walks' paths together. */
+export const WALK_COLORS = ['#FF7043', '#26A69A', '#AB47BC', '#FFB300', '#5C6BC0', '#8D6E63', '#EC407A', '#7CB342']
 
 /* ------------------------------------------------------------------ videos, cameras, walks */
 

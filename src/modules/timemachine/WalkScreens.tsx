@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, MenuItem, Slider, Stack, TextField, Tooltip, Typography, alpha } from '@mui/material'
+import { Badge, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, MenuItem, Popover, Slider, Stack, TextField, Tooltip, Typography, alpha } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
@@ -17,6 +17,8 @@ import AddLocationAltOutlinedIcon from '@mui/icons-material/AddLocationAltOutlin
 import SkipNextRoundedIcon from '@mui/icons-material/SkipNextRounded'
 import SkipPreviousRoundedIcon from '@mui/icons-material/SkipPreviousRounded'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
+import NavigationRoundedIcon from '@mui/icons-material/NavigationRounded'
 import PauseRoundedIcon from '@mui/icons-material/PauseRounded'
 import ThreeDRotationRoundedIcon from '@mui/icons-material/ThreeDRotationRounded'
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
@@ -65,6 +67,8 @@ import {
   calibScale,
   fileState,
   DEFAULT_VIDEO_FOLDER,
+  flaggedStretches,
+  WALK_COLORS,
   type Calibration,
   type VideoDir,
   type KnownPoint,
@@ -210,7 +214,7 @@ export function WalksSetup() {
 
 /* ================================================================== New walk: drawing → videos → known points → calibration → process */
 
-type MarkMode = 'start' | 'end' | 'known'
+type MarkMode = 'start' | 'dir' | 'end' | 'known'
 const CAL_COLOR = '#FF6D00'
 
 function NewWalkWizard({ onDone }: { onDone: () => void }) {
@@ -255,7 +259,8 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
   const frame = atSecond(t)
   const place = (x: number, y: number) => {
     const p = { t: Math.round(t), x, y }
-    if (mode === 'start') { setStart(p); setMode('known') } else if (mode === 'end') { setEnd(p); setMode('known') } else setKnown((k) => [...k.filter((q) => Math.abs(q.t - p.t) > 2), p].sort((a, b) => a.t - b.t))
+    if (mode === 'dir' && start) { setStart({ ...start, heading: Math.round(((Math.atan2(x - start.x, -(y - start.y)) * 180) / Math.PI + 360) % 360) }); setMode('known'); return }
+    if (mode === 'start') { setStart(p); setMode('dir') } else if (mode === 'end') { setEnd(p); setMode('known') } else setKnown((k) => [...k.filter((q) => Math.abs(q.t - p.t) > 2), p].sort((a, b) => a.t - b.t))
   }
   // Calibration distance: from the drawing's scale when the drawing has one (vector drawing), else typed in.
   const hasScale = !drawing.src
@@ -353,20 +358,21 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
         {
           label: 'Known points',
           icon: <PlaceOutlinedIcon />,
-          info: "Tell the system where the walker was at one or more moments. If you know where the walk started, mark the start. If you don't, play the video until you recognise a place (a door, a corner, a numbered marker) and mark that moment instead. At least one point in every video. More points = more accurate path.",
+          info: "Tell the system where the walker was at one or more moments. After the start, you can click once more to show which way the walker set off (optional). If you know where the walk started, mark the start. If you don't, play the video until you recognise a place (a door, a corner, a numbered marker) and mark that moment instead. At least one point in every video. More points = more accurate path.",
           ready: marks.length > 0 && missing.length === 0,
           hint: marks.length ? `Add a point in ${missing.map((b) => `video ${bounds.indexOf(b) + 1}`).join(', ')}` : 'Mark at least one point',
           content: (
             <Stack spacing={1}>
               <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Chip icon={<PlaceOutlinedIcon />} color={mode === 'start' ? 'success' : 'default'} variant={start ? 'filled' : 'outlined'} label={start ? `Start · ${fmtSec(start.t)}` : 'Start (if known)'} onClick={() => { setMode('start'); setT(start?.t ?? 0) }} onDelete={start ? () => setStart(null) : undefined} />
+                {start && <Chip icon={<NavigationRoundedIcon sx={{ transform: `rotate(${start.heading ?? 0}deg)` }} />} color={mode === 'dir' ? 'success' : 'default'} variant={start.heading !== undefined ? 'filled' : 'outlined'} label={start.heading !== undefined ? 'Direction' : 'Direction (optional)'} onClick={() => setMode('dir')} onDelete={start.heading !== undefined ? () => setStart({ t: start.t, x: start.x, y: start.y }) : undefined} />}
                 <Chip icon={<FlagOutlinedIcon />} color={mode === 'end' ? 'error' : 'default'} variant={end ? 'filled' : 'outlined'} label={end ? `End · ${fmtSec(end.t)}` : 'End (if known)'} onClick={() => { setMode('end'); setT(end?.t ?? total) }} onDelete={end ? () => setEnd(null) : undefined} />
                 <Chip icon={<AddLocationAltOutlinedIcon />} color={mode === 'known' ? 'info' : 'default'} label="Known point" onClick={() => setMode('known')} />
                 {known.map((p) => <Chip key={p.t} size="small" icon={<PlaceOutlinedIcon />} label={fmtSec(p.t)} onClick={() => setT(p.t)} onDelete={() => setKnown((k) => k.filter((q) => q.t !== p.t))} />)}
               </Stack>
               <SplitPane
                 height={SPLIT_H}
-                left={<WalkMap drawing={drawing} start={start ?? undefined} end={end ?? undefined} pins={known} onMapClick={place} />}
+                left={<WalkMap drawing={drawing} start={start ?? undefined} startHeading={start?.heading} end={end ?? undefined} pins={known} onMapClick={place} />}
                 right={<TmViewer src={pictureAt(frame.x, frame.y)} view={view} onViewChange={setView} height={SPLIT_H} fadeKey={pictureAt(frame.x, frame.y)} info={<><strong>Video {(bounds.findIndex((b) => t <= b.to) + 1) || 1}</strong> · {fmtSec(t)} / {fmtSec(total)}</>} />}
               />
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -426,7 +432,7 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
           content: (
             <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'stretch' }}>
               <Box sx={(th) => ({ flex: '2 1 420px', height: 340, borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(th.palette.background.paper, 0.7) })}>
-                <WalkMap drawing={drawing} start={start ?? undefined} end={end ?? undefined} pins={known} marks={calib ? [{ ...calib.drawing[0], label: 'A', color: CAL_COLOR }, { ...calib.drawing[1], label: 'B', color: CAL_COLOR }] : undefined} />
+                <WalkMap drawing={drawing} start={start ?? undefined} startHeading={start?.heading} end={end ?? undefined} pins={known} marks={calib ? [{ ...calib.drawing[0], label: 'A', color: CAL_COLOR }, { ...calib.drawing[1], label: 'B', color: CAL_COLOR }] : undefined} />
               </Box>
               <Stack spacing={1} sx={{ flex: '1 1 300px' }}>
                 <NeutralChip label={drawing.name} />
@@ -455,34 +461,77 @@ function ReviewWalk({ walk, onDone }: { walk: Walk; onDone: () => void }) {
   const [t, setT] = useState(path.find((p) => p.conf < 0.6)?.t ?? 0)
   const [adding, setAdding] = useState(false)
   const [view, setView] = useState<View>({ yaw: 0, pitch: -5, fov: 75 })
+  const [pop, setPop] = useState<{ id: string; el: Element } | null>(null)
   const at = path[Math.max(0, Math.min(path.length - 1, Math.round(t)))]
   const frame = atSecond(t)
-  const low = path.filter((p) => p.conf < 0.6)
-  const nextFlag = () => { const n = low.find((p) => p.t > t + 1) ?? low[0]; if (n) setT(n.t) }
+  const issues = flaggedStretches(path)
+  const issue = pop ? issues.find((q) => q.id === pop.id) : undefined
+  const nextFlag = () => { const n = issues.find((q) => q.from > t + 1) ?? issues[0]; if (n) setT(n.mid.t) }
+  // Every other walk on this drawing, in its own colour (Sir, 17 Dec: old and new paths together).
+  const others = useWalkLayers(walk)
+  const marks = [...(walk.known ?? []), ...walk.pins]
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <IconBtn label="Back to walks" onClick={onDone}><ArrowBackRoundedIcon /></IconBtn>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Review · {fmtAt(walk.at)}</Typography>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{fmtAt(walk.at)}</Typography>
         <StatusChip label={STATUS[walk.status].label} color={STATUS[walk.status].color} />
-        {low.length > 0 ? <StatusChip label={`${low.length} s flagged`} color={S.warning} /> : <StatusChip label="Nothing flagged" color={S.success} />}
-        <Titled title="" info="Amber dashed = the system is not sure where the walker was (e.g. a dark stretch). Move the video to a moment in that stretch, press Add known point and click where the walker really was. A known point corrects the path only within about 15 seconds around it. Sir: 1–2 extra known points are allowed." />
+        <InfoTip label="About: Review">Orange "!" on the drawing = the system is not sure where the walker was. Click it, look at the video, then Add known point and click where the walker really was. The path is recalculated at once and the "!" goes away when that stretch is sure. Other walks on this drawing are drawn in their own colours.</InfoTip>
         <Box sx={{ flex: 1 }} />
-        <IconBtn label="Go to the next flagged stretch" disabled={!low.length} onClick={nextFlag}><FlagOutlinedIcon /></IconBtn>
+        <IconBtn label={issues.length ? `Next unsure stretch (${issues.length} left)` : 'Nothing unsure'} disabled={!issues.length} onClick={nextFlag}>
+          <Badge badgeContent={issues.length} color="warning"><FlagOutlinedIcon /></Badge>
+        </IconBtn>
         <Button variant={adding ? 'contained' : 'outlined'} color="info" startIcon={<AddLocationAltOutlinedIcon />} onClick={() => setAdding((a) => !a)}>{adding ? 'Click the drawing…' : 'Add known point'}</Button>
-        <Button variant="contained" startIcon={<PublishRoundedIcon />} disabled={walk.status === 'published'} onClick={() => { walkActions.publish(walk.id); onDone() }}>{walk.status === 'published' ? 'Published' : low.length ? 'Publish anyway' : 'Publish'}</Button>
+        <Button variant="contained" startIcon={<PublishRoundedIcon />} disabled={walk.status === 'published'} onClick={() => { walkActions.publish(walk.id); onDone() }}>{walk.status === 'published' ? 'Published' : 'Publish'}</Button>
       </Stack>
       <SplitPane
         height={SPLIT_H}
-        left={<><MapLegend review flags={low.length > 0} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /><WalkMap drawing={drawing} path={path} at={at} yaw={view.yaw} fov={view.fov} start={walk.start} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} onMapClick={adding ? (x, y) => { walkActions.addPin(walk.id, { t: Math.round(t), x, y }); setAdding(false) } : undefined} onPointClick={adding ? undefined : (p) => setT(p.t)} /></>}
-        right={<TmViewer src={pictureAt(frame.x, frame.y)} view={view} onViewChange={setView} height={SPLIT_H} fadeKey={pictureAt(frame.x, frame.y)} info={<><strong>{fmtSec(t)}</strong> · {roomAt(at.x, at.y, drawing)?.name ?? '—'}<br />{at.conf < 0.6 ? 'Flagged: position not sure' : 'Position sure'}</>} />}
+        left={
+          <>
+            <MapLegend review flags={issues.length > 0} start={!!walk.start} end={!!walk.end} pins={marks.length > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} walks={others.map((o) => ({ color: o.color, label: o.label }))} />
+            <WalkMap drawing={drawing} path={path} at={at} yaw={view.yaw} fov={view.fov} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={marks} others={others}
+              issues={issues.map((q) => ({ id: q.id, x: q.mid.x, y: q.mid.y, severe: q.to - q.from > 8 }))}
+              onIssueClick={(id, el) => setPop({ id, el })}
+              onMapClick={adding ? (x, y) => { walkActions.addPin(walk.id, { t: Math.round(t), x, y }); setAdding(false) } : undefined}
+              onPointClick={adding ? undefined : (p) => setT(p.t)} />
+          </>
+        }
+        right={<TmViewer src={pictureAt(frame.x, frame.y)} view={view} onViewChange={setView} height={SPLIT_H} fadeKey={pictureAt(frame.x, frame.y)} info={<><strong>{fmtSec(t)}</strong> · {roomAt(at.x, at.y, drawing)?.name ?? '—'}</>} />}
       />
+      <Popover open={!!issue} anchorEl={pop?.el} onClose={() => setPop(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} transformOrigin={{ vertical: 'top', horizontal: 'center' }}>
+        {issue && (
+          <Stack spacing={1} sx={{ p: 1.5, maxWidth: 280 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <WarningAmberRoundedIcon sx={{ color: issue.to - issue.from > 8 ? S.danger : S.warning }} />
+              <Typography variant="subtitle2">{fmtSec(issue.from)}–{fmtSec(issue.to)} · {issue.to - issue.from + 1} s</Typography>
+            </Stack>
+            <Typography variant="body2" color="text.secondary">Position not sure here ({roomAt(issue.mid.x, issue.mid.y, drawing)?.name ?? 'between rooms'}): few details in the video, e.g. a dark stretch.</Typography>
+            <Stack direction="row" spacing={1}>
+              <Button size="small" variant="outlined" startIcon={<PlayArrowRoundedIcon />} onClick={() => { setT(issue.mid.t); setPop(null) }}>Go there</Button>
+              <Button size="small" variant="contained" color="info" startIcon={<AddLocationAltOutlinedIcon />} onClick={() => { setT(issue.mid.t); setAdding(true); setPop(null) }}>Add known point</Button>
+            </Stack>
+          </Stack>
+        )}
+      </Popover>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <Box sx={{ flex: 1 }}><Scrubber t={t} setT={setT} total={total} path={path} marks={walk.pins.map((p) => ({ t: p.t, color: S.info, label: `Known point ${fmtSec(p.t)}` }))} /></Box>
+        <Box sx={{ flex: 1 }}><Scrubber t={t} setT={setT} total={total} path={path} marks={marks.map((p) => ({ t: p.t, color: S.info, label: `Known point ${fmtSec(p.t)}` }))} /></Box>
         {walk.pins.map((p) => <Chip key={p.t} size="small" icon={<PlaceOutlinedIcon />} label={fmtSec(p.t)} onClick={() => setT(p.t)} onDelete={() => walkActions.removePin(walk.id, p.t)} />)}
       </Stack>
     </Stack>
   )
+}
+
+/** Other walks on the same drawing, each with its colour (by date) and date label. */
+function useWalkLayers(walk: Walk | undefined, skipId?: string) {
+  const s = useWalks()
+  return useMemo(() => {
+    if (!walk) return []
+    const all = s.walks.filter((w) => w.drawingId === walk.drawingId && w.base.length).sort((a, b) => a.at.localeCompare(b.at))
+    return all
+      .map((w, n) => ({ w, color: WALK_COLORS[n % WALK_COLORS.length] }))
+      .filter(({ w }) => w.id !== walk.id && w.id !== skipId)
+      .map(({ w, color }) => ({ id: w.id, path: walkPath(w), color, label: fmtAt(w.at).split(',')[0] }))
+  }, [s.walks, walk, skipId])
 }
 
 /* ================================================================== Monitoring: Street View walkthrough */
@@ -498,6 +547,8 @@ export function WalkthroughScreen() {
   const path = useMemo(() => (walk ? walkPath(walk) : []), [walk])
   const [cid, setCid] = useState<string | null>(null)
   const other = cid && cid !== walk?.id ? published.find((w) => w.id === cid) : undefined
+  // Other published walks on this drawing, each in its own colour (Sir, 17 Dec).
+  const layers = useWalkLayers(walk, other?.id).filter((l) => published.some((w) => w.id === l.id))
   const path2 = useMemo(() => (other ? walkPath(other) : []), [other])
   const [radius] = useTmSetting('walk.radiusM', 0.5)
   const [i, setI] = useState(0)
@@ -583,7 +634,7 @@ export function WalkthroughScreen() {
       <SplitPane
         height={VIEW_H}
         initial={36}
-        left={<><WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} dotEvery={dotEvery} start={walk.start} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<MapLegend compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
+        left={<><WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} dotEvery={dotEvery} others={map3d ? undefined : layers} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<MapLegend walks={map3d ? undefined : layers.map((l) => ({ color: l.color, label: l.label }))} compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
         right={
           <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
             <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>

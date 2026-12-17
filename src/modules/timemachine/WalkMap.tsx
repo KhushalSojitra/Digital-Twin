@@ -39,7 +39,18 @@ export function WalkMap({
   at2,
   visited,
   marks,
+  others,
+  issues,
+  onIssueClick,
+  startHeading,
 }: {
+  /** Other walks on this drawing, each in its own colour, nudged apart so overlapping paths stay visible (Sir, 17 Dec). */
+  others?: { id: string; path: PathPoint[]; color: string }[]
+  /** Unsure stretches as "!" icons on the drawing; click opens details (Sir, 17 Dec). */
+  issues?: { id: string; x: number; y: number; severe?: boolean }[]
+  onIssueClick?: (id: string, el: Element) => void
+  /** Optional walking direction at the start point, degrees clockwise from drawing-up. */
+  startHeading?: number
   /** Labelled points, e.g. the calibration corners A and B. */
   marks?: { x: number; y: number; label: string; color: string }[]
   /** Walk summary: rooms the walk entered are tinted green, rooms it missed are hatched. */
@@ -181,6 +192,9 @@ export function WalkMap({
               ))}
             </>
           )}
+          {others?.map((o, n) => (
+            <polyline key={o.id} transform={`translate(${(n + 1) * 3} ${(n + 1) * 3})`} points={o.path.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={o.color} strokeWidth={3.5} strokeOpacity={0.75} strokeLinejoin="round" strokeLinecap="round" />
+          ))}
           {segs.map((s, i) => (
             <polyline key={i} points={s.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={cover ? (s.low ? '#8A94A0' : S.success) : s.low ? S.warning : '#7C4DFF'} strokeWidth={cover && !s.low ? 8 : s.low ? 6 : 5} strokeDasharray={s.low ? '10 8' : undefined} strokeLinejoin="round" strokeLinecap="round" />
           ))}
@@ -193,6 +207,12 @@ export function WalkMap({
               <circle cy={-28} r={5} fill="#FFFFFF" />
             </g>
           ))}
+          {start && startHeading !== undefined && (
+            <g transform={`translate(${start.x} ${start.y}) rotate(${startHeading})`}>
+              <line x1={0} y1={0} x2={0} y2={-46} stroke={S.success} strokeWidth={5} strokeLinecap="round" />
+              <path d="M-10 -40 L0 -58 L10 -40 Z" fill={S.success} />
+            </g>
+          )}
           {start && (
             <g transform={`translate(${start.x} ${start.y})`}>
               <circle r={15} fill={S.success} stroke="#FFFFFF" strokeWidth={3} />
@@ -205,6 +225,13 @@ export function WalkMap({
               <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={700}>E</text>
             </g>
           )}
+          {issues?.map((q) => (
+            <g key={q.id} transform={`translate(${q.x} ${q.y})`} style={{ cursor: 'pointer' }} role="button" aria-label="Unsure stretch: details"
+              onClick={(e) => { e.stopPropagation(); onIssueClick?.(q.id, e.currentTarget) }}>
+              <circle r={17} fill={q.severe ? S.danger : S.warning} stroke="#FFFFFF" strokeWidth={3} />
+              <text y={7} textAnchor="middle" fill="#FFFFFF" fontSize={22} fontWeight={900}>!</text>
+            </g>
+          ))}
           {marks?.map((m) => (
             <g key={m.label} transform={`translate(${m.x} ${m.y})`}>
               <circle r={14} fill={m.color} stroke="#FFFFFF" strokeWidth={3} />
@@ -238,12 +265,14 @@ export function WalkMap({
 }
 
 /** ⓘ inside the map: what each colour and mark means. Shows only the items that can appear on this map. */
-export function MapLegend({ compare, review, flags, start, end, pins, doors, outdoor }: { compare?: boolean; review?: boolean; flags?: boolean; start?: boolean; end?: boolean; pins?: boolean; doors?: boolean; outdoor?: boolean }) {
+export function MapLegend({ compare, review, flags, start, end, pins, doors, outdoor, walks }: { compare?: boolean; review?: boolean; flags?: boolean; start?: boolean; end?: boolean; pins?: boolean; doors?: boolean; outdoor?: boolean; walks?: { color: string; label: string }[] }) {
   const line = (color: string, dashed?: boolean) => <Box sx={{ width: 26, height: 0, borderTop: `4px ${dashed ? 'dashed' : 'solid'} ${color}` }} />
   const dot = (color: string, text?: string) => <Box sx={{ width: 18, height: 18, borderRadius: '50%', bgcolor: color, border: '2px solid #FFFFFF', color: '#FFFFFF', fontSize: 10, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{text}</Box>
   const items: [React.ReactNode, string][] = [
     [line(MAIN_COLOR), compare ? 'This walk (the day you picked)' : 'Path walked'],
     ...(compare ? ([[line(COMPARE_COLOR), 'Compared day'], [<Box key="r" sx={{ width: 16, height: 16, borderRadius: '50%', border: `3px solid ${COMPARE_COLOR}` }} />, "Compared day's view shown next to yours"]] as [React.ReactNode, string][]) : []),
+    ...(walks ?? []).map((w) => [line(w.color), `Walk on ${w.label}`] as [React.ReactNode, string]),
+    ...(flags && review ? ([[<Box key="i" sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: S.warning, border: '2px solid #FFFFFF', color: '#FFFFFF', fontWeight: 900, fontSize: 13, display: 'grid', placeItems: 'center' }}>!</Box>, 'Unsure stretch: click for details (red = long)']] as [React.ReactNode, string][]) : []),
     ...(flags ? ([[line(S.warning, true), review ? 'Flagged: position not sure, needs review' : 'Flagged stretch (position not sure)']] as [React.ReactNode, string][]) : []),
     [<Box key="x" sx={{ color: S.danger, fontWeight: 900, fontSize: 18, lineHeight: 1, width: 26, textAlign: 'center' }}>✕</Box>, 'You are here'],
     [<Box key="c" sx={{ width: 0, height: 0, borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderBottom: `16px solid ${alpha(S.danger, 0.45)}`, mx: '3px' }} />, 'Where you are looking'],

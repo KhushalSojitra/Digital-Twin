@@ -190,7 +190,8 @@ export function WalksSetup() {
                   <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
                     <StatusChip label={st.label} color={st.color} />
                     {low > 0 && <NeutralChip label={`${low} s flagged`} />}
-                    {w.pins.length > 0 && <NeutralChip label={`${w.pins.length} known point${w.pins.length > 1 ? 's' : ''}`} />}
+                    {(() => { const n = w.pins.length + (w.known?.length ?? 0); return n > 0 && <NeutralChip label={`${n} known point${n > 1 ? 's' : ''}`} /> })()}
+                    {w.calib && <NeutralChip label="Calibrated" />}
                     {files.some((f) => f.gps) && <Chip size="small" icon={<GpsFixedRoundedIcon />} label="GPS" />}
                   </Stack>
                 )}

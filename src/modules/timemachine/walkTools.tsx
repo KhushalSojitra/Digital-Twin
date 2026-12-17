@@ -210,7 +210,7 @@ export function PathChevrons({ path, i, view, heightM, size, opacity, onGo }: { 
       const ahead = path[j + b.step] ?? c
       const Q = toScreen(c.x + (ahead.x - a.x) * 0.5, c.y + (ahead.y - a.y) * 0.5)
       if (!P || !Q || P.x < -40 || P.x > dim.w + 40 || P.y < 0 || P.y > dim.h + 40) continue
-      icons.push({ key: `${n}-${j}`, j, x: P.x, y: P.y, ang: (Math.atan2(Q.y - P.y, Q.x - P.x) * 180) / Math.PI + 90, s: Math.max(0.4, Math.min(1.2, 3 / d)) })
+      icons.push({ key: `${n}-${j}`, j, x: P.x, y: P.y, ang: (Math.atan2(Q.y - P.y, Q.x - P.x) * 180) / Math.PI + 90, s: Math.max(0.6, Math.min(1.2, 4 / d)) })
     }
   })
   return (

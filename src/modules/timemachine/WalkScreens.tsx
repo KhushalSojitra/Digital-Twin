@@ -265,7 +265,11 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
   // Calibration distance: from the drawing's scale when the drawing has one (vector drawing), else typed in.
   const hasScale = !drawing.src
   const m = Number(metres)
-  const calOk = !!(vA && vB && dA && dB && m > 0.2)
+  const [camH] = useTmSetting('walk.cameraHeightM', 1.7)
+  // Sanity check (Calibration page, step 5): video A–B and drawing A–B must roughly agree.
+  const calFactor = vA && vB && m > 0.2 ? calibScale({ video: [vA, vB], drawing: [{ x: 0, y: 0 }, { x: 0, y: 0 }], metres: m }, camH) : 1
+  const calMismatch = calFactor > 1.35 || calFactor < 0.75
+  const calOk = !!(vA && vB && dA && dB && m > 0.2) && !calMismatch
   const calib: Calibration | undefined = calOk && !skipCal ? { video: [vA!, vB!], drawing: [dA!, dB!], metres: m } : undefined
   const calFrame = atSecond(calT)
   const tapVideo = (d: Dir) => { const p = { t: Math.round(calT), ...d }; if (!vA || (vA && vB)) { setVA(p); setVB(null) } else setVB(p) }
@@ -395,12 +399,17 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
           icon: <StraightenRoundedIcon />,
           info: "Pick two wall corners visible in the video (where wall meets floor, within a few metres). Click them in the video as A and B, then the same two on the drawing. The distance comes from the drawing's dimensions and can be corrected. It sets the scale for measuring and for the path. Moving the video clears the video corners.",
           ready: skipCal || calOk,
-          hint: 'Mark A and B in the video and on the drawing, or skip',
+          hint: calMismatch && dA && dB ? 'A–B in the video and on the drawing don\'t match' : 'Mark A and B in the video and on the drawing, or skip',
           content: (
             <Stack spacing={1}>
               <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <StatusChip label={vA && vB ? 'Video: A and B marked' : vA ? 'Video: click B' : 'Video: click A'} color={vA && vB ? S.success : CAL_COLOR} />
                 <StatusChip label={dA && dB ? 'Drawing: A and B marked' : dA ? 'Drawing: click B' : 'Drawing: click A'} color={dA && dB ? S.success : CAL_COLOR} />
+                {vA && vB && dA && dB && calMismatch && !skipCal && (
+                  <Tooltip title={`The two corners look ${calFactor > 1 ? 'much closer together' : 'much further apart'} in the video than on the drawing (×${calFactor.toFixed(1)}). Check you clicked the same two corners, where wall meets floor, close to the camera.`}>
+                    <Chip size="small" color="error" icon={<WarningAmberRoundedIcon />} label={`Doesn't match ×${calFactor.toFixed(1)}`} />
+                  </Tooltip>
+                )}
                 <TextField size="small" label="Real distance A–B" value={metres} onChange={(e) => setMetres(e.target.value)} disabled={skipCal} slotProps={{ input: { endAdornment: <Typography variant="caption">m</Typography> } }} sx={{ width: 240 }} />
                 <Box sx={{ flex: 1 }} />
                 <Stack direction="row" sx={{ alignItems: 'center' }}>
@@ -638,7 +647,7 @@ export function WalkthroughScreen() {
         right={
           <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
             <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>
-              <TmViewer src={lt ? pictureAt(lt.x, lt.y) : pictureAt(truth.x, truth.y)} filter={dateLook(lp ? lp.w.at : walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? `${lp.w.id}-${lp.q!.i}` : pictureAt(truth.x, truth.y)}
+              <TmViewer src={lt ? pictureAt(lt.x, lt.y) : pictureAt(truth.x, truth.y)} filter={dateLook(lp ? lp.w.at : walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? 'lapse' : pictureAt(truth.x, truth.y)}
                 info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <><strong>{fmtAt(walk.at)}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}<br />{fmtSec(p.t)} · {k + 1} / {path.length}</>}
                 overlay={lapse ? undefined : measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathChevrons path={path} i={k} view={view} heightM={camH} size={arrowSize} opacity={arrowOpacity} onGo={(j) => go(j)} />} />
             </Box>

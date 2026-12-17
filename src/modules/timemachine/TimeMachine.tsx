@@ -1,4 +1,6 @@
-import { Box, Stack } from '@mui/material'
+import { useState } from 'react'
+import { Box, Dialog, DialogContent, DialogTitle, IconButton, Stack, Tooltip, Typography } from '@mui/material'
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import SettingsSuggestRoundedIcon from '@mui/icons-material/SettingsSuggestRounded'
 import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded'
@@ -11,12 +13,28 @@ import { WalkSettings, WalkthroughScreen, WalksSetup } from './WalkScreens'
 
 function Shell<T extends string>({ title, icon, kind, tabs, tab, setTab, children }: { title: string; icon: ReactElement; kind: string; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; children: ReactNode }) {
   const current = tabs.find((t) => t.value === tab) ?? tabs[0]
+  const [settings, setSettings] = useState(false)
   return (
     <Box sx={{ height: '100%', overflow: 'auto', px: { xs: 1.5, md: 2.5 }, py: { xs: 1.5, md: 2 } }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
         <PageHeader icon={icon} trail={[title, current.label]} pageIcon={current.icon} />
-        <NeutralChip label={kind} />
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <NeutralChip label={kind} />
+          <Tooltip title="Settings">
+            <IconButton aria-label="Settings" onClick={() => setSettings(true)}><SettingsOutlinedIcon /></IconButton>
+          </Tooltip>
+        </Stack>
       </Stack>
+      <Dialog open={settings} onClose={() => setSettings(false)} maxWidth="md" fullWidth>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <SettingsOutlinedIcon />
+          <Typography variant="h6" sx={{ flex: 1 }}>Time Machine settings</Typography>
+          <IconButton aria-label="Close settings" onClick={() => setSettings(false)}><CloseRoundedIcon /></IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <WalkSettings />
+        </DialogContent>
+      </Dialog>
       <IconTabs value={tab} onChange={setTab} items={tabs} />
       {children}
     </Box>
@@ -41,20 +59,16 @@ export default function TimeMachine() {
 
 /* ---------------------------------------------------------------- Configuration */
 
-type SetupTab = 'walks' | 'settings'
-const SETUP_TABS: IconTabItem<SetupTab>[] = [
-  { value: 'walks', label: 'Walks', icon: <VideoFileOutlinedIcon /> },
-  { value: 'settings', label: 'Settings', icon: <SettingsOutlinedIcon /> },
-]
+type SetupTab = 'walks'
+const SETUP_TABS: IconTabItem<SetupTab>[] = [{ value: 'walks', label: 'Walks', icon: <VideoFileOutlinedIcon /> }]
 const isSetupTab = (v: SetupTab) => SETUP_TABS.some((t) => t.value === v)
 
 /** Time Machine Setup (moving 360 camera): drawing + video + start point → path task → review → publish. */
 export function TimeMachineSetup() {
-  const [tab, setTab] = usePreference<SetupTab>('tm.walk.setup.tab', 'walks', isSetupTab)
+  const [tab, setTab] = usePreference<SetupTab>('tm.walk.setup.tab2', 'walks', isSetupTab)
   return (
     <Shell title="Time Machine Setup" icon={<SettingsSuggestRoundedIcon />} kind="Configuration" tabs={SETUP_TABS} tab={tab} setTab={setTab}>
       {tab === 'walks' && <WalksSetup />}
-      {tab === 'settings' && <WalkSettings />}
     </Shell>
   )
 }

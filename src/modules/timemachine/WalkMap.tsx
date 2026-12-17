@@ -1,4 +1,5 @@
-import { useRef, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import CenterFocusStrongRoundedIcon from '@mui/icons-material/CenterFocusStrongRounded'
 import type React from 'react'
 import { Box, IconButton, Stack, Tooltip, Typography, alpha, useTheme } from '@mui/material'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -32,11 +33,15 @@ export function WalkMap({
   mode3d,
   pending,
   showDots = true,
+  dotEvery = 1,
   cover,
   path2,
   at2,
   visited,
+  marks,
 }: {
+  /** Labelled points, e.g. the calibration corners A and B. */
+  marks?: { x: number; y: number; label: string; color: string }[]
   /** Walk summary: rooms the walk entered are tinted green, rooms it missed are hatched. */
   visited?: string[]
   /** Compare: the other day's path, drawn in a second colour, and where that day's view is. */
@@ -58,10 +63,53 @@ export function WalkMap({
   /** A point being placed (shown as a pulsing ring). */
   pending?: { x: number; y: number; color: string }
   showDots?: boolean
+  /** One dot every this many seconds of video (setting). */
+  dotEvery?: number
 }) {
   const th = useTheme()
   const ink = th.palette.text.primary
   const ref = useRef<SVGSVGElement>(null)
+  // Zoom (mouse wheel) and pan (drag) on the flat drawing (Sir, video 03).
+  const FULL = { x: 0, y: 0, w: 1000, h: 600 }
+  const [vb, setVb] = useState(FULL)
+  const vbRef = useRef(vb)
+  vbRef.current = vb
+  const dragged = useRef(false)
+  const flat = !(mode3d && at)
+  useEffect(() => {
+    const svg = ref.current
+    if (!svg || !flat) return
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = svg.getBoundingClientRect()
+      const v = vbRef.current
+      const k = e.deltaY > 0 ? 1.15 : 1 / 1.15
+      const w = Math.min(1000, Math.max(120, v.w * k))
+      const h = (w * 600) / 1000
+      const fx = (e.clientX - r.left) / r.width
+      const fy = (e.clientY - r.top) / r.height
+      setVb({ x: v.x + (v.w - w) * fx, y: v.y + (v.h - h) * fy, w, h })
+    }
+    svg.addEventListener('wheel', wheel, { passive: false })
+    return () => svg.removeEventListener('wheel', wheel)
+  }, [flat])
+  const startPan = (e: React.PointerEvent) => {
+    if (!flat || e.button !== 0) return
+    const svg = ref.current!
+    const r = svg.getBoundingClientRect()
+    const start = { x: e.clientX, y: e.clientY, v: vbRef.current }
+    dragged.current = false
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - start.x
+      const dy = ev.clientY - start.y
+      if (!dragged.current && Math.hypot(dx, dy) < 5) return
+      dragged.current = true
+      setVb({ ...start.v, x: start.v.x - (dx / r.width) * start.v.w, y: start.v.y - (dy / r.height) * start.v.h })
+    }
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   const toPlan = (e: MouseEvent) => {
     const svg = ref.current
     const g = svg?.querySelector('g[data-plan]') as SVGGElement | null
@@ -73,6 +121,7 @@ export function WalkMap({
     return pt.matrixTransform(m.inverse())
   }
   const click = (e: MouseEvent) => {
+    if (dragged.current) { dragged.current = false; return }
     const p = toPlan(e)
     if (!p) return
     if (onMapClick) return onMapClick(Math.round(p.x), Math.round(p.y))
@@ -94,10 +143,18 @@ export function WalkMap({
   const view3d = mode3d && at
   const planTransform = view3d ? `translate(500 380) scale(1.7) rotate(${-(yaw ?? 0)}) translate(${-at.x} ${-at.y})` : undefined
   return (
-    <div style={{ width: '100%', height: '100%', perspective: view3d ? 900 : undefined, overflow: 'hidden' }}>
+    <div style={{ width: '100%', height: '100%', perspective: view3d ? 900 : undefined, overflow: 'hidden', position: 'relative' }}>
+      {flat && vb.w < 1000 && (
+        <Tooltip title="Fit the whole drawing">
+          <IconButton aria-label="Fit the whole drawing" size="small" onClick={() => setVb(FULL)} sx={{ position: 'absolute', left: 8, top: 8, zIndex: 2, bgcolor: 'rgba(5,8,11,0.65)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(5,8,11,0.85)' } }}>
+            <CenterFocusStrongRoundedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
       <svg
         ref={ref}
-        viewBox="0 0 1000 600"
+        onPointerDown={startPan}
+        viewBox={view3d ? '0 0 1000 600' : `${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         width="100%"
         height="100%"
         role="img"
@@ -129,7 +186,7 @@ export function WalkMap({
           ))}
           {path2 && <polyline points={path2.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={COMPARE_COLOR} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" strokeOpacity={0.9} />}
           {path2 && showDots && path2.map((p) => <circle key={`c${p.i}`} cx={p.x} cy={p.y} r={3.5} fill={COMPARE_COLOR} stroke="#FFFFFF" strokeWidth={1} />)}
-          {showDots && path?.map((p, n) => <circle key={p.i} cx={p.x} cy={p.y} r={4.5} fill={cover ? (cover[n] ? S.success : '#8A94A0') : p.conf < 0.6 ? S.warning : '#7C4DFF'} stroke="#FFFFFF" strokeWidth={1.5} />)}
+          {showDots && path?.map((p, n) => (n % Math.max(1, Math.round(dotEvery)) !== 0 && n !== path.length - 1 ? null : <circle key={p.i} cx={p.x} cy={p.y} r={4.5} fill={cover ? (cover[n] ? S.success : '#8A94A0') : p.conf < 0.6 ? S.warning : '#7C4DFF'} stroke="#FFFFFF" strokeWidth={1.5} />))}
           {pins?.map((p) => (
             <g key={p.t} transform={`translate(${p.x} ${p.y})`}>
               <path d="M0 0 C-10 -14 -14 -20 -14 -28 A14 14 0 1 1 14 -28 C14 -20 10 -14 0 0 Z" fill={S.info} stroke="#FFFFFF" strokeWidth={2} />
@@ -148,6 +205,13 @@ export function WalkMap({
               <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={700}>E</text>
             </g>
           )}
+          {marks?.map((m) => (
+            <g key={m.label} transform={`translate(${m.x} ${m.y})`}>
+              <circle r={14} fill={m.color} stroke="#FFFFFF" strokeWidth={3} />
+              <text y={5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={800}>{m.label}</text>
+            </g>
+          ))}
+          {marks && marks.length === 2 && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={3} strokeDasharray="8 6" />}
           {pending && (
             <circle cx={pending.x} cy={pending.y} r={18} fill="none" stroke={pending.color} strokeWidth={4}>
               <animate attributeName="r" values="12;24;12" dur="1.4s" repeatCount="indefinite" />
@@ -163,7 +227,7 @@ export function WalkMap({
           )}
         </g>
         {!view3d && (
-          <g transform="translate(960 60)" fill={ink} fillOpacity={0.7}>
+          <g transform={`translate(${vb.x + vb.w * 0.96} ${vb.y + vb.h * 0.1}) scale(${vb.w / 1000})`} fill={ink} fillOpacity={0.7}>
             <path d="M0 -24 L9 8 L0 2 L-9 8 Z" />
             <text y={28} textAnchor="middle" fontSize={18} fontWeight={700}>N</text>
           </g>
@@ -185,7 +249,7 @@ export function MapLegend({ compare, review, flags, start, end, pins, doors, out
     [<Box key="c" sx={{ width: 0, height: 0, borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderBottom: `16px solid ${alpha(S.danger, 0.45)}`, mx: '3px' }} />, 'Where you are looking'],
     ...(start ? ([[dot(S.success, 'S'), 'Start point (marked after the walk)']] as [React.ReactNode, string][]) : []),
     ...(end ? ([[dot(S.danger, 'E'), 'End point']] as [React.ReactNode, string][]) : []),
-    ...(pins ? ([[<Box key="p" sx={{ width: 14, height: 18, borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)', bgcolor: S.info, mx: '6px' }} />, 'Known point added in review']] as [React.ReactNode, string][]) : []),
+    ...(pins ? ([[<Box key="p" sx={{ width: 14, height: 18, borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)', bgcolor: S.info, mx: '6px' }} />, 'Known point (where the walker was at a moment of the video)']] as [React.ReactNode, string][]) : []),
     ...(doors ? ([[line(DOOR_COLOR), 'Door or opening (used to anchor the path)']] as [React.ReactNode, string][]) : []),
     ...(outdoor ? ([[<Box key="o" sx={{ width: 26, height: 14, border: `2px dashed ${alpha(S.success, 0.6)}`, bgcolor: alpha(S.success, 0.1) }} />, 'Outdoor area']] as [React.ReactNode, string][]) : []),
   ]

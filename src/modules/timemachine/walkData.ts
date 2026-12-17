@@ -138,14 +138,29 @@ export interface VideoFile {
   walkId?: string
 }
 
+/** A direction inside the 360 picture at one moment of the video (unit vector, y up). */
+export interface VideoDir { t: number; X: number; Y: number; Z: number }
+
+/**
+ * Calibration (Sir, video 02): two wall corners clicked in the video and the same two corners on the
+ * drawing, with their real distance (from the drawing's dimensions, editable). It sets the scale for
+ * every measurement taken later on this walk.
+ */
+export interface Calibration { video: [VideoDir, VideoDir]; drawing: [{ x: number; y: number }, { x: number; y: number }]; metres: number }
+
 export type WalkStatus = 'queued' | 'processing' | 'review' | 'published' | 'failed'
 export interface Walk {
   id: string
   drawingId: string
   files: string[]
   at: string
-  start: KnownPoint
+  /** Where the walk started, if the office knows it. Optional: known points can replace it. */
+  start?: KnownPoint
   end?: KnownPoint
+  /** Known points marked before processing (at least one of start / end / known points is required). */
+  known?: KnownPoint[]
+  calib?: Calibration
+  /** Known points added in review. */
   pins: KnownPoint[]
   status: WalkStatus
   progress: number
@@ -157,7 +172,7 @@ export interface Walk {
 
 interface State { drawings: WalkDrawing[]; files: VideoFile[]; walks: Walk[] }
 
-const KEY = 'tm.walks.v2'
+const KEY = 'tm.walks.v3'
 const listeners = new Set<() => void>()
 const now = () => new Date().toISOString().slice(0, 16)
 
@@ -172,10 +187,14 @@ function seed(): State {
   ]
   const startPin: KnownPoint = { t: 0, x: TRUE_PATH[0].x, y: TRUE_PATH[0].y }
   const w1base = computedPath(1)
+  // Sample calibration: two corners 1.25 m apart, seen from a camera really at 1.8 m (setting says 1.7 m).
+  const dir = (x: number, z: number, h = 1.8): VideoDir => { const n = Math.hypot(x, h, z); return { t: 12, X: x / n, Y: -h / n, Z: z / n } }
+  const calib: Calibration = { video: [dir(-0.6, 2.2), dir(0.65, 2.2)], drawing: [{ x: 260, y: 40 }, { x: 310, y: 40 }], metres: 1.25 }
+  const knownW2: KnownPoint[] = [{ t: 10, x: atSecond(10).x, y: atSecond(10).y }, { t: 48, x: atSecond(48).x, y: atSecond(48).y }]
   const walks: Walk[] = [
     { id: 'w0', drawingId: 'V1', files: ['f0'], at: '2026-12-05T09:40', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(4, [0, 34]), createdAt: '2026-12-05T12:10', range: [0, 34] },
-    { id: 'w1', drawingId: 'V1', files: ['f1'], at: '2026-12-10T09:15', start: startPin, pins: [{ t: 65, x: atSecond(65).x, y: atSecond(65).y }], status: 'published', progress: 100, base: w1base, createdAt: '2026-12-10T11:02' },
-    { id: 'w2', drawingId: 'V1', files: ['f2'], at: '2026-12-12T09:31', start: startPin, pins: [], status: 'review', progress: 100, base: computedPath(2), createdAt: '2026-12-12T11:40' },
+    { id: 'w1', drawingId: 'V1', files: ['f1'], at: '2026-12-10T09:15', start: startPin, calib, pins: [{ t: 65, x: atSecond(65).x, y: atSecond(65).y }], status: 'published', progress: 100, base: w1base, createdAt: '2026-12-10T11:02' },
+    { id: 'w2', drawingId: 'V1', files: ['f2'], at: '2026-12-12T09:31', known: knownW2, calib, pins: [], status: 'review', progress: 100, base: computedPath(2), createdAt: '2026-12-12T11:40' },
   ]
   return { drawings: [SAMPLE_DRAWING], files, walks }
 }
@@ -267,10 +286,10 @@ export const walkActions = {
     emit({ ...state, files: state.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) })
   },
   /** Start processing: becomes a task in the list. */
-  createWalk(drawingId: string, fileIds: string[], start: KnownPoint, end?: KnownPoint) {
+  createWalk(drawingId: string, fileIds: string[], marks: { start?: KnownPoint; end?: KnownPoint; known: KnownPoint[] }, calib?: Calibration) {
     const id = `w${Date.now().toString(36)}`
     const first = state.files.filter((f) => fileIds.includes(f.id)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))[0]
-    const walk: Walk = { id, drawingId, files: fileIds, at: first?.at ?? now(), start, end, pins: [], status: 'queued', progress: 0, base: [], createdAt: now() }
+    const walk: Walk = { id, drawingId, files: fileIds, at: first?.at ?? now(), start: marks.start, end: marks.end, known: marks.known, calib, pins: [], status: 'queued', progress: 0, base: [], createdAt: now() }
     emit({ ...state, walks: [walk, ...state.walks], files: state.files.map((f) => (fileIds.includes(f.id) ? { ...f, walkId: id } : f)) })
     ensureTimer()
     return id
@@ -294,7 +313,45 @@ export const walkActions = {
 
 /** The path as shown: computed path + start/end + known points. */
 export function walkPath(w: Walk): PathPoint[] {
-  return applyKnownPoints(w.base, [w.start, ...(w.end ? [w.end] : []), ...w.pins])
+  return applyKnownPoints(w.base, walkMarks(w))
+}
+/** Every point a person fixed on the drawing: start, end, known points before processing, known points from review. */
+export const walkMarks = (w: Walk): KnownPoint[] => [...(w.start ? [w.start] : []), ...(w.end ? [w.end] : []), ...(w.known ?? []), ...w.pins]
+
+/** Video folder (Settings): where automatic uploads and manual transfers land. The server lists it. */
+export const DEFAULT_VIDEO_FOLDER = '\\\\omnieye-server\\walks\\incoming'
+
+/** Where a received video stands. */
+export function fileState(f: VideoFile, walks: Walk[]): { label: string; done: boolean } {
+  const w = f.walkId ? walks.find((x) => x.id === f.walkId) : undefined
+  if (!w) return { label: 'Not processed', done: false }
+  if (w.status === 'published') return { label: 'Processed · published', done: true }
+  if (w.status === 'review') return { label: 'Processed · needs review', done: true }
+  if (w.status === 'failed') return { label: 'Failed', done: false }
+  return { label: 'Processing', done: false }
+}
+
+/* ------------------------------------------------------------------ calibration and measuring */
+
+/** Where a direction in the 360 picture meets the floor, given the camera height. Null above the horizon. */
+export function floorPoint(d: { X: number; Y: number; Z: number }, heightM: number) {
+  if (d.Y > -0.05) return null
+  const k = -heightM / d.Y
+  return { x: d.X * k, z: d.Z * k }
+}
+
+/**
+ * Scale factor from calibration: real distance ÷ distance measured with the nominal camera height.
+ * Demo stand-in for the real thing, where the calibration pair sets the scale of the 3D reconstruction.
+ * 1 = no correction (no calibration, or the corners were not on the floor).
+ */
+export function calibScale(c: Calibration | undefined, heightM: number) {
+  if (!c) return 1
+  const a = floorPoint(c.video[0], heightM)
+  const b = floorPoint(c.video[1], heightM)
+  if (!a || !b) return 1
+  const measured = Math.hypot(a.x - b.x, a.z - b.z)
+  return measured > 0.05 ? c.metres / measured : 1
 }
 
 export const cameraName = (serial: string) => WALK_CAMERAS[serial] ?? (serial ? `Camera ${serial}` : 'Unknown camera')

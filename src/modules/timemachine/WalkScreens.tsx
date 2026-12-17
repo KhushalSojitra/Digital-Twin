@@ -497,7 +497,8 @@ export function WalkthroughScreen() {
   const path2 = useMemo(() => (other ? walkPath(other) : []), [other])
   const [radius] = useTmSetting('walk.radiusM', 0.5)
   const [i, setI] = useState(0)
-  const [view, setView] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
+  // Start looking the way the walker went.
+  const [view, setView] = useState<View>(() => ({ yaw: (published.at(-1) && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
   const [view2, setView2] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
   const [locked, setLocked] = useState(true)
   const [playing, setPlaying] = useState(false)
@@ -558,7 +559,7 @@ export function WalkthroughScreen() {
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: MAIN_COLOR }} />
-        <RecordingDatePicker title="Walk" value={walk.at.slice(0, 10)} days={days} onChange={(d) => { const w = walkOnDay(d); if (w) { setWid(w.id); setI(0); setPlaying(false); if (cid === w.id) setCid(null) } }} />
+        <RecordingDatePicker title="Walk" value={walk.at.slice(0, 10)} days={days} onChange={(d) => { const w = walkOnDay(d); if (w) { setWid(w.id); setI(0); setView((v) => ({ ...v, yaw: walkPath(w)[0]?.heading ?? v.yaw })); setPlaying(false); if (cid === w.id) setCid(null) } }} />
         {other && (
           <>
             <Typography variant="body2" color="text.secondary">compared with</Typography>

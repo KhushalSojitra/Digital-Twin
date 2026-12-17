@@ -195,22 +195,22 @@ export function PathChevrons({ path, i, view, heightM, size, opacity, onGo }: { 
   }
   const icons: { key: string; j: number; x: number; y: number; ang: number; s: number }[] = []
   branches.forEach((b, n) => {
-    // Arrows at about 1.2, 2.4 and 3.6 m along this branch.
+    // Arrows about every 1.5 m from 2.5 m to 6 m along this branch (closer ones sit below the picture at eye level).
     let travelled = 0
-    let next = 1.2
-    for (let j = b.from + b.step; j >= 0 && j < path.length && next <= 3.7; j += b.step) {
+    let next = 2.5
+    for (let j = b.from + b.step; j >= 0 && j < path.length && next <= 6.1; j += b.step) {
       const a = path[j - b.step]
       const c = path[j]
       travelled += Math.hypot(c.x - a.x, c.y - a.y) / UNITS_PER_M
       if (travelled < next) continue
-      next += 1.2
+      next += 1.5
       const d = Math.hypot(c.x - here.x, c.y - here.y) / UNITS_PER_M
       if (d < 0.6) continue
       const P = toScreen(c.x, c.y)
       const ahead = path[j + b.step] ?? c
       const Q = toScreen(c.x + (ahead.x - a.x) * 0.5, c.y + (ahead.y - a.y) * 0.5)
       if (!P || !Q || P.x < -40 || P.x > dim.w + 40 || P.y < 0 || P.y > dim.h + 40) continue
-      icons.push({ key: `${n}-${j}`, j, x: P.x, y: P.y, ang: (Math.atan2(Q.y - P.y, Q.x - P.x) * 180) / Math.PI + 90, s: Math.max(0.45, Math.min(1.3, 2 / d)) })
+      icons.push({ key: `${n}-${j}`, j, x: P.x, y: P.y, ang: (Math.atan2(Q.y - P.y, Q.x - P.x) * 180) / Math.PI + 90, s: Math.max(0.4, Math.min(1.2, 3 / d)) })
     }
   })
   return (

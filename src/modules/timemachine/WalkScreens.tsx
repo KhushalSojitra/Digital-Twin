@@ -510,7 +510,7 @@ export function WalkthroughScreen() {
   const [measuring, setMeasuring] = useState(false)
   const [dotEvery] = useTmSetting('walk.dotEvery', 1)
   const [arrowSize] = useTmSetting('walk.arrowSize', 54)
-  const [arrowOpacity] = useTmSetting('walk.arrowOpacity', 60)
+  const [arrowOpacity] = useTmSetting('walk.arrowOpacity', 80)
   // Time-lapse (Sir, video 10): every walk on this drawing with a view within the same-spot radius of here.
   const [lapse, setLapse] = useState(false)
   const [li, setLi] = useState(0)
@@ -637,7 +637,7 @@ const WALK_SETTINGS: { key: string; label: string; info: string; min: number; ma
   { key: 'walk.splitMax', label: 'Splitter: largest map width', info: 'How wide the drawing side can be dragged (Sir: 90, 95 or 100%).', min: 70, max: 100, step: 5, def: 90, unit: '%', live: true },
   { key: 'walk.dotEvery', label: 'Path dots: one every', info: 'A dot on the drawing for every this many seconds of video. Each dot is a 360 view you can click (Sir, video 04).', min: 1, max: 10, step: 1, def: 1, unit: 's', live: true },
   { key: 'walk.arrowSize', label: 'Arrows in the view: size', info: 'Size of the Street View arrows in the 360 view (Sir, video 05).', min: 32, max: 90, step: 2, def: 54, unit: 'px', live: true },
-  { key: 'walk.arrowOpacity', label: 'Arrows in the view: opacity', info: 'How see-through the arrows are.', min: 20, max: 100, step: 5, def: 60, unit: '%', live: true },
+  { key: 'walk.arrowOpacity', label: 'Arrows in the view: opacity', info: 'How see-through the arrows are.', min: 20, max: 100, step: 5, def: 80, unit: '%', live: true },
   { key: 'walk.lapseSeconds', label: 'Time-lapse: time per date', info: 'How long each date stays on screen when a time-lapse plays (Sir, video 10). ', min: 0.5, max: 5, step: 0.5, def: 1, unit: 's', live: true },
   { key: 'walk.cameraHeightM', label: 'Camera height (floor measuring)', info: 'Height of the camera above the floor, used by the rough floor measuring tool. Helmet camera on an average person: about 1.7 m. A 10 cm error here gives about a 6% error in every measurement.', min: 1.2, max: 2.2, step: 0.05, def: 1.7, unit: 'm', live: true },
   { key: 'walk.radiusM', label: 'Same-spot radius (compare, time-lapse)', info: "Views from two walks count as the same spot only if they are this close (Sir: 0.3 / 0.5 / 1 m). Too small hides real overlaps (paths agree to about 0.6–1 m locally); too big can pair views from both sides of a wall.", min: 0.3, max: 2, step: 0.1, def: 0.5, unit: 'm', live: true },

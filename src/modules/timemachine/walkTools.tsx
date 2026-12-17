@@ -217,8 +217,8 @@ export function PathChevrons({ path, i, view, heightM, size, opacity, onGo }: { 
     <Box ref={box} sx={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none', overflow: 'hidden' }}>
       {icons.map((c) => (
         <Box key={c.key} component="button" aria-label={`Go to view at ${Math.round(path[c.j].t)} s`} onClick={() => onGo(c.j)}
-          sx={{ pointerEvents: 'auto', position: 'absolute', left: c.x, top: c.y, width: size * c.s, height: size * c.s, p: 0, border: 0, background: 'none', cursor: 'pointer', transform: `translate(-50%, -50%) rotate(${c.ang}deg) scaleY(0.75)`, opacity: opacity / 100, filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.7))', '&:hover': { opacity: 1 } }}>
-          <svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M12 3 L21 16 L12 11.5 L3 16 Z" fill="#F4F7FA" /></svg>
+          sx={{ pointerEvents: 'auto', position: 'absolute', left: c.x, top: c.y, width: size * c.s, height: size * c.s, p: 0, border: 0, background: 'none', cursor: 'pointer', transform: `translate(-50%, -50%) rotate(${c.ang}deg) scaleY(0.75)`, opacity: opacity / 100, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))', '&:hover': { opacity: 1 } }}>
+          <svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M12 3 L21 16 L12 11.5 L3 16 Z" fill="#F4F7FA" stroke="rgba(5,8,11,0.55)" strokeWidth={1.2} strokeLinejoin="round" /></svg>
         </Box>
       ))}
     </Box>

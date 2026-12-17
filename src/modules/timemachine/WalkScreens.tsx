@@ -236,6 +236,10 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
   const drawRef = useRef<HTMLInputElement>(null)
   const videoRef = useRef<HTMLInputElement>(null)
   const drawing = s.drawings.find((d) => d.id === drawingId) ?? s.drawings[0]
+  // Every drawing already in the system, most recently walked first; new uploads (no walks yet) on top.
+  const drawingsByUse = s.drawings
+    .map((d) => { const ws = s.walks.filter((w) => w.drawingId === d.id); return { d, n: ws.length, last: ws.map((w) => w.at).sort().at(-1) } })
+    .sort((a, b) => (a.n === 0 ? -1 : b.n === 0 ? 1 : (b.last ?? '').localeCompare(a.last ?? '')))
   const [filter, setFilter] = useState<'all' | 'todo' | 'done'>('todo')
   const [folderOpen, setFolderOpen] = useState(false)
   const states = s.files.map((f) => ({ f, st: fileState(f, s.walks) }))
@@ -285,7 +289,7 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
           content: (
             <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'stretch' }}>
               <Stack spacing={1.5} sx={{ flex: '1 1 260px', maxWidth: 360 }}>
-                {s.drawings.map((d) => <OptionCard key={d.id} icon={<PictureAsPdfOutlinedIcon />} title={d.name} text={d.src ? 'Uploaded' : 'Sample'} selected={drawing?.id === d.id} onClick={() => setDrawingId(d.id)} />)}
+                {drawingsByUse.map(({ d, n, last }) => <OptionCard key={d.id} icon={<PictureAsPdfOutlinedIcon />} title={d.name} text={n ? `${n} walk${n > 1 ? 's' : ''} · last ${fmtAt(last!).split(',')[0]}` : 'No walks yet'} selected={drawing?.id === d.id} onClick={() => setDrawingId(d.id)} />)}
                 <Button variant="outlined" startIcon={<UploadFileRoundedIcon />} disabled={uploading} onClick={() => drawRef.current?.click()} sx={{ height: 56 }}>{uploading ? 'Reading the file…' : 'Upload a drawing'}</Button>
                 <input ref={drawRef} hidden type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadDrawing(f); e.target.value = '' }} />
               </Stack>

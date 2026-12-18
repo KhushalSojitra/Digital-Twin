@@ -234,6 +234,8 @@ interface ViewerProps {
   overlay?: ReactNode
   /** Changing this replays the arrival fade (Street View style, 945z). */
   fadeKey?: string
+  /** Show the snapshot button (default on). */
+  snapshot?: boolean
   corner?: ReactNode
 }
 
@@ -241,7 +243,7 @@ interface ViewerProps {
  * The one 360 viewer used by every Time Machine screen (592i / 991z): the app's PanoramaViewer plus the
  * same toolbar everywhere — zoom, first-person / equirectangular, snapshot, info, full screen.
  */
-export function TmViewer({ src, filter, view, onViewChange, info, height = 440, arrows = [], overlay, fadeKey, corner }: ViewerProps) {
+export function TmViewer({ src, filter, view, onViewChange, info, height = 440, arrows = [], overlay, fadeKey, corner, snapshot: showSnapshot = true }: ViewerProps) {
   const host = useRef<HTMLDivElement>(null)
   const api = useRef<ViewerApi | null>(null)
   const [flat, setFlat] = useState(false)
@@ -292,7 +294,7 @@ export function TmViewer({ src, filter, view, onViewChange, info, height = 440, 
         {tool('Zoom in', <ZoomInRoundedIcon fontSize="small" />, () => zoom(-5))}
         {tool('Zoom out', <ZoomOutRoundedIcon fontSize="small" />, () => zoom(5))}
         {tool(flat ? 'First-person view' : 'Equirectangular view', flat ? <ThreeSixtyRoundedIcon fontSize="small" /> : <PanoramaRoundedIcon fontSize="small" />, () => setFlat((f) => !f), flat)}
-        {tool('Snapshot', <PhotoCameraOutlinedIcon fontSize="small" />, snapshot)}
+        {showSnapshot && tool('Snapshot', <PhotoCameraOutlinedIcon fontSize="small" />, snapshot)}
         {tool('Info', <InfoOutlinedIcon fontSize="small" />, () => setShowInfo((s) => !s), showInfo)}
         {tool('Full screen (Esc or double-click to exit)', <FullscreenRoundedIcon fontSize="small" />, () => void host.current?.requestFullscreen?.())}
       </Stack>

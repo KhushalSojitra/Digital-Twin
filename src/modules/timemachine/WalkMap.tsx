@@ -43,7 +43,13 @@ export function WalkMap({
   issues,
   onIssueClick,
   startHeading,
+  onStartHeadingChange,
+  onMarkDrag,
 }: {
+  /** Drag the start arrow to set the walking direction. */
+  onStartHeadingChange?: (deg: number) => void
+  /** Drag a labelled mark (e.g. calibration A or B) to correct it. */
+  onMarkDrag?: (label: string, x: number, y: number) => void
   /** Other walks on this drawing, each in its own colour, nudged apart so overlapping paths stay visible (Sir, 17 Dec). */
   others?: { id: string; path: PathPoint[]; color: string }[]
   /** Unsure stretches as "!" icons on the drawing; click opens details (Sir, 17 Dec). */
@@ -131,6 +137,15 @@ export function WalkMap({
     pt.y = e.clientY
     return pt.matrixTransform(m.inverse())
   }
+  /** Drag on the plan: calls back with plan coordinates while the pointer moves; the click after it is ignored. */
+  const dragOnPlan = (e: React.PointerEvent, cb: (x: number, y: number) => void) => {
+    e.stopPropagation()
+    e.preventDefault()
+    const move = (ev: PointerEvent) => { const q = toPlan(ev as unknown as MouseEvent); if (q) { dragged.current = true; cb(q.x, q.y) } }
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   const click = (e: MouseEvent) => {
     if (dragged.current) { dragged.current = false; return }
     const p = toPlan(e)
@@ -193,7 +208,7 @@ export function WalkMap({
             </>
           )}
           {others?.map((o, n) => (
-            <polyline key={o.id} transform={`translate(${(n + 1) * 3} ${(n + 1) * 3})`} points={o.path.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={o.color} strokeWidth={3.5} strokeOpacity={0.75} strokeLinejoin="round" strokeLinecap="round" />
+            <polyline key={o.id} transform={`translate(${(n + 1) * 3} ${(n + 1) * 3})`} points={o.path.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={o.color} strokeWidth={3} strokeOpacity={0.28} strokeDasharray="1 0" strokeLinejoin="round" strokeLinecap="round" />
           ))}
           {segs.map((s, i) => (
             <polyline key={i} points={s.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={cover ? (s.low ? '#8A94A0' : S.success) : s.low ? S.warning : '#7C4DFF'} strokeWidth={cover && !s.low ? 8 : s.low ? 6 : 5} strokeDasharray={s.low ? '10 8' : undefined} strokeLinejoin="round" strokeLinecap="round" />
@@ -211,6 +226,10 @@ export function WalkMap({
             <g transform={`translate(${start.x} ${start.y}) rotate(${startHeading})`}>
               <line x1={0} y1={0} x2={0} y2={-46} stroke={S.success} strokeWidth={5} strokeLinecap="round" />
               <path d="M-10 -40 L0 -58 L10 -40 Z" fill={S.success} />
+              {onStartHeadingChange && (
+                <circle cx={0} cy={-52} r={16} fill={S.success} fillOpacity={0.25} stroke={S.success} strokeWidth={2} style={{ cursor: 'grab' }} role="slider" aria-label="Drag to turn the walking direction"
+                  onPointerDown={(e) => dragOnPlan(e, (x, y) => onStartHeadingChange(Math.round(((Math.atan2(x - start.x, -(y - start.y)) * 180) / Math.PI + 360) % 360)))} />
+              )}
             </g>
           )}
           {start && (
@@ -232,13 +251,14 @@ export function WalkMap({
               <text y={7} textAnchor="middle" fill="#FFFFFF" fontSize={22} fontWeight={900}>!</text>
             </g>
           ))}
+          {marks && marks.length === 2 && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={3} strokeDasharray="8 6" />}
           {marks?.map((m) => (
-            <g key={m.label} transform={`translate(${m.x} ${m.y})`}>
+            <g key={m.label} transform={`translate(${m.x} ${m.y})`} style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
               <circle r={14} fill={m.color} stroke="#FFFFFF" strokeWidth={3} />
               <text y={5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={800}>{m.label}</text>
             </g>
           ))}
-          {marks && marks.length === 2 && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={3} strokeDasharray="8 6" />}
+
           {pending && (
             <circle cx={pending.x} cy={pending.y} r={18} fill="none" stroke={pending.color} strokeWidth={4}>
               <animate attributeName="r" values="12;24;12" dur="1.4s" repeatCount="indefinite" />

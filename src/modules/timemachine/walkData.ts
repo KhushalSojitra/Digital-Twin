@@ -175,6 +175,8 @@ export interface Walk {
   calib?: Calibration
   /** Known points added in review. */
   pins: KnownPoint[]
+  /** Known points were changed after processing: offer to process again (the server applies them as anchors). */
+  edited?: boolean
   status: WalkStatus
   progress: number
   base: PathPoint[]
@@ -185,7 +187,7 @@ export interface Walk {
 
 interface State { drawings: WalkDrawing[]; files: VideoFile[]; walks: Walk[] }
 
-const KEY = 'tm.walks.v3'
+const KEY = 'tm.walks.v4'
 const listeners = new Set<() => void>()
 const now = () => new Date().toISOString().slice(0, 16)
 
@@ -197,6 +199,8 @@ function seed(): State {
     { id: 'f3', name: 'VID_20261214_101205_00_240.insv', serial: 'IXSE4R7K9', at: '2026-12-14T10:12', seconds: 70, sizeMB: 820, gps: false, source: 'automatic' },
     { id: 'f4', name: 'VID_20261214_101420_00_241.insv', serial: 'IXSE4R7K9', at: '2026-12-14T10:14', seconds: WALK_SECONDS - 70, sizeMB: 960, gps: false, source: 'automatic' },
     { id: 'f5', name: 'VID_20000101_000312_00_007.insv', serial: 'IXSE4R2A1', at: null, seconds: WALK_SECONDS, sizeMB: 1750, gps: false, source: 'manual' },
+    { id: 'f6', name: 'VID_20261211_100510_00_210.insv', serial: 'IXSE4R7K9', at: '2026-12-11T10:05', seconds: WALK_SECONDS, sizeMB: 1800, gps: false, source: 'automatic', walkId: 'w3' },
+    { id: 'f7', name: 'VID_20261211_152030_00_214.insv', serial: 'IXSE4R2A1', at: '2026-12-11T15:20', seconds: WALK_SECONDS, sizeMB: 1820, gps: false, source: 'automatic', walkId: 'w4' },
   ]
   const startPin: KnownPoint = { t: 0, x: TRUE_PATH[0].x, y: TRUE_PATH[0].y }
   const w1base = computedPath(1)
@@ -208,8 +212,11 @@ function seed(): State {
     { id: 'w0', drawingId: 'V1', files: ['f0'], at: '2026-12-05T09:40', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(4, [0, 34]), createdAt: '2026-12-05T12:10', range: [0, 34] },
     { id: 'w1', drawingId: 'V1', files: ['f1'], at: '2026-12-10T09:15', start: startPin, calib, pins: [{ t: 65, x: atSecond(65).x, y: atSecond(65).y }], status: 'published', progress: 100, base: w1base, createdAt: '2026-12-10T11:02' },
     { id: 'w2', drawingId: 'V1', files: ['f2'], at: '2026-12-12T09:31', known: knownW2, calib, pins: [], status: 'review', progress: 100, base: computedPath(2), createdAt: '2026-12-12T11:40' },
+    // Multi-floor demo: first floor (same sample plan), two walks on one day.
+    { id: 'w3', drawingId: 'V2', files: ['f6'], at: '2026-12-11T10:05', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(5), createdAt: '2026-12-11T12:00' },
+    { id: 'w4', drawingId: 'V2', files: ['f7'], at: '2026-12-11T15:20', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(6), createdAt: '2026-12-11T17:10' },
   ]
-  return { drawings: [SAMPLE_DRAWING], files, walks }
+  return { drawings: [SAMPLE_DRAWING, { ...SAMPLE_DRAWING, id: 'V2', name: 'Villa A · First floor (sample)' }], files, walks }
 }
 
 function load(): State {
@@ -303,15 +310,25 @@ export const walkActions = {
     const id = `w${Date.now().toString(36)}`
     const first = state.files.filter((f) => fileIds.includes(f.id)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))[0]
     const walk: Walk = { id, drawingId, files: fileIds, at: first?.at ?? now(), start: marks.start, end: marks.end, known: marks.known, calib, pins: [], status: 'queued', progress: 0, base: [], createdAt: now() }
-    emit({ ...state, walks: [walk, ...state.walks], files: state.files.map((f) => (fileIds.includes(f.id) ? { ...f, walkId: id } : f)) })
+    // A video already used in another walk (e.g. processed on the wrong drawing) moves to this walk;
+    // an old walk left with no videos is removed.
+    const walks = state.walks
+      .map((w) => (w.files.some((f) => fileIds.includes(f)) ? { ...w, files: w.files.filter((f) => !fileIds.includes(f)) } : w))
+      .filter((w) => w.files.length > 0)
+    emit({ ...state, walks: [walk, ...walks], files: state.files.map((f) => (fileIds.includes(f.id) ? { ...f, walkId: id } : f)) })
     ensureTimer()
     return id
   },
   addPin(walkId: string, pin: KnownPoint) {
-    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, pins: [...w.pins.filter((p) => Math.abs(p.t - pin.t) > 2), pin] } : w)) })
+    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, edited: true, pins: [...w.pins.filter((p) => Math.abs(p.t - pin.t) > 2), pin] } : w)) })
   },
   removePin(walkId: string, t: number) {
-    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, pins: w.pins.filter((p) => p.t !== t) } : w)) })
+    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, edited: true, pins: w.pins.filter((p) => p.t !== t) } : w)) })
+  },
+  /** Process again with the reviewer's known points as anchors (and on another drawing if it was the wrong one). */
+  reprocess(walkId: string, drawingId?: string) {
+    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, drawingId: drawingId ?? w.drawingId, known: [...(w.known ?? []), ...(drawingId && drawingId !== w.drawingId ? [] : w.pins)], pins: [], edited: false, status: 'queued', progress: 0 } : w)) })
+    ensureTimer()
   },
   publish(walkId: string) {
     emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, status: 'published' } : w)) })

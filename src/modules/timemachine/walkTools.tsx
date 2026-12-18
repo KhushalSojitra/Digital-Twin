@@ -46,7 +46,7 @@ export interface TapMark { dir: Dir; label?: string; color?: string }
  * Layer over a 360 viewer. A tap (press without moving) gives the direction tapped; a drag still turns the view.
  * Draws marks, optional lines between them (with labels) and an optional closed shape.
  */
-export function TapOverlay({ view, marks, onTap, lines, closed, segLabels, bar }: { view: View; marks: TapMark[]; onTap?: (d: Dir) => void; lines?: boolean; closed?: boolean; segLabels?: string[]; bar?: ReactNode }) {
+export function TapOverlay({ view, marks, onTap, lines, closed, segLabels, bar, onDragMark }: { view: View; marks: TapMark[]; onTap?: (d: Dir) => void; lines?: boolean; closed?: boolean; segLabels?: string[]; bar?: ReactNode; /** Drag a mark to move it (e.g. calibration A/B). */ onDragMark?: (index: number, d: Dir) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 1, h: 1 })
   useEffect(() => {
@@ -67,7 +67,7 @@ export function TapOverlay({ view, marks, onTap, lines, closed, segLabels, bar }
     const host = box.current?.parentElement
     if (!host) return
     let down: { x: number; y: number } | null = null
-    const onDown = (e: PointerEvent) => { down = (e.target as HTMLElement).closest('[data-tap-bar], button') ? null : { x: e.clientX, y: e.clientY } }
+    const onDown = (e: PointerEvent) => { down = (e.target as Element).closest('[data-tap-bar], button, [data-drag]') ? null : { x: e.clientX, y: e.clientY } }
     const onUp = (e: PointerEvent) => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) tapRef.current(e); down = null }
     host.addEventListener('pointerdown', onDown)
     host.addEventListener('pointerup', onUp)
@@ -99,8 +99,17 @@ export function TapOverlay({ view, marks, onTap, lines, closed, segLabels, bar }
           )
         })}
         {pts.map((p, k) => p && (
-          <g key={k} transform={`translate(${p.x} ${p.y})`}>
-            <circle r={9} fill={marks[k].color ?? COMPARE_COLOR} stroke="#FFFFFF" strokeWidth={2.5} />
+          <g key={k} transform={`translate(${p.x} ${p.y})`} data-drag={onDragMark ? '' : undefined} style={onDragMark ? { pointerEvents: 'auto', cursor: 'grab' } : undefined}
+            onPointerDown={onDragMark ? (e) => {
+              e.stopPropagation()
+              e.preventDefault()
+              const r = box.current!.getBoundingClientRect()
+              const move = (ev: PointerEvent) => onDragMark(k, unproject(((ev.clientX - r.left) / r.width) * 2 - 1, 1 - ((ev.clientY - r.top) / r.height) * 2, view, aspect))
+              const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+              window.addEventListener('pointermove', move)
+              window.addEventListener('pointerup', up)
+            } : undefined}>
+            <circle r={onDragMark ? 11 : 9} fill={marks[k].color ?? COMPARE_COLOR} stroke="#FFFFFF" strokeWidth={2.5} />
             {marks[k].label && <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={800}>{marks[k].label}</text>}
           </g>
         ))}

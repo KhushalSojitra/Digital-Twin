@@ -88,7 +88,7 @@ import {
 } from './walkData'
 
 const S = TOKENS.status
-const SPLIT_H = 'max(420px, calc(100vh - 270px))'
+const SPLIT_H = 'max(400px, calc(100vh - 305px))'
 const VIEW_H = 'max(460px, calc(100vh - 215px))'
 
 const STATUS: Record<WalkStatus, { label: string; color: string; icon: React.ReactElement }> = {
@@ -343,7 +343,7 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
                     const on = drawing?.id === d.id
                     return (
                       <Stack key={d.id} direction="row" component="button" type="button" aria-pressed={on} onClick={() => setDrawingId(d.id)} spacing={1.5}
-                        sx={(t) => ({ alignItems: 'center', p: 1.25, minHeight: 60, textAlign: 'left', font: 'inherit', color: 'text.primary', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, border: `2px solid ${on ? t.palette.primary.main : 'transparent'}`, bgcolor: on ? alpha(t.palette.primary.main, 0.08) : alpha(t.palette.text.primary, 0.04), '&:hover': { borderColor: t.palette.primary.main } })}>
+                        sx={(t) => ({ flexShrink: 0, alignItems: 'center', p: 1.25, minHeight: 60, textAlign: 'left', font: 'inherit', color: 'text.primary', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, border: `2px solid ${on ? t.palette.primary.main : 'transparent'}`, bgcolor: on ? alpha(t.palette.primary.main, 0.08) : alpha(t.palette.text.primary, 0.04), '&:hover': { borderColor: t.palette.primary.main } })}>
                         <Box sx={(t) => ({ width: 36, height: 36, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: on ? t.palette.primary.main : alpha(t.palette.primary.main, 0.1), color: on ? '#FFFFFF' : 'primary.main' })}><PictureAsPdfOutlinedIcon fontSize="small" /></Box>
                         <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>{d.name}</Typography>
                         <Meta icon={<DirectionsWalkRoundedIcon />} label={n ? `${n} walk${n > 1 ? 's' : ''} · last ${fmtAt(last!).split(',')[0]}` : 'No walks yet'} value={n} />
@@ -352,7 +352,7 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
                   })}
                   <Tooltip title={uploading ? 'Reading the file…' : 'Upload a drawing (PDF, PNG, JPG)'}>
                     <Box component="button" type="button" aria-label="Upload a drawing" disabled={uploading} onClick={() => drawRef.current?.click()}
-                      sx={(t) => ({ minHeight: 60, display: 'grid', placeItems: 'center', cursor: 'pointer', font: 'inherit', color: 'primary.main', borderRadius: `${TOKENS.radius.lg}px`, border: `2px dashed ${alpha(t.palette.primary.main, 0.4)}`, bgcolor: 'transparent', '&:hover': { bgcolor: alpha(t.palette.primary.main, 0.06) } })}>
+                      sx={(t) => ({ flexShrink: 0, minHeight: 60, display: 'grid', placeItems: 'center', cursor: 'pointer', font: 'inherit', color: 'primary.main', borderRadius: `${TOKENS.radius.lg}px`, border: `2px dashed ${alpha(t.palette.primary.main, 0.4)}`, bgcolor: 'transparent', '&:hover': { bgcolor: alpha(t.palette.primary.main, 0.06) } })}>
                       {uploading ? <HourglassTopRoundedIcon /> : <UploadFileRoundedIcon />}
                     </Box>
                   </Tooltip>
@@ -375,7 +375,7 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
               right={
             <Stack spacing={1} sx={{ p: 1.5, height: '100%', overflow: 'auto' }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                <ToggleButtonGroup exclusive size="small" value={filter} onChange={(_, v) => v && setFilter(v)} aria-label="Show videos">
+                <ToggleButtonGroup exclusive size="small" sx={{ '& .MuiToggleButton-root': { px: 1.5 }, '& .MuiBadge-badge': { fontSize: 10, height: 16, minWidth: 16, px: 0.5, top: -2, right: -6 } }} value={filter} onChange={(_, v) => v && setFilter(v)} aria-label="Show videos">
                   <ToggleButton value="todo" aria-label="Not processed"><Tooltip title="Not processed"><Badge badgeContent={counts.todo} color="info"><HourglassEmptyRoundedIcon fontSize="small" /></Badge></Tooltip></ToggleButton>
                   <ToggleButton value="done" aria-label="Processed"><Tooltip title="Processed"><Badge badgeContent={counts.done} color="success"><CheckCircleRoundedIcon fontSize="small" /></Badge></Tooltip></ToggleButton>
                   <ToggleButton value="all" aria-label="All videos"><Tooltip title="All videos"><Badge badgeContent={s.files.length} color="default"><VideoLibraryOutlinedIcon fontSize="small" /></Badge></Tooltip></ToggleButton>
@@ -390,7 +390,7 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
               {listed.map(({ f, st }) => {
                 const on = picked.includes(f.id)
                 return (
-                  <Stack key={f.id} direction="row" spacing={1.5} useFlexGap sx={(th) => ({ alignItems: 'center', flexWrap: 'wrap', p: 1, minHeight: 64, borderRadius: `${TOKENS.radius.md}px`, border: 2, borderColor: on ? th.palette.primary.main : th.palette.divider, bgcolor: on ? alpha(th.palette.primary.main, 0.05) : 'transparent', opacity: st.done ? 0.7 : 1 })}>
+                  <Stack key={f.id} direction="row" spacing={1.5} useFlexGap sx={(th) => ({ flexShrink: 0, alignItems: 'center', flexWrap: 'wrap', p: 1, minHeight: 64, borderRadius: `${TOKENS.radius.md}px`, border: 2, borderColor: on ? th.palette.primary.main : th.palette.divider, bgcolor: on ? alpha(th.palette.primary.main, 0.05) : 'transparent', opacity: st.done ? 0.7 : 1 })}>
                     <Checkbox checked={on} disabled={!!f.walkId} onChange={() => setPicked((p) => (on ? p.filter((x) => x !== f.id) : [...p, f.id]))} slotProps={{ input: { 'aria-label': `Use ${f.name}` } }} />
                     <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
                       <Typography variant="body2" noWrap sx={{ fontFamily: 'monospace' }}>{f.name}</Typography>
@@ -517,7 +517,7 @@ function NewWalkWizard({ onDone }: { onDone: () => void }) {
                     ...(chosen.some((f) => f.gps) ? [{ icon: <GpsFixedRoundedIcon />, label: 'GPS found: used where it helps', value: 'GPS' }] : []),
                   ].map((r) => (
                     <Tooltip key={r.label + r.value} title={r.label} placement="left">
-                      <Stack direction="row" spacing={1.5} sx={(t) => ({ alignItems: 'center', p: 1.25, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: alpha(t.palette.text.primary, 0.04), '& svg': { color: 'primary.main' } })}>
+                      <Stack direction="row" spacing={1.5} sx={(t) => ({ flexShrink: 0, alignItems: 'center', p: 1.25, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: alpha(t.palette.text.primary, 0.04), '& svg': { color: 'primary.main' } })}>
                         {r.icon}
                         <Typography variant="body2" sx={{ fontWeight: 600, wordBreak: 'break-all' }}>{r.value}</Typography>
                       </Stack>

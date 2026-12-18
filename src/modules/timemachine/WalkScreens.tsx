@@ -499,10 +499,10 @@ function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string
                   <Box key={f.id} sx={(th) => ({ flexShrink: 0, display: 'grid', gridTemplateColumns: 'auto 1fr auto', columnGap: 1, rowGap: 0.5, alignItems: 'center', p: 1, borderRadius: `${TOKENS.radius.md}px`, border: 2, borderColor: on ? th.palette.primary.main : th.palette.divider, bgcolor: on ? alpha(th.palette.primary.main, 0.05) : 'transparent' })}>
                     <Checkbox checked={on} onChange={() => setPicked((p) => (on ? p.filter((x) => x !== f.id) : [...p, f.id]))} slotProps={{ input: { 'aria-label': `Use ${f.name}` } }} sx={{ gridRow: 'span 2' }} />
                     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
-                      <Typography variant="body2" noWrap sx={{ fontFamily: 'monospace', minWidth: 0 }}>{f.name}</Typography>
+                      <Tooltip title={f.name}><Typography variant="body2" noWrap sx={{ fontFamily: 'monospace', minWidth: 0 }}>{f.name}</Typography></Tooltip>
                       <Meta icon={st.done ? <CheckCircleRoundedIcon /> : st.label === 'Processing' ? <HourglassTopRoundedIcon /> : <HourglassEmptyRoundedIcon />} label={oldWalk ? `${st.label} on ${oldDrawing?.name ?? '—'}${on ? ': it will move to this new walk' : ''}` : st.label} color={st.done ? (on ? S.warning : S.success) : st.label === 'Processing' ? S.info : undefined} />
                     </Stack>
-                    <TextField select size="small" value={f.serial} onChange={(e) => walkActions.updateFile(f.id, { serial: e.target.value })} sx={{ width: 170 }} error={on && !f.serial} slotProps={{ htmlInput: { 'aria-label': 'Camera' } }}>
+                    <TextField select size="small" value={f.serial} onChange={(e) => walkActions.updateFile(f.id, { serial: e.target.value })} sx={{ width: 196 }} error={on && !f.serial} slotProps={{ htmlInput: { 'aria-label': 'Camera' } }}>
                       {Object.entries(WALK_CAMERAS).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
                       {f.serial && !WALK_CAMERAS[f.serial] && <MenuItem value={f.serial}>{cameraName(f.serial)}</MenuItem>}
                     </TextField>
@@ -512,7 +512,7 @@ function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string
                       {f.gps && <Tooltip title="Has GPS"><GpsFixedRoundedIcon fontSize="small" color="action" /></Tooltip>}
                     </Stack>
                     <Tooltip title={f.at ? 'Recording date-time (from the file; you can correct it)' : 'Date-time missing: camera clock was not set. Enter it.'}>
-                      <TextField type="datetime-local" size="small" value={f.at ?? ''} error={!f.at} onChange={(e) => walkActions.updateFile(f.id, { at: e.target.value || null })} slotProps={{ htmlInput: { 'aria-label': 'Date-time' } }} sx={{ width: 170, '& input': { fontSize: 13 } }} />
+                      <TextField type="datetime-local" size="small" value={f.at ?? ''} error={!f.at} onChange={(e) => walkActions.updateFile(f.id, { at: e.target.value || null })} slotProps={{ htmlInput: { 'aria-label': 'Date-time' } }} sx={{ width: 196, '& input': { fontSize: 13 } }} />
                     </Tooltip>
                   </Box>
                 )

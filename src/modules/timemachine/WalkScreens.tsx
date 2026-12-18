@@ -742,7 +742,7 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
   const s = useWalks()
   const groups = s.drawings.map((d) => ({ d, ws: walks.filter((w) => w.drawingId === d.id).sort((a, b) => b.at.localeCompare(a.at)) })).filter((g) => g.ws.length)
   return (
-    <Box sx={(t) => ({ position: 'absolute', left: 8, top: 56, bottom: 8, width: 250, maxWidth: 'calc(100% - 16px)', zIndex: 5, overflow: 'auto', borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.96), boxShadow: '0 8px 24px rgba(0,0,0,0.18)', p: 1 })}>
+    <Box sx={(t) => ({ position: 'absolute', left: 8, top: 56, maxHeight: 'calc(100% - 64px)', width: 250, maxWidth: 'calc(100% - 16px)', zIndex: 5, overflow: 'auto', borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.96), boxShadow: '0 8px 24px rgba(0,0,0,0.18)', p: 1 })}>
       {groups.map(({ d, ws }) => (
         <Box key={d.id} sx={{ mb: 1 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 0.75, py: 0.5 }}>

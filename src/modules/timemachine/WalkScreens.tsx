@@ -660,7 +660,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <IconBtn label="Back to walks" onClick={onDone}><ArrowBackRoundedIcon /></IconBtn>
-        <Tooltip title={STATUS[walk.status].label}><Box aria-label={STATUS[walk.status].label} sx={{ display: 'grid', placeItems: 'center', width: 32, height: 32, borderRadius: '50%', bgcolor: alpha(STATUS[walk.status].color, 0.15), color: STATUS[walk.status].color, '& svg': { fontSize: 18 } }}>{STATUS[walk.status].icon}</Box></Tooltip>
+        {(() => { const st = walk.edited ? { label: 'Known points changed: submit for processing', color: S.warning, icon: <CloudSyncOutlinedIcon /> } : STATUS[walk.status]; return <Tooltip title={st.label}><Box aria-label={st.label} sx={{ display: 'grid', placeItems: 'center', width: 32, height: 32, borderRadius: '50%', bgcolor: alpha(st.color, 0.15), color: st.color, '& svg': { fontSize: 18 } }}>{st.icon}</Box></Tooltip> })()}
         <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{fmtAt(walk.at)}</Typography>
         <InfoTip label="About: Review">Orange "!" on the drawing = the system is not sure where the walker was. Click it, look at the video, then Add known point and click where the walker really was. The path is recalculated at once and the "!" goes away when that stretch is sure. Other walks on this drawing are drawn in their own colours.</InfoTip>
         <Box sx={{ flex: 1 }} />

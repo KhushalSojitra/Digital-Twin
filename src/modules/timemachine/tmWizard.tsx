@@ -1,5 +1,5 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
-import { Box, Button, IconButton, Stack, Step, StepButton, StepLabel, Stepper, Tooltip, Typography, alpha } from '@mui/material'
+import { Box, IconButton, Stack, Tooltip, Typography, alpha } from '@mui/material'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
@@ -89,48 +89,59 @@ export interface WizardStep {
 }
 
 /**
- * Step-by-step set-up. One step on screen at a time, big working area, Back / Next at the bottom.
- * The user can jump back to any finished step from the stepper.
+ * Step-by-step set-up (Apple-style: one compact bar, icons, the work area gets the space).
+ * Top bar: title · icon stepper (name on hover, current step named) · ⓘ for the step · close.
+ * Bottom: back and next as round icon buttons; why "next" is off shows on hover.
  */
 export function Wizard({ title, steps, onCancel, onFinish, finishLabel = 'Save' }: { title: string; steps: WizardStep[]; onCancel: () => void; onFinish: () => void; finishLabel?: string }) {
   const [at, setAt] = useState(0)
   const step = steps[at]
   const last = at === steps.length - 1
+  const nextLabel = last ? finishLabel : `Next: ${steps[at + 1].label}`
   return (
-    <Box sx={(t) => ({ ...glassCardSx(t), p: { xs: 1.5, md: 2 }, display: 'flex', flexDirection: 'column', gap: 2 })}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <Typography variant="h6">{title}</Typography>
-        <Box sx={{ flex: 1 }} />
+    <Box sx={(t) => ({ ...glassCardSx(t), p: { xs: 1, md: 1.5 }, display: 'flex', flexDirection: 'column', gap: 1.25 })}>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minHeight: 44 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{title}</Typography>
+        <Stack direction="row" sx={{ alignItems: 'center', flex: 1, justifyContent: 'center', minWidth: 0 }}>
+          {steps.map((s, i) => (
+            <Stack key={s.label} direction="row" sx={{ alignItems: 'center', flex: i < steps.length - 1 ? '1 1 0' : '0 0 auto', maxWidth: i < steps.length - 1 ? 160 : undefined }}>
+              <Tooltip title={`${i + 1}. ${s.label}`}>
+                <Box
+                  component="button"
+                  type="button"
+                  aria-label={`Step ${i + 1}: ${s.label}`}
+                  aria-current={i === at ? 'step' : undefined}
+                  disabled={i > at}
+                  onClick={() => i < at && setAt(i)}
+                  sx={(t) => ({ width: 34, height: 34, flexShrink: 0, p: 0, border: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', cursor: i < at ? 'pointer' : 'default', color: i <= at ? '#FFFFFF' : 'text.secondary', bgcolor: i < at ? S.success : i === at ? t.palette.primary.main : alpha(t.palette.text.primary, 0.08), boxShadow: i === at ? `0 0 0 4px ${alpha(t.palette.primary.main, 0.18)}` : 'none', transition: 'all 160ms', '& svg': { fontSize: 18 } })}
+                >
+                  {i < at ? <CheckRoundedIcon /> : s.icon}
+                </Box>
+              </Tooltip>
+              {i === at && <Typography variant="body2" sx={{ fontWeight: 600, mx: 1, whiteSpace: 'nowrap' }}>{s.label}</Typography>}
+              {i === at && <InfoTip label={`About: ${s.label}`}>{s.info}</InfoTip>}
+              {i < steps.length - 1 && <Box sx={(t) => ({ flex: 1, height: 2, mx: 1, minWidth: 12, borderRadius: 1, bgcolor: i < at ? S.success : alpha(t.palette.text.primary, 0.12) })} />}
+            </Stack>
+          ))}
+        </Stack>
         <IconBtn label="Cancel and close" onClick={onCancel}><CloseRoundedIcon /></IconBtn>
       </Stack>
-      <Stepper nonLinear activeStep={at} alternativeLabel>
-        {steps.map((s, i) => (
-          <Step key={s.label} completed={i < at}>
-            <StepButton onClick={() => i < at && setAt(i)} disabled={i > at}>
-              <StepLabel
-                slots={{ stepIcon: () => (
-                  <Box sx={(t) => ({ width: 36, height: 36, borderRadius: '50%', display: 'grid', placeItems: 'center', color: i <= at ? '#FFFFFF' : 'text.secondary', bgcolor: i < at ? S.success : i === at ? t.palette.primary.main : alpha(t.palette.text.primary, 0.08), '& svg': { fontSize: 20 } })}>
-                    {i < at ? <CheckRoundedIcon /> : s.icon}
-                  </Box>
-                ) }}
-              >
-                {`${i + 1}. ${s.label}`}
-              </StepLabel>
-            </StepButton>
-          </Step>
-        ))}
-      </Stepper>
-      <Titled title={`Step ${at + 1} · ${step.label}`} info={step.info} />
       <Box sx={{ minHeight: 0 }}>{step.content}</Box>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', pt: 1, borderTop: 1, borderColor: 'divider' }}>
-        <Button variant="outlined" startIcon={<ArrowBackRoundedIcon />} disabled={at === 0} onClick={() => setAt(at - 1)}>Back</Button>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <IconBtn label={at === 0 ? 'Back' : `Back: ${steps[at - 1].label}`} disabled={at === 0} onClick={() => setAt(at - 1)}><ArrowBackRoundedIcon /></IconBtn>
         <Box sx={{ flex: 1 }} />
-        {!step.ready && step.hint && <Typography variant="caption" color="text.secondary">{step.hint}</Typography>}
-        {last ? (
-          <Button variant="contained" startIcon={<CheckRoundedIcon />} disabled={!step.ready} onClick={onFinish}>{finishLabel}</Button>
-        ) : (
-          <Button variant="contained" endIcon={<ArrowForwardRoundedIcon />} disabled={!step.ready} onClick={() => setAt(at + 1)}>Next</Button>
-        )}
+        <Tooltip title={step.ready ? nextLabel : (step.hint ?? nextLabel)}>
+          <span>
+            <IconButton
+              aria-label={nextLabel}
+              disabled={!step.ready}
+              onClick={last ? onFinish : () => setAt(at + 1)}
+              sx={(t) => ({ width: 48, height: 48, bgcolor: t.palette.primary.main, color: '#FFFFFF', boxShadow: '0 4px 14px rgba(0,0,0,0.18)', '&:hover': { bgcolor: t.palette.primary.dark }, '&.Mui-disabled': { bgcolor: alpha(t.palette.text.primary, 0.12), color: alpha(t.palette.text.primary, 0.35), boxShadow: 'none' } })}
+            >
+              {last ? <CheckRoundedIcon /> : <ArrowForwardRoundedIcon />}
+            </IconButton>
+          </span>
+        </Tooltip>
       </Stack>
     </Box>
   )

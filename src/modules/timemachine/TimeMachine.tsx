@@ -7,19 +7,18 @@ import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded
 import VideoFileOutlinedIcon from '@mui/icons-material/VideoFileOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import type { ReactElement, ReactNode } from 'react'
-import { IconTabs, NeutralChip, PageHeader, type IconTabItem } from '../../components/ui/figma'
+import { IconTabs, PageHeader, type IconTabItem } from '../../components/ui/figma'
 import { usePreference } from '../../state/PreferencesContext'
 import { WalkSettings, WalkthroughScreen, WalksSetup } from './WalkScreens'
 
-function Shell<T extends string>({ title, icon, kind, tabs, tab, setTab, settings, children }: { title: string; icon: ReactElement; kind: string; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; settings: 'processing' | 'viewing'; children: ReactNode }) {
+function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, children }: { title: string; icon: ReactElement; kind?: string; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; settings: 'processing' | 'viewing'; children: ReactNode }) {
   const current = tabs.find((t) => t.value === tab) ?? tabs[0]
   const [settingsOpen, setSettingsOpen] = useState(false)
   return (
-    <Box sx={{ height: '100%', overflow: 'auto', px: { xs: 1.5, md: 2.5 }, py: { xs: 1.5, md: 2 } }}>
+    <Box sx={{ height: '100%', overflow: 'auto', px: { xs: 1.5, md: 2.5 }, py: { xs: 1, md: 1.5 } }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
         <PageHeader icon={icon} trail={[title, current.label]} pageIcon={current.icon} />
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <NeutralChip label={kind} />
           <Tooltip title="Settings">
             <IconButton aria-label="Settings" onClick={() => setSettingsOpen(true)}><SettingsOutlinedIcon /></IconButton>
           </Tooltip>
@@ -35,8 +34,8 @@ function Shell<T extends string>({ title, icon, kind, tabs, tab, setTab, setting
           <WalkSettings group={settings} />
         </DialogContent>
       </Dialog>
-      <IconTabs value={tab} onChange={setTab} items={tabs} />
-      {children}
+      {tabs.length > 1 && <IconTabs value={tab} onChange={setTab} items={tabs} />}
+      <Box sx={{ mt: 1.5 }}>{children}</Box>
     </Box>
   )
 }

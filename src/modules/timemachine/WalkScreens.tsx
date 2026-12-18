@@ -893,7 +893,7 @@ export function WalkthroughScreen() {
                   </span>
                 </Tooltip>
                 <CalendarPopover title="Compare with which day?" anchor={plusAt} onClose={() => setPlusAt(null)} days={compareDays} value={other?.at.slice(0, 10)} onPick={(d) => { const w = walkOnDay(d); if (w) { setCid(w.id); setView2(view) } setPlusAt(null) }} />
-                <Box sx={{ ...GLASS, position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: 16, borderRadius: `${TOKENS.radius.pill}px`, px: 1.5, py: 0.5, zIndex: 3 }}>
+                <Box sx={{ ...GLASS, position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: 16, borderRadius: `${TOKENS.radius.pill}px`, px: 1.5, py: 0.5, zIndex: 3, maxWidth: 'calc(100% - 88px)', boxSizing: 'border-box' }}>
                   {lapse ? (
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                       <TimelapseRoundedIcon sx={{ color: '#FFFFFF' }} />
@@ -910,7 +910,7 @@ export function WalkthroughScreen() {
                     <IconBtn label="Previous view" onClick={() => go(k - 1)}><SkipPreviousRoundedIcon sx={{ color: '#FFFFFF' }} /></IconBtn>
                     <IconBtn label={playing ? 'Pause' : 'Auto-walk'} onClick={() => setPlaying((x) => !x)}>{playing ? <PauseRoundedIcon sx={{ color: '#FFFFFF' }} /> : <PlayArrowRoundedIcon sx={{ color: '#FFFFFF' }} />}</IconBtn>
                     <IconBtn label="Next view" onClick={() => go(k + 1)}><SkipNextRoundedIcon sx={{ color: '#FFFFFF' }} /></IconBtn>
-                    <Slider aria-label="Position on the walk" value={k} min={0} max={path.length - 1} onChange={(_, v) => go(v as number)} sx={{ width: 200, color: '#FFFFFF' }} />
+                    <Slider aria-label="Position on the walk" value={k} min={0} max={path.length - 1} onChange={(_, v) => go(v as number)} sx={{ width: 200, minWidth: 40, flexShrink: 1, color: '#FFFFFF' }} />
                   </Stack>
                   )}
                 </Box>

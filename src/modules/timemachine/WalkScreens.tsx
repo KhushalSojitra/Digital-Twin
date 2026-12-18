@@ -88,7 +88,7 @@ import {
 } from './walkData'
 
 const S = TOKENS.status
-const SPLIT_H = 'max(400px, calc(100vh - 305px))'
+const SPLIT_H = 'max(380px, calc(100vh - 360px))'
 const VIEW_H = 'max(460px, calc(100vh - 215px))'
 
 const STATUS: Record<WalkStatus, { label: string; color: string; icon: React.ReactElement }> = {

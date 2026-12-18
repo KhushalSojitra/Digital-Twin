@@ -45,9 +45,7 @@ import { CalendarPopover, RecordingDatePicker } from './tmCalendar'
 import TimelapseRoundedIcon from '@mui/icons-material/TimelapseRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined'
-import EditLocationAltOutlinedIcon from '@mui/icons-material/EditLocationAltOutlined'
 import CloudSyncOutlinedIcon from '@mui/icons-material/CloudSyncOutlined'
-import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded'
 import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
 import VideoLibraryOutlinedIcon from '@mui/icons-material/VideoLibraryOutlined'
 import EventRoundedIcon from '@mui/icons-material/EventRounded'
@@ -289,7 +287,7 @@ export function WalksSetup() {
                 </Stack>
                 <Collapse in={open}>
                   <Box sx={{ borderTop: 1, borderColor: 'divider', p: 0.5 }}>
-                    {shown.map((w) => <WalkRow key={w.id} w={w} onReview={() => setScreen({ kind: 'review', id: w.id })} onOtherDrawing={() => setScreen({ kind: 'new', files: w.files })} />)}
+                    {shown.map((w) => <WalkRow key={w.id} w={w} onReview={() => setScreen({ kind: 'review', id: w.id })} />)}
                   </Box>
                 </Collapse>
               </Box>
@@ -302,11 +300,12 @@ export function WalksSetup() {
 }
 
 /** One walk inside its drawing group: status, date, camera, badges, actions. */
-function WalkRow({ w, onReview, onOtherDrawing }: { w: Walk; onReview: () => void; onOtherDrawing: () => void }) {
+function WalkRow({ w, onReview }: { w: Walk; onReview: () => void }) {
   const s = useWalks()
-  const st = STATUS[w.status]
-  const files = s.files.filter((f) => w.files.includes(f.id))
   const busy = w.status === 'processing' || w.status === 'queued'
+  // Known points changed after processing: the status itself becomes "submit for processing".
+  const st = w.edited && !busy ? { label: 'Known points changed: submit for processing (open review)', color: S.warning, icon: <CloudSyncOutlinedIcon /> } : STATUS[w.status]
+  const files = s.files.filter((f) => w.files.includes(f.id))
   const low = busy ? 0 : walkPath(w).filter((p) => p.conf < 0.6).length
   const n = w.pins.length + (w.known?.length ?? 0) + (w.start ? 1 : 0)
   return (
@@ -326,14 +325,11 @@ function WalkRow({ w, onReview, onOtherDrawing }: { w: Walk; onReview: () => voi
             {n > 0 && <Meta icon={<PlaceOutlinedIcon />} label={`${n} known point${n > 1 ? 's' : ''}`} value={n} color={S.info} />}
             {w.calib && <Meta icon={<StraightenRoundedIcon />} label={`Calibrated: A–B = ${w.calib.metres.toFixed(2)} m`} />}
             {files.some((f) => f.gps) && <Meta icon={<GpsFixedRoundedIcon />} label="GPS used" />}
-            {w.edited && <Meta icon={<EditLocationAltOutlinedIcon />} label="Known points changed after processing: process again to apply them fully" color={S.warning} />}
           </Stack>
         )}
       </Box>
       <Stack direction="row" spacing={0.5}>
-        {w.edited && !busy && <IconBtn label="Process again with the new known points" onClick={() => walkActions.reprocess(w.id)} color={S.warning}><CloudSyncOutlinedIcon /></IconBtn>}
         {(w.status === 'review' || w.status === 'published') && <IconBtn label={w.status === 'review' ? 'Review and publish' : 'Open review'} onClick={onReview}><RateReviewOutlinedIcon /></IconBtn>}
-        {!busy && <IconBtn label="Wrong drawing? Process these videos on another drawing" onClick={onOtherDrawing}><SwapHorizRoundedIcon /></IconBtn>}
         <IconBtn label="Delete walk" onClick={() => walkActions.remove(w.id)}><DeleteOutlineRoundedIcon /></IconBtn>
       </Stack>
     </Stack>
@@ -672,14 +668,21 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
           <Badge badgeContent={issues.length} color="warning"><FlagOutlinedIcon /></Badge>
         </IconBtn>
         <IconBtn label={adding ? 'Click on the drawing where the walker was at this moment' : 'Add known point'} active={adding} onClick={() => setAdding((a) => !a)}><AddLocationAltOutlinedIcon /></IconBtn>
-        {walk.edited && <IconBtn label="Known points changed: process again so the server uses them as anchors" color={S.warning} onClick={onReprocess}><CloudSyncOutlinedIcon /></IconBtn>}
-        <Tooltip title={walk.status === 'published' ? 'Published' : 'Publish'}>
-          <span>
-            <IconButton aria-label="Publish" disabled={walk.status === 'published'} onClick={() => { walkActions.publish(walk.id); onDone() }} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: '#FFFFFF', '&:hover': { bgcolor: t.palette.primary.dark }, '&.Mui-disabled': { bgcolor: alpha(S.success, 0.2), color: S.success } })}>
-              {walk.status === 'published' ? <CheckCircleRoundedIcon /> : <PublishRoundedIcon />}
+        {walk.edited ? (
+          <Tooltip title="Known points changed: submit for processing (the server uses them as anchors; publish after it finishes)">
+            <IconButton aria-label="Submit for processing" onClick={onReprocess} sx={{ width: 40, height: 40, bgcolor: S.warning, color: '#FFFFFF', '&:hover': { bgcolor: S.warning, filter: 'brightness(0.92)' } }}>
+              <CloudSyncOutlinedIcon />
             </IconButton>
-          </span>
-        </Tooltip>
+          </Tooltip>
+        ) : (
+          <Tooltip title={walk.status === 'published' ? 'Published' : 'Publish'}>
+            <span>
+              <IconButton aria-label="Publish" disabled={walk.status === 'published'} onClick={() => { walkActions.publish(walk.id); onDone() }} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: '#FFFFFF', '&:hover': { bgcolor: t.palette.primary.dark }, '&.Mui-disabled': { bgcolor: alpha(S.success, 0.2), color: S.success } })}>
+                {walk.status === 'published' ? <CheckCircleRoundedIcon /> : <PublishRoundedIcon />}
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
       </Stack>
       <SplitPane
         height={REVIEW_H}
@@ -687,7 +690,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
           <>
             <MapLegend review flags={issues.length > 0} start={!!walk.start} end={!!walk.end} pins={marks.length > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} walks={others.map((o) => ({ color: o.color, label: o.label }))} />
             <WalkMap drawing={drawing} path={path} at={at} yaw={view.yaw} fov={view.fov} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={marks} others={others}
-              issues={issues.map((q) => ({ id: q.id, x: q.mid.x, y: q.mid.y, severe: q.to - q.from > 8 }))}
+              issues={issues.map((q) => ({ id: q.id, x: q.mid.x, y: q.mid.y, severe: q.to - q.from > 8, label: `Unsure ${fmtSec(q.from)}–${fmtSec(q.to)}: click for details` }))}
               onIssueClick={(id, el) => setPop({ id, el })}
               onMapClick={adding ? (x, y) => { walkActions.addPin(walk.id, { t: Math.round(t), x, y }); setAdding(false) } : undefined}
               onPointClick={adding ? undefined : (p) => setT(p.t)} />

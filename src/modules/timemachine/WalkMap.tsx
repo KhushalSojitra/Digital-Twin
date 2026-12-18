@@ -51,9 +51,9 @@ export function WalkMap({
   /** Drag a labelled mark (e.g. calibration A or B) to correct it. */
   onMarkDrag?: (label: string, x: number, y: number) => void
   /** Other walks on this drawing, each in its own colour, nudged apart so overlapping paths stay visible (Sir, 17 Dec). */
-  others?: { id: string; path: PathPoint[]; color: string }[]
+  others?: { id: string; path: PathPoint[]; color: string; label?: string }[]
   /** Unsure stretches as "!" icons on the drawing; click opens details (Sir, 17 Dec). */
-  issues?: { id: string; x: number; y: number; severe?: boolean }[]
+  issues?: { id: string; x: number; y: number; severe?: boolean; label?: string }[]
   onIssueClick?: (id: string, el: Element) => void
   /** Optional walking direction at the start point, degrees clockwise from drawing-up. */
   startHeading?: number
@@ -63,16 +63,16 @@ export function WalkMap({
   visited?: string[]
   /** Compare: the other day's path, drawn in a second colour, and where that day's view is. */
   path2?: PathPoint[]
-  at2?: { x: number; y: number }
+  at2?: { x: number; y: number; t?: number }
   /** Compare: true where the other walk has a view within the radius (drawn green), false = grey. */
   cover?: boolean[]
   drawing: WalkDrawing
   path?: PathPoint[]
-  at?: { x: number; y: number }
+  at?: { x: number; y: number; t?: number }
   yaw?: number
   fov?: number
-  start?: { x: number; y: number }
-  end?: { x: number; y: number }
+  start?: { x: number; y: number; t?: number }
+  end?: { x: number; y: number; t?: number }
   pins?: KnownPoint[]
   onMapClick?: (x: number, y: number) => void
   onPointClick?: (p: PathPoint) => void
@@ -200,63 +200,63 @@ export function WalkMap({
                 </g>
               ))}
               {drawing.doors?.map((d, i) => (
-                <g key={i}>
+                <Tip key={i} title="Door / opening"><g>
                   <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={th.palette.background.paper} strokeWidth={9} />
                   <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={DOOR_COLOR} strokeWidth={4} strokeLinecap="round" />
-                </g>
+                </g></Tip>
               ))}
             </>
           )}
           {others?.map((o, n) => (
-            <polyline key={o.id} transform={`translate(${(n + 1) * 3} ${(n + 1) * 3})`} points={o.path.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={o.color} strokeWidth={3} strokeOpacity={0.28} strokeDasharray="1 0" strokeLinejoin="round" strokeLinecap="round" />
+            <Tip key={o.id} title={o.label ? `Earlier walk: ${o.label}` : 'Earlier walk'}><polyline transform={`translate(${(n + 1) * 3} ${(n + 1) * 3})`} points={o.path.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={o.color} strokeWidth={3} strokeOpacity={0.28} strokeDasharray="1 0" strokeLinejoin="round" strokeLinecap="round" /></Tip>
           ))}
           {segs.map((s, i) => (
             <polyline key={i} points={s.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={cover ? (s.low ? '#8A94A0' : S.success) : s.low ? S.warning : '#7C4DFF'} strokeWidth={cover && !s.low ? 8 : s.low ? 6 : 5} strokeDasharray={s.low ? '10 8' : undefined} strokeLinejoin="round" strokeLinecap="round" />
           ))}
           {path2 && <polyline points={path2.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={COMPARE_COLOR} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" strokeOpacity={0.9} />}
           {path2 && showDots && path2.map((p) => <circle key={`c${p.i}`} cx={p.x} cy={p.y} r={3.5} fill={COMPARE_COLOR} stroke="#FFFFFF" strokeWidth={1} />)}
-          {showDots && path?.map((p, n) => (n % Math.max(1, Math.round(dotEvery)) !== 0 && n !== path.length - 1 ? null : <circle key={p.i} cx={p.x} cy={p.y} r={4.5} fill={cover ? (cover[n] ? S.success : '#8A94A0') : p.conf < 0.6 ? S.warning : '#7C4DFF'} stroke="#FFFFFF" strokeWidth={1.5} />))}
+          {showDots && path?.map((p, n) => (n % Math.max(1, Math.round(dotEvery)) !== 0 && n !== path.length - 1 ? null : <Tip key={p.i} title={`${mmss(p.t)}${p.conf < 0.6 ? ' · unsure' : ''}${onPointClick ? ' · click to see this view' : ''}`}><circle cx={p.x} cy={p.y} r={4.5} fill={cover ? (cover[n] ? S.success : '#8A94A0') : p.conf < 0.6 ? S.warning : '#7C4DFF'} stroke="#FFFFFF" strokeWidth={1.5} /></Tip>))}
           {pins?.map((p) => (
-            <g key={p.t} transform={`translate(${p.x} ${p.y})`}>
+            <Tip key={p.t} title={`Known point at ${mmss(p.t)}`}><g transform={`translate(${p.x} ${p.y})`}>
               <path d="M0 0 C-10 -14 -14 -20 -14 -28 A14 14 0 1 1 14 -28 C14 -20 10 -14 0 0 Z" fill={S.info} stroke="#FFFFFF" strokeWidth={2} />
               <circle cy={-28} r={5} fill="#FFFFFF" />
-            </g>
+            </g></Tip>
           ))}
           {start && startHeading !== undefined && (
             <g transform={`translate(${start.x} ${start.y}) rotate(${startHeading})`}>
               <line x1={0} y1={0} x2={0} y2={-46} stroke={S.success} strokeWidth={5} strokeLinecap="round" />
               <path d="M-10 -40 L0 -58 L10 -40 Z" fill={S.success} />
               {onStartHeadingChange && (
-                <circle cx={0} cy={-52} r={16} fill={S.success} fillOpacity={0.25} stroke={S.success} strokeWidth={2} style={{ cursor: 'grab' }} role="slider" aria-label="Drag to turn the walking direction"
-                  onPointerDown={(e) => dragOnPlan(e, (x, y) => onStartHeadingChange(Math.round(((Math.atan2(x - start.x, -(y - start.y)) * 180) / Math.PI + 360) % 360)))} />
+                <Tip title="Walking direction at the start: drag to turn"><circle cx={0} cy={-52} r={16} fill={S.success} fillOpacity={0.25} stroke={S.success} strokeWidth={2} style={{ cursor: 'grab' }} role="slider" aria-label="Drag to turn the walking direction"
+                  onPointerDown={(e) => dragOnPlan(e, (x, y) => onStartHeadingChange(Math.round(((Math.atan2(x - start.x, -(y - start.y)) * 180) / Math.PI + 360) % 360)))} /></Tip>
               )}
             </g>
           )}
           {start && (
-            <g transform={`translate(${start.x} ${start.y})`}>
+            <Tip title={`Start point${start.t !== undefined ? ` (${mmss(start.t)})` : ''}`}><g transform={`translate(${start.x} ${start.y})`}>
               <circle r={15} fill={S.success} stroke="#FFFFFF" strokeWidth={3} />
               <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={700}>S</text>
-            </g>
+            </g></Tip>
           )}
           {end && (
-            <g transform={`translate(${end.x} ${end.y})`}>
+            <Tip title={`End point${end.t !== undefined ? ` (${mmss(end.t)})` : ''}`}><g transform={`translate(${end.x} ${end.y})`}>
               <circle r={15} fill={S.danger} stroke="#FFFFFF" strokeWidth={3} />
               <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={700}>E</text>
-            </g>
+            </g></Tip>
           )}
           {issues?.map((q) => (
-            <g key={q.id} transform={`translate(${q.x} ${q.y})`} style={{ cursor: 'pointer' }} role="button" aria-label="Unsure stretch: details"
+            <Tip key={q.id} title={q.label ?? 'Unsure stretch: click for details'}><g transform={`translate(${q.x} ${q.y})`} style={{ cursor: 'pointer' }} role="button" aria-label="Unsure stretch: details"
               onClick={(e) => { e.stopPropagation(); onIssueClick?.(q.id, e.currentTarget) }}>
               <circle r={17} fill={q.severe ? S.danger : S.warning} stroke="#FFFFFF" strokeWidth={3} />
               <text y={7} textAnchor="middle" fill="#FFFFFF" fontSize={22} fontWeight={900}>!</text>
-            </g>
+            </g></Tip>
           ))}
           {marks && marks.length === 2 && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={3} strokeDasharray="8 6" />}
           {marks?.map((m) => (
-            <g key={m.label} transform={`translate(${m.x} ${m.y})`} style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
+            <Tip key={m.label} title={`Calibration corner ${m.label}${onMarkDrag ? ': drag to correct' : ''}`}><g transform={`translate(${m.x} ${m.y})`} style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
               <circle r={14} fill={m.color} stroke="#FFFFFF" strokeWidth={3} />
               <text y={5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={800}>{m.label}</text>
-            </g>
+            </g></Tip>
           ))}
 
           {pending && (
@@ -264,12 +264,15 @@ export function WalkMap({
               <animate attributeName="r" values="12;24;12" dur="1.4s" repeatCount="indefinite" />
             </circle>
           )}
-          {at2 && <circle cx={at2.x} cy={at2.y} r={12} fill="none" stroke={COMPARE_COLOR} strokeWidth={5} pointerEvents="none" />}
+          {at2 && <Tip title={`Compared day${at2.t !== undefined ? `: view at ${mmss(at2.t)}` : ''}`}><circle cx={at2.x} cy={at2.y} r={12} fill="transparent" stroke={COMPARE_COLOR} strokeWidth={5} /></Tip>}
           {at && (
-            <g transform={`translate(${at.x} ${at.y})`} pointerEvents="none">
-              {yaw !== undefined && <path d={cone(110)} transform={`rotate(${yaw})`} fill={S.danger} fillOpacity={0.25} stroke={S.danger} strokeWidth={2} />}
-              <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke={S.danger} strokeWidth={6} strokeLinecap="round" />
-              <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
+            <g transform={`translate(${at.x} ${at.y})`}>
+              {yaw !== undefined && <path d={cone(110)} transform={`rotate(${yaw})`} fill={S.danger} fillOpacity={0.25} stroke={S.danger} strokeWidth={2} pointerEvents="none" />}
+              <Tip title={`You are here${at.t !== undefined ? ` (${mmss(at.t)})` : ''}${yaw !== undefined ? '; the red cone is where you are looking' : ''}`}><g>
+                <circle r={14} fill="transparent" />
+                <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke={S.danger} strokeWidth={6} strokeLinecap="round" />
+                <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
+              </g></Tip>
             </g>
           )}
         </g>
@@ -285,6 +288,12 @@ export function WalkMap({
 }
 
 /** ⓘ inside the map: what each colour and mark means. Shows only the items that can appear on this map. */
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`
+/** Name on hover for anything drawn on the map. */
+function Tip({ title, children }: { title: string; children: React.ReactElement }) {
+  return <Tooltip title={title} disableInteractive>{children}</Tooltip>
+}
+
 export function MapLegend({ compare, review, flags, start, end, pins, doors, outdoor, walks }: { compare?: boolean; review?: boolean; flags?: boolean; start?: boolean; end?: boolean; pins?: boolean; doors?: boolean; outdoor?: boolean; walks?: { color: string; label: string }[] }) {
   const line = (color: string, dashed?: boolean) => <Box sx={{ width: 26, height: 0, borderTop: `4px ${dashed ? 'dashed' : 'solid'} ${color}` }} />
   const dot = (color: string, text?: string) => <Box sx={{ width: 18, height: 18, borderRadius: '50%', bgcolor: color, border: '2px solid #FFFFFF', color: '#FFFFFF', fontSize: 10, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{text}</Box>

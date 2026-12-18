@@ -90,6 +90,7 @@ import {
 const S = TOKENS.status
 const SPLIT_H = 'max(380px, calc(100vh - 360px))'
 const VIEW_H = 'max(460px, calc(100vh - 215px))'
+const REVIEW_H = 'max(420px, calc(100vh - 265px))'
 
 const STATUS: Record<WalkStatus, { label: string; color: string; icon: React.ReactElement }> = {
   queued: { label: 'Waiting', color: '#8A94A0', icon: <HourglassTopRoundedIcon fontSize="small" /> },
@@ -577,7 +578,7 @@ function ReviewWalk({ walk, onDone }: { walk: Walk; onDone: () => void }) {
         </Tooltip>
       </Stack>
       <SplitPane
-        height={SPLIT_H}
+        height={REVIEW_H}
         left={
           <>
             <MapLegend review flags={issues.length > 0} start={!!walk.start} end={!!walk.end} pins={marks.length > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} walks={others.map((o) => ({ color: o.color, label: o.label }))} />
@@ -588,7 +589,7 @@ function ReviewWalk({ walk, onDone }: { walk: Walk; onDone: () => void }) {
               onPointClick={adding ? undefined : (p) => setT(p.t)} />
           </>
         }
-        right={<TmViewer src={pictureAt(frame.x, frame.y)} view={view} onViewChange={setView} height={SPLIT_H} fadeKey={pictureAt(frame.x, frame.y)} info={<><strong>{fmtSec(t)}</strong> · {roomAt(at.x, at.y, drawing)?.name ?? '—'}</>} />}
+        right={<TmViewer src={pictureAt(frame.x, frame.y)} view={view} onViewChange={setView} height={REVIEW_H} fadeKey={pictureAt(frame.x, frame.y)} info={<><strong>{fmtSec(t)}</strong> · {roomAt(at.x, at.y, drawing)?.name ?? '—'}</>} />}
       />
       <Popover open={!!issue} anchorEl={pop?.el} onClose={() => setPop(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} transformOrigin={{ vertical: 'top', horizontal: 'center' }}>
         {issue && (

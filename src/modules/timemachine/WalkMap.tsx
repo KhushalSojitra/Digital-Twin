@@ -172,7 +172,7 @@ export function WalkMap({
     <div style={{ width: '100%', height: '100%', perspective: view3d ? 900 : undefined, overflow: 'hidden', position: 'relative' }}>
       {flat && vb.w < 1000 && (
         <Tooltip title="Fit the whole drawing">
-          <IconButton aria-label="Fit the whole drawing" size="small" onClick={() => setVb(FULL)} sx={{ position: 'absolute', left: 8, top: 8, zIndex: 2, bgcolor: 'rgba(5,8,11,0.65)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(5,8,11,0.85)' } }}>
+          <IconButton aria-label="Fit the whole drawing" size="small" onClick={() => setVb(FULL)} sx={{ position: 'absolute', left: 56, top: 8, zIndex: 2, bgcolor: 'rgba(5,8,11,0.65)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(5,8,11,0.85)' } }}>
             <CenterFocusStrongRoundedIcon fontSize="small" />
           </IconButton>
         </Tooltip>

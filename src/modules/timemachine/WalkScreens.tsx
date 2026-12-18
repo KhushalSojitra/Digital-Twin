@@ -742,7 +742,7 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
   const s = useWalks()
   const groups = s.drawings.map((d) => ({ d, ws: walks.filter((w) => w.drawingId === d.id).sort((a, b) => b.at.localeCompare(a.at)) })).filter((g) => g.ws.length)
   return (
-    <Box sx={(t) => ({ width: 250, flexShrink: 0, height: VIEW_H, overflow: 'auto', borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.7), p: 1 })}>
+    <Box sx={(t) => ({ position: 'absolute', left: 8, top: 56, bottom: 8, width: 250, maxWidth: 'calc(100% - 16px)', zIndex: 5, overflow: 'auto', borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.96), boxShadow: '0 8px 24px rgba(0,0,0,0.18)', p: 1 })}>
       {groups.map(({ d, ws }) => (
         <Box key={d.id} sx={{ mb: 1 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 0.75, py: 0.5 }}>
@@ -779,7 +779,7 @@ export function WalkthroughScreen() {
   const sameDrawing = useMemo(() => published.filter((w) => w.drawingId === walk?.drawingId), [published, walk?.drawingId])
   const walkOnDay = (d: string) => sameDrawing.find((w) => w.at.startsWith(d))
   const days = useMemo(() => [...new Set(sameDrawing.map((w) => w.at.slice(0, 10)))], [sameDrawing])
-  const [panel, setPanel] = usePreference<boolean>('tm.walk.panel', true, (v) => typeof v === 'boolean')
+  const [panel, setPanel] = usePreference<boolean>('tm.walk.panel2', false, (v) => typeof v === 'boolean')
   const path = useMemo(() => (walk ? walkPath(walk) : []), [walk])
   const [cid, setCid] = useState<string | null>(null)
   const other = cid && cid !== walk?.id ? published.find((w) => w.id === cid) : undefined
@@ -849,7 +849,6 @@ export function WalkthroughScreen() {
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <IconBtn label={panel ? 'Hide the walk list' : 'Show all walks by drawing'} active={panel} onClick={() => setPanel(!panel)}><ViewSidebarOutlinedIcon /></IconBtn>
         <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: MAIN_COLOR }} />
         <RecordingDatePicker title="Walk" value={walk.at.slice(0, 10)} days={days} onChange={(d) => { const w = walkOnDay(d); if (w) pickWalk(w) }} />
         {other && (
@@ -869,11 +868,15 @@ export function WalkthroughScreen() {
         <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((x) => !x)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
       </Stack>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'stretch' }}>
-        {panel && <WalkPicker current={walk.id} walks={published} onPick={pickWalk} />}
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <SplitPane
             height={VIEW_H}
-            left={<><WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} others={map3d ? undefined : layers} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<MapLegend walks={map3d ? undefined : layers.map((l) => ({ color: l.color, label: l.label }))} compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
+            left={<>
+              <Box sx={{ position: 'absolute', left: 8, top: 8, zIndex: 5 }}>
+                <IconBtn label={panel ? 'Hide the walk list' : 'Show all walks by drawing'} active={panel} onClick={() => setPanel(!panel)}><ViewSidebarOutlinedIcon /></IconBtn>
+              </Box>
+              {panel && <WalkPicker current={walk.id} walks={published} onPick={pickWalk} />}
+              <WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} others={map3d ? undefined : layers} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<MapLegend walks={map3d ? undefined : layers.map((l) => ({ color: l.color, label: l.label }))} compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
             right={
               <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
                 <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>

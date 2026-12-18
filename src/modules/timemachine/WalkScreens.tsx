@@ -731,7 +731,7 @@ export function WalkthroughScreen() {
           <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
             <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>
               <TmViewer src={lt ? pictureAt(lt.x, lt.y) : pictureAt(truth.x, truth.y)} filter={dateLook(lp ? lp.w.at : walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? 'lapse' : pictureAt(truth.x, truth.y)}
-                info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <><strong>{fmtAt(walk.at)}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}<br />{fmtSec(p.t)} · {k + 1} / {path.length}</>}
+                info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <Tooltip title={`${fmtAt(walk.at)} · ${roomAt(p.x, p.y, drawing)?.name ?? '—'} · ${fmtSec(p.t)} · view ${k + 1} of ${path.length}`}><span><strong>{fmtAt(walk.at).split(',')[0]}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}</span></Tooltip>}
                 overlay={lapse ? undefined : measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathChevrons path={path} i={k} view={view} heightM={camH} size={arrowSize} opacity={arrowOpacity} onGo={(j) => go(j)} />} />
             </Box>
             <Box sx={{ flex: both ? 1 : 0, width: both ? 'auto' : 0, minWidth: 0, overflow: 'hidden', transition: 'flex 300ms', position: 'relative', outline: both ? `3px solid ${COMPARE_COLOR}` : 'none', borderRadius: `${TOKENS.radius.md}px` }}>

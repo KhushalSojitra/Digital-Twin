@@ -62,7 +62,7 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import { fileUrl } from './localFolder'
-import { LocalFolderButton, checkResults, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
+import { LocalFolderButton, addLocalFiles, canPoll, checkResults, loadResultFile, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
 import {
   STEPS,
   UNITS_PER_M,
@@ -337,7 +337,9 @@ function WalkRow({ w, onReview }: { w: Walk; onReview: () => void }) {
         )}
       </Box>
       <Stack direction="row" spacing={0.5}>
-        {w.local && busy && <IconBtn label="Look for the result now" onClick={() => void checkResults()}><RestartAltRoundedIcon /></IconBtn>}
+        {w.local && busy && (canPoll()
+          ? <IconBtn label="Look for the result now" onClick={() => void checkResults()}><RestartAltRoundedIcon /></IconBtn>
+          : <IconBtn label="Load the result (results/<walk>/result.json)" onClick={() => loadResultFile(w.id)}><RestartAltRoundedIcon /></IconBtn>)}
         {(w.status === 'review' || w.status === 'published') && <IconBtn label={w.status === 'review' ? 'Review and publish' : 'Open review'} onClick={onReview}><RateReviewOutlinedIcon /></IconBtn>}
         <IconBtn label="Delete walk" onClick={() => walkActions.remove(w.id)}><DeleteOutlineRoundedIcon /></IconBtn>
       </Stack>
@@ -488,8 +490,8 @@ function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string
                   <ToggleButton value="all" aria-label="All videos"><Tooltip title="All videos"><Badge badgeContent={s.files.length} color="default"><VideoLibraryOutlinedIcon fontSize="small" /></Badge></Tooltip></ToggleButton>
                 </ToggleButtonGroup>
                 <Box sx={{ flex: 1 }} />
-                <IconBtn label="Upload video" onClick={() => videoRef.current?.click()}><UploadFileRoundedIcon /></IconBtn>
-                <input ref={videoRef} hidden type="file" accept=".insv,.mp4,.mov,video/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { const id = walkActions.addManualFile(f.name, f.size / 1e6); setPicked((p) => [...p, id]); setFilter('todo') } e.target.value = '' }} />
+                <IconBtn label="Add videos and photos from this computer (read here, nothing is uploaded; MP4 shows in the app)" onClick={() => videoRef.current?.click()}><UploadFileRoundedIcon /></IconBtn>
+                <input ref={videoRef} hidden multiple type="file" accept=".insv,.mp4,.mov,.insp,.jpg,.jpeg,video/*,image/jpeg" onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ''; if (fs.length) void addLocalFiles(fs).then((ids) => { setPicked((p) => [...new Set([...p, ...ids.filter((id) => /\.(mp4|mov)$/i.test(id))])]); setFilter('todo') }) }} />
                 <IconBtn label="Video folder settings" onClick={() => setFolderOpen(true)}><SettingsOutlinedIcon /></IconBtn>
                 <VideoFolderDialog key={String(folderOpen)} open={folderOpen} onClose={() => setFolderOpen(false)} />
               </Stack>

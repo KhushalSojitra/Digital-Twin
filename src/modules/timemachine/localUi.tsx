@@ -5,7 +5,7 @@ import FolderOffOutlinedIcon from '@mui/icons-material/FolderOffOutlined'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined'
 import { IconBtn } from './tmWizard'
-import { fileUrl, folderName, folderSupported, onFolderChange, pickFolder, readResult, restoreFolder, scanFolder, videoFrame, writeJob, type JobFile, type LocalItem } from './localFolder'
+import { fileUrl, folderName, hasLocalFile, mediaDuration, registerFiles, stampFromName, folderSupported, onFolderChange, pickFolder, readResult, restoreFolder, scanFolder, videoFrame, writeJob, type JobFile, type LocalItem } from './localFolder'
 import { getWalkState, walkActions, type StillPhoto, type VideoFile, type Walk } from './walkData'
 
 /* ---------- folder state shared by every screen */
@@ -84,6 +84,39 @@ export function LocalFolderButton() {
   )
 }
 
+/** Videos / photos picked one by one: read from this computer, nothing is uploaded. Returns the new video ids. */
+export async function addLocalFiles(files: File[]) {
+  registerFiles(files)
+  const vids = files.filter((f) => /\.(mp4|mov|insv)$/i.test(f.name))
+  const items = await Promise.all(vids.map(async (f) => ({ name: f.name, size: f.size, at: stampFromName(f.name, f.lastModified), seconds: /\.(mp4|mov)$/i.test(f.name) ? await mediaDuration(f) : undefined })))
+  const pics = files.filter((f) => /\.(jpe?g|insp)$/i.test(f.name)).map((f) => ({ name: f.name, kind: 'photo' as const, size: f.size, lastModified: f.lastModified, at: stampFromName(f.name, f.lastModified), playable: /\.jpe?g$/i.test(f.name) }))
+  photos = [...photos.filter((p) => !pics.some((q) => q.name === p.name)), ...pics]
+  bump()
+  return walkActions.addLocalFiles(items)
+}
+
+/** No folder: save the job as a download (put it in <your folder>/jobs/). */
+function download(name: string, data: string | Blob) {
+  const a = document.createElement('a')
+  a.href = typeof data === 'string' ? URL.createObjectURL(new Blob([data], { type: 'application/json' })) : URL.createObjectURL(data)
+  a.download = name
+  a.click()
+}
+
+/** No folder: load results/<walk>/result.json picked by the user. */
+export function loadResultFile(walkId: string) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = '.json,application/json'
+  input.onchange = async () => {
+    const f = input.files?.[0]
+    if (!f) return
+    try { const r = JSON.parse(await f.text()); if (r?.path?.length) walkActions.applyResult(walkId, r) } catch { /* not a result file */ }
+  }
+  input.click()
+}
+export const canPoll = () => !!folderName()
+
 /* ---------- jobs */
 const secs = (a: string, b: string) => (new Date(b).getTime() - new Date(a).getTime()) / 1000
 
@@ -102,7 +135,6 @@ export async function submitLocalJob(walkId: string): Promise<string | null> {
   const s = getWalkState()
   const w = s.walks.find((x) => x.id === walkId)
   if (!w?.local) return null
-  if (!folderName()) return 'Choose the walks folder first'
   const d = s.drawings.find((x) => x.id === w.drawingId)
   const files = s.files.filter((f) => w.files.includes(f.id)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
   const ph = photosFor(files, w.at)
@@ -117,6 +149,11 @@ export async function submitLocalJob(walkId: string): Promise<string | null> {
     start: w.start, end: w.end,
     known: [...(w.known ?? []), ...w.pins],
     calibration: w.calib ? { video: w.calib.video, drawing: w.calib.drawing, metres: w.calib.metres } : undefined,
+  }
+  if (!folderName()) {
+    download(`${w.id}.json`, JSON.stringify(job, null, 2))
+    if (d?.src?.startsWith('data:')) download(drawingFile.split('/').pop()!, await (await fetch(d.src)).blob())
+    return 'saved-as-download'
   }
   try {
     await writeJob(job, d?.src?.startsWith('data:') ? d.src : undefined)
@@ -140,7 +177,7 @@ function locate(files: VideoFile[], t: number) {
 /** A 360 picture for walk-time t: the result's frame if there is one, else a frame read from the MP4. Null while loading / for demo files. */
 export function useLocalPicture(files: VideoFile[], t: number, frame?: string, walkId?: string) {
   const [src, setSrc] = useState<string | null>(null)
-  const local = files.length > 0 && files.every((f) => f.local)
+  const local = files.length > 0 && files.every((f) => f.local) && (!!folderName() || files.some((f) => hasLocalFile(f.name)))
   const key = local ? `${walkId ?? ''}|${frame ?? ''}|${files.map((f) => f.id).join(',')}|${Math.round(t)}` : ''
   useEffect(() => {
     if (!key) { setSrc(null); return }

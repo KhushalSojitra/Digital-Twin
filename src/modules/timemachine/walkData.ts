@@ -367,6 +367,14 @@ export const walkActions = {
     const kept = [...prev.values()].filter((f) => !names.has(f.name) && f.walkId)
     emit({ ...state, files: [...fresh, ...kept, ...state.files.filter((f) => !f.local)] })
   },
+  /** Files picked one by one (no folder): add or refresh them, keep the rest. */
+  addLocalFiles(items: { name: string; at: string | null; seconds?: number; size: number }[]) {
+    const ids = new Set(items.map((i) => `L:${i.name}`))
+    const old = new Map(state.files.map((f) => [f.id, f]))
+    const fresh: VideoFile[] = items.map((it) => ({ ...(old.get(`L:${it.name}`) ?? {}), id: `L:${it.name}`, name: it.name, serial: old.get(`L:${it.name}`)?.serial ?? '', at: old.get(`L:${it.name}`)?.at ?? it.at, seconds: Math.round(it.seconds ?? 0), sizeMB: Math.max(1, Math.round(it.size / 1e6)), gps: false, source: 'manual', local: true }))
+    emit({ ...state, files: [...fresh, ...state.files.filter((f) => !ids.has(f.id))] })
+    return fresh.map((f) => f.id)
+  },
   setPhotos(walkId: string, photos: StillPhoto[]) {
     emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, photos } : w)) })
   },

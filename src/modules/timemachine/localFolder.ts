@@ -99,6 +99,12 @@ export async function scanFolder(dir: Dir = current!): Promise<LocalItem[]> {
   return out.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
 }
 
+/* ---------- files picked one by one (no folder): kept in memory, read locally, never uploaded */
+const picked = new Map<string, File>()
+export function registerFiles(files: File[]) { for (const f of files) picked.set(f.name, f) }
+export const hasLocalFile = (name: string) => picked.has(name)
+export function mediaDuration(file: File) { return duration(file) }
+
 /* ---------- files, frames */
 const urlCache = new Map<string, string>()
 async function sub(dir: Dir, parts: string[], create = false) {
@@ -107,8 +113,10 @@ async function sub(dir: Dir, parts: string[], create = false) {
   return d
 }
 export async function fileUrl(path: string) {
-  if (!current) return null
   if (urlCache.has(path)) return urlCache.get(path)!
+  const p = picked.get(path)
+  if (p) { const u = URL.createObjectURL(p); urlCache.set(path, u); return u }
+  if (!current) return null
   try {
     const parts = path.split('/')
     const d = await sub(current, parts.slice(0, -1))

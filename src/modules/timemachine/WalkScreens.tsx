@@ -828,6 +828,7 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
 
 export function WalkthroughScreen() {
   const s = useWalks()
+  useLocalFolder()
   const published = useMemo(() => s.walks.filter((w) => w.status === 'published').sort((a, b) => a.at.localeCompare(b.at)), [s.walks])
   const [wid, setWid] = useState(published.at(-1)?.id ?? '')
   const walk = published.find((w) => w.id === wid) ?? published.at(-1)
@@ -924,6 +925,7 @@ export function WalkthroughScreen() {
         <Meta icon={<MapOutlinedIcon />} label={`${drawing.name} · ${cameraName(files[0]?.serial ?? '')}`} />
         <Titled title="" info={`Street View on the drawing. Drag the picture to look around: the cone on the map turns with you. Arrows or a dot on the map move you. Press + to compare with another day (green dates have a walk): its path is drawn in blue and its view opens next to yours wherever it passed within ${radius} m of you. Elsewhere it stays hidden.`} />
         <Box sx={{ flex: 1 }} />
+        {s.walks.some((w) => w.local) && <LocalFolderButton />}
         <IconBtn label="Time-lapse: this spot on every date" active={lapse} onClick={startLapse}><TimelapseRoundedIcon /></IconBtn>
         <IconBtn label="Walk summary: how much was walked and covered" active={showSummary} onClick={() => setShowSummary((x) => !x)}><InsightsRoundedIcon /></IconBtn>
         <IconBtn label={walk.calib ? 'Measure length and area (calibrated)' : 'Measure length and area (not calibrated: rough)'} active={measuring} onClick={() => { setMeasuring((x) => !x); setPlaying(false) }}><StraightenRoundedIcon /></IconBtn>

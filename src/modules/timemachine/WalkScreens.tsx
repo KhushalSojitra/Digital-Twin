@@ -62,6 +62,8 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import { fileUrl } from './localFolder'
+import { CropDialog, cropImage, fitOf } from './cropDrawing'
+import CropRoundedIcon from '@mui/icons-material/CropRounded'
 import { LocalFolderButton, addLocalFiles, pickLocalVideos, canPoll, checkResults, loadResultFile, reloadResult, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
 import {
   STEPS,
@@ -432,7 +434,17 @@ function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string
   }
   const uploadDrawing = async (f: File) => {
     setUploading(true)
-    try { setDrawingId(walkActions.addDrawing(f.name.replace(/\.[^.]+$/, ''), await fileToPicture(f))) } finally { setUploading(false) }
+    try { const id = walkActions.addDrawing(f.name.replace(/\.[^.]+$/, ''), await fileToPicture(f)); setDrawingId(id); setCropId(id) } finally { setUploading(false) }
+  }
+  // Crop (Khushal 21 Dec): offered right after upload, and any time from the toolbar. Walks on the drawing move with it.
+  const [cropId, setCropId] = useState<string | null>(null)
+  const cropSrc = cropId ? s.drawings.find((d) => d.id === cropId)?.src ?? null : null
+  const applyCrop = async (r: { x: number; y: number; w: number; h: number }, size: { w: number; h: number }) => {
+    const id = cropId!
+    const out = await cropImage(cropSrc!, r)
+    const a = fitOf(size.w, size.h), b = fitOf(r.w, r.h)
+    walkActions.cropDrawing(id, out, (x, y) => ({ x: Math.round(((x - a.ox) / a.s - r.x) * b.s + b.ox), y: Math.round(((y - a.oy) / a.s - r.y) * b.s + b.oy) }))
+    setCropId(null)
   }
   return (
     <Wizard
@@ -456,6 +468,7 @@ function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
                     <Meta icon={<PictureAsPdfOutlinedIcon />} label={`${s.drawings.length} drawing${s.drawings.length > 1 ? 's' : ''}`} value={s.drawings.length} />
                     <Box sx={{ flex: 1 }} />
+                    <IconBtn label={drawing?.src ? 'Crop this drawing (walks on it move with it)' : 'Only uploaded drawings can be cropped'} disabled={!drawing?.src} onClick={() => drawing && setCropId(drawing.id)}><CropRoundedIcon /></IconBtn>
                     <IconBtn label={uploading ? 'Reading the file…' : 'Upload a drawing (PDF, PNG, JPG)'} disabled={uploading} onClick={() => drawRef.current?.click()}>{uploading ? <HourglassTopRoundedIcon /> : <UploadFileRoundedIcon />}</IconBtn>
                   </Stack>
                   {drawingsByUse.map(({ d, n, last }) => {
@@ -470,6 +483,7 @@ function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string
                     )
                   })}
                   <input ref={drawRef} hidden type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadDrawing(f); e.target.value = '' }} />
+                  <CropDialog src={cropSrc} onCancel={() => setCropId(null)} onCrop={(r, size) => void applyCrop(r, size)} />
                 </Stack>
               }
             />

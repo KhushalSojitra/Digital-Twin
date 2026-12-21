@@ -319,6 +319,20 @@ export const walkActions = {
     emit({ ...state, files: [f, ...state.files] })
     return f.id
   },
+  /** Crop a drawing: new picture, and every walk on it moved with the crop (map: old frame point → new frame point). */
+  cropDrawing(id: string, src: string, map: (x: number, y: number) => { x: number; y: number }) {
+    const mv = <T extends { x: number; y: number }>(p: T): T => ({ ...p, ...map(p.x, p.y) })
+    const mvo = <T extends { x: number; y: number }>(p?: T) => (p ? mv(p) : p)
+    emit({
+      ...state,
+      drawings: state.drawings.map((d) => (d.id === id ? { ...d, src } : d)),
+      walks: state.walks.map((w) => (w.drawingId !== id ? w : {
+        ...w, base: w.base.map(mv), start: mvo(w.start), end: mvo(w.end), known: w.known?.map(mv), pins: w.pins.map(mv),
+        photos: w.photos?.map((ph) => (ph.x !== undefined && ph.y !== undefined ? { ...ph, ...map(ph.x, ph.y) } : ph)),
+        calib: w.calib ? { ...w.calib, drawing: w.calib.drawing.map(mv) as typeof w.calib.drawing } : w.calib,
+      })),
+    })
+  },
   updateFile(id: string, patch: Partial<VideoFile>) {
     emit({ ...state, files: state.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) })
   },

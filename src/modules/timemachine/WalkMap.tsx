@@ -16,7 +16,7 @@ export const DOOR_COLOR = '#8D6E63'
 /**
  * The drawing with the walked path on it.
  * - Path colour shows confidence: solid = sure, dashed amber = flagged (needs review).
- * - `at` draws the current position (red cross) and the view cone, which turns with the 360 view.
+ * - `at` draws the current position (blue dot) and the view beam, which turns with the 360 view.
  * - `mode3d` turns the map so the walking direction points up and tilts it, like a navigation map.
  */
 export function WalkMap({
@@ -172,6 +172,20 @@ export function WalkMap({
     else last.pts.push(p)
   })
   const view3d = mode3d && at
+  // Marks keep the same size on screen at any zoom (Sir/Khushal 21 Dec): scale them by the zoom.
+  const k = view3d ? 1 : vb.w / 1000
+  const at_ = (x: number, y: number, extra = '') => `translate(${x} ${y}) scale(${k})${extra}`
+  const NS = { vectorEffect: 'non-scaling-stroke' as const }
+  const pathD = (pts: { x: number; y: number }[]) => {
+    if (pts.length < 3) return pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
+    // Smooth curve through the points (Catmull-Rom → cubic Bézier).
+    let d = `M${pts[0].x} ${pts[0].y}`
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)]
+      d += ` C${p1.x + (p2.x - p0.x) / 6} ${p1.y + (p2.y - p0.y) / 6} ${p2.x - (p3.x - p1.x) / 6} ${p2.y - (p3.y - p1.y) / 6} ${p2.x} ${p2.y}`
+    }
+    return d
+  }
   const planTransform = view3d ? `translate(500 380) scale(1.7) rotate(${-(yaw ?? 0)}) translate(${-at.x} ${-at.y})` : undefined
   return (
     <div style={{ width: '100%', height: '100%', perspective: view3d ? 900 : undefined, overflow: 'hidden', position: 'relative' }}>
@@ -193,6 +207,11 @@ export function WalkMap({
         onClick={click}
         style={{ display: 'block', fontFamily: TOKENS.font.body, cursor: onMapClick ? 'crosshair' : onPointClick ? 'pointer' : 'default', transform: view3d ? 'rotateX(52deg) scale(1.15)' : undefined, transformOrigin: '50% 70%', transition: 'transform 300ms' }}
       >
+        <defs>
+          <filter id="tmShadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" floodColor="#000" floodOpacity="0.28" /></filter>
+          <linearGradient id="tmPath" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5E5CE6" /><stop offset="1" stopColor="#0A84FF" /></linearGradient>
+          <radialGradient id="tmBeam" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(64)"><stop offset="0" stopColor="#0A84FF" stopOpacity="0.55" /><stop offset="1" stopColor="#0A84FF" stopOpacity="0" /></radialGradient>
+        </defs>
         <g data-plan="" transform={planTransform} style={{ transition: view3d ? 'transform 250ms linear' : undefined }}>
           {drawing.src ? (
             <image href={drawing.src} x={0} y={0} width={1000} height={600} preserveAspectRatio="xMidYMid meet" />
@@ -213,78 +232,81 @@ export function WalkMap({
             </>
           )}
           {others?.map((o, n) => (
-            <Tip key={o.id} title={o.label ? `Earlier walk: ${o.label}` : 'Earlier walk'}><polyline transform={`translate(${(n + 1) * 3} ${(n + 1) * 3})`} points={o.path.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={o.color} strokeWidth={3} strokeOpacity={0.28} strokeDasharray="1 0" strokeLinejoin="round" strokeLinecap="round" /></Tip>
+            <Tip key={o.id} title={o.label ? `Earlier walk: ${o.label}` : 'Earlier walk'}><path transform={`translate(${(n + 1) * 3 * k} ${(n + 1) * 3 * k})`} d={pathD(o.path)} fill="none" stroke={o.color} strokeWidth={2.5} strokeOpacity={0.3} strokeLinejoin="round" strokeLinecap="round" {...NS} /></Tip>
           ))}
+          {path && path.length > 1 && <path d={pathD(path)} fill="none" stroke="#FFFFFF" strokeOpacity={0.9} strokeWidth={8} strokeLinejoin="round" strokeLinecap="round" {...NS} />}
           {segs.map((s, i) => (
-            <polyline key={i} points={s.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={cover ? (s.low ? '#8A94A0' : S.success) : s.low ? S.warning : '#7C4DFF'} strokeWidth={cover && !s.low ? 8 : s.low ? 6 : 5} strokeDasharray={s.low ? '10 8' : undefined} strokeLinejoin="round" strokeLinecap="round" />
+            <path key={i} d={pathD(s.pts)} fill="none" stroke={cover ? (s.low ? '#8A94A0' : S.success) : s.low ? '#FF9F0A' : 'url(#tmPath)'} strokeWidth={cover && !s.low ? 5 : 3.5} strokeDasharray={s.low ? '6 6' : undefined} strokeLinejoin="round" strokeLinecap="round" {...NS} />
           ))}
-          {path2 && <polyline points={path2.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={COMPARE_COLOR} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" strokeOpacity={0.9} />}
-          {path2 && showDots && path2.map((p) => <circle key={`c${p.i}`} cx={p.x} cy={p.y} r={3.5} fill={COMPARE_COLOR} stroke="#FFFFFF" strokeWidth={1} />)}
-          {showDots && path?.map((p, n) => (n % Math.max(1, Math.round(dotEvery)) !== 0 && n !== path.length - 1 ? null : <Tip key={p.i} title={`${mmss(p.t)}${p.conf < 0.6 ? ' · unsure' : ''}${onPointClick ? ' · click to see this view' : ''}`}><circle cx={p.x} cy={p.y} r={4.5} fill={cover ? (cover[n] ? S.success : '#8A94A0') : p.conf < 0.6 ? S.warning : '#7C4DFF'} stroke="#FFFFFF" strokeWidth={1.5} /></Tip>))}
+          {path2 && <path d={pathD(path2)} fill="none" stroke="#FFFFFF" strokeOpacity={0.9} strokeWidth={8} strokeLinejoin="round" strokeLinecap="round" {...NS} />}
+          {path2 && <path d={pathD(path2)} fill="none" stroke={COMPARE_COLOR} strokeWidth={3.5} strokeLinejoin="round" strokeLinecap="round" {...NS} />}
+          {showDots && path?.map((p, n) => (n % Math.max(1, Math.round(dotEvery)) !== 0 && n !== path.length - 1 ? null : <Tip key={p.i} title={`${mmss(p.t)}${p.conf < 0.6 ? ' · unsure' : ''}${onPointClick ? ' · click to see this view' : ''}`}><circle cx={p.x} cy={p.y} r={3 * k} fill={cover ? (cover[n] ? S.success : '#8A94A0') : p.conf < 0.6 ? '#FF9F0A' : '#FFFFFF'} stroke={cover ? '#FFFFFF' : p.conf < 0.6 ? '#FFFFFF' : '#5E5CE6'} strokeWidth={1.5} {...NS} /></Tip>))}
           {pins?.map((p) => (
-            <Tip key={p.t} title={`Known point at ${mmss(p.t)}`}><g transform={`translate(${p.x} ${p.y})`}>
-              <path d="M0 0 C-10 -14 -14 -20 -14 -28 A14 14 0 1 1 14 -28 C14 -20 10 -14 0 0 Z" fill={S.info} stroke="#FFFFFF" strokeWidth={2} />
-              <circle cy={-28} r={5} fill="#FFFFFF" />
+            <Tip key={p.t} title={`Known point at ${mmss(p.t)}`}><g transform={at_(p.x, p.y)} filter="url(#tmShadow)">
+              <path d="M0 0 C-7 -10 -10 -14 -10 -20 A10 10 0 1 1 10 -20 C10 -14 7 -10 0 0 Z" fill="#0A84FF" stroke="#FFFFFF" strokeWidth={2} />
+              <circle cy={-20} r={3.5} fill="#FFFFFF" />
             </g></Tip>
           ))}
           {start && startHeading !== undefined && (
-            <g transform={`translate(${start.x} ${start.y}) rotate(${startHeading})`}>
-              <line x1={0} y1={0} x2={0} y2={-46} stroke={S.success} strokeWidth={5} strokeLinecap="round" />
-              <path d="M-10 -40 L0 -58 L10 -40 Z" fill={S.success} />
+            <g transform={at_(start.x, start.y, ` rotate(${startHeading})`)}>
+              <line x1={0} y1={-12} x2={0} y2={-34} stroke="#30D158" strokeWidth={3} strokeLinecap="round" />
+              <path d="M-6 -32 L0 -42 L6 -32 Z" fill="#30D158" />
               {onStartHeadingChange && (
-                <Tip title="Walking direction at the start: drag to turn"><circle cx={0} cy={-52} r={16} fill={S.success} fillOpacity={0.25} stroke={S.success} strokeWidth={2} style={{ cursor: 'grab' }} role="slider" aria-label="Drag to turn the walking direction"
+                <Tip title="Walking direction at the start: drag to turn"><circle cx={0} cy={-40} r={12} fill="#30D158" fillOpacity={0.2} stroke="#30D158" strokeWidth={1.5} style={{ cursor: 'grab' }} role="slider" aria-label="Drag to turn the walking direction"
                   onPointerDown={(e) => dragOnPlan(e, (x, y) => onStartHeadingChange(Math.round(((Math.atan2(x - start.x, -(y - start.y)) * 180) / Math.PI + 360) % 360)))} /></Tip>
               )}
             </g>
           )}
           {start && (
-            <Tip title={`Start point${start.t !== undefined ? ` (${mmss(start.t)})` : ''}`}><g transform={`translate(${start.x} ${start.y})`}>
-              <circle r={15} fill={S.success} stroke="#FFFFFF" strokeWidth={3} />
-              <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={700}>S</text>
+            <Tip title={`Start point${start.t !== undefined ? ` (${mmss(start.t)})` : ''}`}><g transform={at_(start.x, start.y)} filter="url(#tmShadow)">
+              <circle r={10} fill="#30D158" stroke="#FFFFFF" strokeWidth={2.5} />
+              <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={700}>S</text>
             </g></Tip>
           )}
           {end && (
-            <Tip title={`End point${end.t !== undefined ? ` (${mmss(end.t)})` : ''}`}><g transform={`translate(${end.x} ${end.y})`}>
-              <circle r={15} fill={S.danger} stroke="#FFFFFF" strokeWidth={3} />
-              <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={700}>E</text>
+            <Tip title={`End point${end.t !== undefined ? ` (${mmss(end.t)})` : ''}`}><g transform={at_(end.x, end.y)} filter="url(#tmShadow)">
+              <circle r={10} fill="#1D1D1F" stroke="#FFFFFF" strokeWidth={2.5} />
+              <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={700}>E</text>
             </g></Tip>
           )}
           {photos?.map((q) => (
-            <Tip key={q.id} title={q.label}><g transform={`translate(${q.x} ${q.y})`} style={{ cursor: 'pointer' }} role="button" aria-label={q.label}
+            <Tip key={q.id} title={q.label}><g transform={at_(q.x, q.y)} style={{ cursor: 'pointer' }} role="button" aria-label={q.label} filter="url(#tmShadow)"
               onClick={(e) => { e.stopPropagation(); onPhotoClick?.(q.id) }}>
-              <rect x={-14} y={-11} width={28} height={22} rx={6} fill="#1D1D1F" stroke="#FFFFFF" strokeWidth={2.5} />
-              <rect x={-5} y={-15} width={10} height={5} rx={1.5} fill="#1D1D1F" stroke="#FFFFFF" strokeWidth={1.5} />
-              <circle r={6} fill="none" stroke="#FFFFFF" strokeWidth={2.5} />
+              <rect x={-11} y={-11} width={22} height={22} rx={7} fill="#FFFFFF" />
+              <rect x={-6.5} y={-4} width={13} height={9} rx={2.5} fill="none" stroke="#1D1D1F" strokeWidth={1.6} />
+              <circle cy={0.5} r={2.6} fill="none" stroke="#1D1D1F" strokeWidth={1.6} />
+              <rect x={-2.5} y={-6} width={5} height={2.2} rx={1} fill="#1D1D1F" />
             </g></Tip>
           ))}
           {issues?.map((q) => (
-            <Tip key={q.id} title={q.label ?? 'Unsure stretch: click for details'}><g transform={`translate(${q.x} ${q.y})`} style={{ cursor: 'pointer' }} role="button" aria-label="Unsure stretch: details"
+            <Tip key={q.id} title={q.label ?? 'Unsure stretch: click for details'}><g transform={at_(q.x, q.y)} style={{ cursor: 'pointer' }} role="button" aria-label="Unsure stretch: details" filter="url(#tmShadow)"
               onClick={(e) => { e.stopPropagation(); onIssueClick?.(q.id, e.currentTarget) }}>
-              <circle r={17} fill={q.severe ? S.danger : S.warning} stroke="#FFFFFF" strokeWidth={3} />
-              <text y={7} textAnchor="middle" fill="#FFFFFF" fontSize={22} fontWeight={900}>!</text>
+              <circle r={11} fill={q.severe ? '#FF453A' : '#FF9F0A'} stroke="#FFFFFF" strokeWidth={2.5} />
+              <text y={4.5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={800}>!</text>
             </g></Tip>
           ))}
-          {marks && marks.length === 2 && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={3} strokeDasharray="8 6" />}
+          {marks && marks.length === 2 && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={2} strokeDasharray="6 5" {...NS} />}
           {marks?.map((m) => (
-            <Tip key={m.label} title={`Calibration corner ${m.label}${onMarkDrag ? ': drag to correct' : ''}`}><g transform={`translate(${m.x} ${m.y})`} style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
-              <circle r={14} fill={m.color} stroke="#FFFFFF" strokeWidth={3} />
-              <text y={5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={800}>{m.label}</text>
+            <Tip key={m.label} title={`Calibration corner ${m.label}${onMarkDrag ? ': drag to correct' : ''}`}><g transform={at_(m.x, m.y)} filter="url(#tmShadow)" style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
+              <circle r={10} fill={m.color} stroke="#FFFFFF" strokeWidth={2.5} />
+              <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={800}>{m.label}</text>
             </g></Tip>
           ))}
 
           {pending && (
-            <circle cx={pending.x} cy={pending.y} r={18} fill="none" stroke={pending.color} strokeWidth={4}>
-              <animate attributeName="r" values="12;24;12" dur="1.4s" repeatCount="indefinite" />
+            <circle cx={pending.x} cy={pending.y} r={14 * k} fill="none" stroke={pending.color} strokeWidth={3} {...NS}>
+              <animate attributeName="r" values={`${9 * k};${18 * k};${9 * k}`} dur="1.4s" repeatCount="indefinite" />
             </circle>
           )}
-          {at2 && <Tip title={`Compared day${at2.t !== undefined ? `: view at ${mmss(at2.t)}` : ''}`}><circle cx={at2.x} cy={at2.y} r={12} fill="transparent" stroke={COMPARE_COLOR} strokeWidth={5} /></Tip>}
+          {at2 && <Tip title={`Compared day${at2.t !== undefined ? `: view at ${mmss(at2.t)}` : ''}`}><g transform={at_(at2.x, at2.y)} filter="url(#tmShadow)"><circle r={8} fill={COMPARE_COLOR} stroke="#FFFFFF" strokeWidth={3} /></g></Tip>}
           {at && (
-            <g transform={`translate(${at.x} ${at.y})`}>
-              {yaw !== undefined && <path d={cone(drawing.src ? 45 : 110)} transform={`rotate(${yaw})`} fill={S.danger} fillOpacity={0.25} stroke={S.danger} strokeWidth={2} pointerEvents="none" />}
-              <Tip title={`You are here${at.t !== undefined ? ` (${mmss(at.t)})` : ''}${yaw !== undefined ? '; the red cone is where you are looking' : ''}`}><g>
-                <circle r={14} fill="transparent" />
-                <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke={S.danger} strokeWidth={6} strokeLinecap="round" />
-                <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
+            <g transform={at_(at.x, at.y)}>
+              {yaw !== undefined && <path d={cone(64)} transform={`rotate(${yaw})`} fill="url(#tmBeam)" pointerEvents="none" />}
+              <Tip title={`You are here${at.t !== undefined ? ` (${mmss(at.t)})` : ''}${yaw !== undefined ? '; the blue beam is where you are looking' : ''}`}><g>
+                <circle r={16} fill="#0A84FF" fillOpacity={0.16}>
+                  <animate attributeName="r" values="12;19;12" dur="2.4s" repeatCount="indefinite" />
+                </circle>
+                <circle r={8.5} fill="#0A84FF" stroke="#FFFFFF" strokeWidth={3} filter="url(#tmShadow)" />
               </g></Tip>
             </g>
           )}
@@ -316,8 +338,8 @@ export function MapLegend({ compare, review, flags, start, end, pins, doors, out
     ...(walks ?? []).map((w) => [line(w.color), `Walk on ${w.label}`] as [React.ReactNode, string]),
     ...(flags && review ? ([[<Box key="i" sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: S.warning, border: '2px solid #FFFFFF', color: '#FFFFFF', fontWeight: 900, fontSize: 13, display: 'grid', placeItems: 'center' }}>!</Box>, 'Unsure stretch: click for details (red = long)']] as [React.ReactNode, string][]) : []),
     ...(flags ? ([[line(S.warning, true), review ? 'Flagged: position not sure, needs review' : 'Flagged stretch (position not sure)']] as [React.ReactNode, string][]) : []),
-    [<Box key="x" sx={{ color: S.danger, fontWeight: 900, fontSize: 18, lineHeight: 1, width: 26, textAlign: 'center' }}>✕</Box>, 'You are here'],
-    [<Box key="c" sx={{ width: 0, height: 0, borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderBottom: `16px solid ${alpha(S.danger, 0.45)}`, mx: '3px' }} />, 'Where you are looking'],
+    [<Box key="x" sx={{ width: 14, height: 14, borderRadius: '50%', bgcolor: '#0A84FF', border: '3px solid #FFFFFF', boxShadow: '0 1px 3px rgba(0,0,0,0.35)', mx: '6px' }} />, 'You are here'],
+    [<Box key="c" sx={{ width: 0, height: 0, borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderBottom: `16px solid ${alpha('#0A84FF', 0.4)}`, mx: '3px' }} />, 'Where you are looking'],
     ...(start ? ([[dot(S.success, 'S'), 'Start point (marked after the walk)']] as [React.ReactNode, string][]) : []),
     ...(end ? ([[dot(S.danger, 'E'), 'End point']] as [React.ReactNode, string][]) : []),
     ...(pins ? ([[<Box key="p" sx={{ width: 14, height: 18, borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)', bgcolor: S.info, mx: '6px' }} />, 'Known point (where the walker was at a moment of the video)']] as [React.ReactNode, string][]) : []),

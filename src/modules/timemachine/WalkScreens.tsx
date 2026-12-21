@@ -62,7 +62,7 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import { fileUrl } from './localFolder'
-import { LocalFolderButton, addLocalFiles, canPoll, checkResults, loadResultFile, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
+import { LocalFolderButton, addLocalFiles, canPoll, checkResults, loadResultFile, reloadResult, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
 import {
   STEPS,
   UNITS_PER_M,
@@ -340,6 +340,7 @@ function WalkRow({ w, onReview }: { w: Walk; onReview: () => void }) {
         {w.local && busy && (canPoll()
           ? <IconBtn label="Look for the result now" onClick={() => void checkResults()}><RestartAltRoundedIcon /></IconBtn>
           : <IconBtn label="Load the result (results/<walk>/result.json)" onClick={() => loadResultFile(w.id)}><RestartAltRoundedIcon /></IconBtn>)}
+        {w.local && !busy && <IconBtn label="Load an updated result (results/<walk>/result.json)" onClick={() => void reloadResult(w.id)}><RestartAltRoundedIcon /></IconBtn>}
         {(w.status === 'review' || w.status === 'published') && <IconBtn label={w.status === 'review' ? 'Review and publish' : 'Open review'} onClick={onReview}><RateReviewOutlinedIcon /></IconBtn>}
         <IconBtn label="Delete walk" onClick={() => walkActions.remove(w.id)}><DeleteOutlineRoundedIcon /></IconBtn>
       </Stack>
@@ -699,7 +700,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
         left={
           <>
             <MapLegend review flags={issues.length > 0} start={!!walk.start} end={!!walk.end} pins={marks.length > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} walks={others.map((o) => ({ color: o.color, label: o.label }))} />
-            <WalkMap drawing={drawing} path={path} at={at} yaw={view.yaw} fov={view.fov} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={marks} others={others}
+            <WalkMap drawing={drawing} path={path} at={at} yaw={camYaw(walk, at, view.yaw)} fov={view.fov} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={marks} others={others}
               issues={issues.map((q) => ({ id: q.id, x: q.mid.x, y: q.mid.y, severe: q.to - q.from > 8, label: `Unsure ${fmtSec(q.from)}–${fmtSec(q.to)}: click for details` }))}
               onIssueClick={(id, el) => setPop({ id, el })}
               photos={photoMarks(walk, path, drawing)} onPhotoClick={setPhoto}
@@ -734,6 +735,10 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
 }
 
 const nearestT = (path: PathPoint[], t: number) => path.reduce<PathPoint | undefined>((b, p) => (!b || Math.abs(p.t - t) < Math.abs(b.t - t) ? p : b), undefined)
+
+/** Real 360 frames are not north-aligned: the frame's centre faces the camera's heading at that moment.
+ *  Map direction = frame-centre heading + where the viewer looks inside the frame. */
+const camYaw = (walk: Walk, pt: PathPoint | undefined, yaw: number) => (walk.local ? yaw + (pt?.heading ?? 0) : yaw)
 
 /** Still photos as map marks: placed where the path is at the photo's time. */
 function photoMarks(walk: Walk, path: PathPoint[], drawing: WalkDrawing) {
@@ -848,7 +853,7 @@ export function WalkthroughScreen() {
   const [radius] = useTmSetting('walk.radiusM', 0.5)
   const [i, setI] = useState(0)
   // Start looking the way the walker went.
-  const [view, setView] = useState<View>(() => ({ yaw: (published.at(-1) && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
+  const [view, setView] = useState<View>(() => ({ yaw: (published.at(-1) && !published.at(-1)!.local && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
   const [view2, setView2] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
   const [locked, setLocked] = useState(true)
   const [playing, setPlaying] = useState(false)
@@ -901,7 +906,7 @@ export function WalkthroughScreen() {
   const v2 = locked ? view : view2
   const setV2 = (v: View) => (locked ? setView(v) : setView2(v))
   const compareDays = days.filter((d) => d !== walk.at.slice(0, 10))
-  const pickWalk = (w: Walk) => { setWid(w.id); setI(0); setView((v) => ({ ...v, yaw: walkPath(w)[0]?.heading ?? v.yaw })); setPlaying(false); setLapse(false); if (cid === w.id || w.drawingId !== walk.drawingId) setCid(null) }
+  const pickWalk = (w: Walk) => { setWid(w.id); setI(0); setView((v) => ({ ...v, yaw: w.local ? 0 : walkPath(w)[0]?.heading ?? v.yaw })); setPlaying(false); setLapse(false); if (cid === w.id || w.drawingId !== walk.drawingId) setCid(null) }
   const lp = lapse ? lapseList[Math.min(li, lapseList.length - 1)] : undefined
   const lt = lp?.q ? atSecond(lp.q.t) : undefined
   const startLapse = () => {
@@ -942,13 +947,13 @@ export function WalkthroughScreen() {
                 <IconBtn label={panel ? 'Hide the walk list' : 'Show all walks by drawing'} active={panel} onClick={() => setPanel(!panel)}><ViewSidebarOutlinedIcon /></IconBtn>
               </Box>
               {panel && <WalkPicker current={walk.id} walks={published} onPick={pickWalk} />}
-              <WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={view.yaw} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} others={map3d ? undefined : layers} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} photos={map3d ? undefined : photoMarks(walk, path, drawing)} onPhotoClick={setPhoto} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<PhotoDialog walk={walk} id={photo} path={path} drawing={drawing} onClose={() => setPhoto(null)} onGo={(t) => { setPlaying(false); go(path.findIndex((q) => q.t >= t)) }} /><MapLegend walks={map3d ? undefined : layers.map((l) => ({ color: l.color, label: l.label }))} compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
+              <WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={camYaw(walk, p, view.yaw)} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} others={map3d ? undefined : layers} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} photos={map3d ? undefined : photoMarks(walk, path, drawing)} onPhotoClick={setPhoto} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<PhotoDialog walk={walk} id={photo} path={path} drawing={drawing} onClose={() => setPhoto(null)} onGo={(t) => { setPlaying(false); go(path.findIndex((q) => q.t >= t)) }} /><MapLegend walks={map3d ? undefined : layers.map((l) => ({ color: l.color, label: l.label }))} compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
             right={
               <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
                 <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>
                   <TmViewer snapshot={false} src={lt ? pictureAt(lt.x, lt.y) : live1 ?? pictureAt(truth.x, truth.y)} filter={dateLook(lp ? lp.w.at : walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? 'lapse' : pictureAt(truth.x, truth.y)}
                     info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <Tooltip title={`${fmtAt(walk.at)} · ${roomAt(p.x, p.y, drawing)?.name ?? '—'} · ${fmtSec(p.t)} · view ${k + 1} of ${path.length}`}><span><strong>{fmtAt(walk.at).split(',')[0]}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}</span></Tooltip>}
-                    overlay={lapse ? undefined : measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathChevrons path={path} i={k} view={view} heightM={camH} size={arrowSize} opacity={arrowOpacity} onGo={(j) => go(j)} />} />
+                    overlay={lapse ? undefined : measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathChevrons path={path} i={k} view={walk.local ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={arrowSize} opacity={arrowOpacity} onGo={(j) => go(j)} />} />
                 </Box>
                 <Box sx={{ flex: both ? 1 : 0, width: both ? 'auto' : 0, minWidth: 0, overflow: 'hidden', transition: 'flex 300ms', position: 'relative', outline: both ? `3px solid ${COMPARE_COLOR}` : 'none', borderRadius: `${TOKENS.radius.md}px` }}>
                   {both && truth2 && (

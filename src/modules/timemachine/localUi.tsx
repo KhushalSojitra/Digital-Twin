@@ -116,6 +116,11 @@ export function loadResultFile(walkId: string) {
   input.click()
 }
 export const canPoll = () => !!folderName()
+/** Load a newer result for a walk already processed (folder: read it; otherwise pick the file). */
+export async function reloadResult(walkId: string) {
+  if (folderName()) { const r = await readResult(walkId); if (r?.path?.length) { walkActions.applyResult(walkId, r); return } }
+  loadResultFile(walkId)
+}
 
 /* ---------- jobs */
 const secs = (a: string, b: string) => (new Date(b).getTime() - new Date(a).getTime()) / 1000

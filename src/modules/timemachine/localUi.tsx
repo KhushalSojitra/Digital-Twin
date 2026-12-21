@@ -5,7 +5,7 @@ import FolderOffOutlinedIcon from '@mui/icons-material/FolderOffOutlined'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined'
 import { IconBtn } from './tmWizard'
-import { fileUrl, folderName, hasLocalFile, mediaDuration, registerFiles, stampFromName, folderSupported, onFolderChange, pickFolder, readResult, restoreFolder, scanFolder, videoFrame, writeJob, type JobFile, type LocalItem } from './localFolder'
+import { fileUrl, filePickerSupported, folderName, folderNeedsGrant, hasLocalFile, pickFiles, rememberedFiles, mediaDuration, registerFiles, stampFromName, folderSupported, onFolderChange, pickFolder, readResult, restoreFolder, scanFolder, videoFrame, writeJob, type JobFile, type LocalItem } from './localFolder'
 import { getWalkState, walkActions, type StillPhoto, type VideoFile, type Walk } from './walkData'
 
 /* ---------- folder state shared by every screen */
@@ -13,8 +13,9 @@ let photos: LocalItem[] = []
 let scanning = false
 let restored = false
 const subs = new Set<() => void>()
-let snap = { name: null as string | null, photos, scanning }
-const bump = () => { snap = { name: folderName(), photos, scanning }; subs.forEach((f) => f()) }
+let waiting = 0
+let snap = { name: null as string | null, photos, scanning, waiting, needGrant: false }
+const bump = () => { snap = { name: folderName(), photos, scanning, waiting, needGrant: folderNeedsGrant }; subs.forEach((f) => f()) }
 onFolderChange(bump)
 
 export async function rescan() {
@@ -45,15 +46,16 @@ export function useLocalFolder() {
   useEffect(() => {
     if (restored) return
     restored = true
-    void restoreFolder().then((h) => h && rescan())
+    void restoreFolder().then((h) => (h ? rescan() : bump()))
+    void rememberedFiles().then((r) => { waiting = r.waiting; bump() })
   }, [])
   // While a local walk is processing, look for its result every 5 s.
-  const waiting = getWalkState().walks.some((w) => w.local && w.status === 'processing')
+  const pending = getWalkState().walks.some((w) => w.local && w.status === 'processing')
   useEffect(() => {
-    if (!s.name || !waiting) return
+    if (!s.name || !pending) return
     const id = window.setInterval(() => void checkResults(), 5000)
     return () => window.clearInterval(id)
-  }, [s.name, waiting])
+  }, [s.name, pending])
   return s
 }
 
@@ -63,6 +65,17 @@ export function LocalFolderButton() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   if (!folderSupported()) return <IconBtn label="Local folder needs Chrome or Edge on a computer" disabled><FolderOffOutlinedIcon /></IconBtn>
   const choose = async () => { setAnchor(null); try { await pickFolder(); await rescan() } catch { /* cancelled */ } }
+  // After a refresh Chrome asks once more before reading the folder / picked videos again.
+  if (s.waiting > 0 || (s.needGrant && !s.name)) {
+    return (
+      <IconBtn label="Reconnect your videos (Chrome asks once after a refresh)" active color="#FF9500" onClick={async () => {
+        const h = await restoreFolder(true); if (h) await rescan()
+        const r = await rememberedFiles(true); waiting = r.waiting; bump()
+      }}>
+        <Badge variant="dot" color="warning"><FolderOpenOutlinedIcon /></Badge>
+      </IconBtn>
+    )
+  }
   if (!s.name) {
     return (
       <IconBtn label="Choose your walks folder (videos, photos; this computer only)" onClick={async () => { const h = await restoreFolder(true); if (h) await rescan(); else await choose() }}>
@@ -93,6 +106,12 @@ export async function addLocalFiles(files: File[]) {
   photos = [...photos.filter((p) => !pics.some((q) => q.name === p.name)), ...pics]
   bump()
   return walkActions.addLocalFiles(items)
+}
+
+/** New walk › Videos: pick videos/photos (Chrome remembers them; other browsers use the plain file input). */
+export async function pickLocalVideos(fallback: () => void) {
+  if (!filePickerSupported()) { fallback(); return [] as string[] }
+  try { return await addLocalFiles(await pickFiles()) } catch { return [] as string[] }
 }
 
 /** No folder: save the job as a download (put it in <your folder>/jobs/). */
@@ -182,13 +201,15 @@ function locate(files: VideoFile[], t: number) {
 /** A 360 picture for walk-time t: the result's frame if there is one, else a frame read from the MP4. Null while loading / for demo files. */
 export const LOCAL_FAIL = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="470" fill="#fff" font-family="sans-serif" font-size="44" text-anchor="middle">This video cannot be shown in the browser</text><text x="1024" y="540" fill="#bbb" font-family="sans-serif" font-size="32" text-anchor="middle">5.7K H.264 is too large for Chrome. Pick the _preview.mp4 copy instead.</text></svg>')
 export const LOCAL_WAIT = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="512" fill="#bbb" font-family="sans-serif" font-size="40" text-anchor="middle">Reading frame from your video…</text></svg>')
-export const LOCAL_REPICK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="490" fill="#fff" font-family="sans-serif" font-size="42" text-anchor="middle">Pick the video again</text><text x="1024" y="550" fill="#bbb" font-family="sans-serif" font-size="30" text-anchor="middle">The page was reloaded: New walk › Videos › upload icon, same file</text></svg>')
+export const LOCAL_REPICK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="490" fill="#fff" font-family="sans-serif" font-size="42" text-anchor="middle">Click the orange folder icon to reconnect the video</text><text x="1024" y="550" fill="#bbb" font-family="sans-serif" font-size="30" text-anchor="middle">Chrome asks once after a refresh. If there is no orange icon, pick the video again in New walk › Videos</text></svg>')
 
 /** A 360 picture for walk-time t from the real files: result frame, else a frame read from the MP4.
  *  Null only for demo files. Never falls back to the sample pictures for real videos. */
 export function useLocalPicture(files: VideoFile[], t: number, frame?: string, walkId?: string) {
   const [src, setSrc] = useState<string | null>(null)
+  const fs = useLocalFolder() // re-render when the folder / remembered files reconnect
   const local = files.length > 0 && files.every((f) => f.local)
+  void fs
   const reachable = !!folderName() || files.some((f) => hasLocalFile(f.name))
   const key = local && reachable ? `${walkId ?? ''}|${frame ?? ''}|${files.map((f) => f.id).join(',')}|${Math.round(t)}` : ''
   useEffect(() => {

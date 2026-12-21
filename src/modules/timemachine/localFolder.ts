@@ -33,6 +33,8 @@ function idb<T>(fn: (s: IDBObjectStore) => IDBRequest<T>, mode: IDBTransactionMo
   })
 }
 let current: Dir | null = null
+/** A folder was chosen before but Chrome wants a click to allow it again. */
+export let folderNeedsGrant = false
 const listeners = new Set<() => void>()
 export const onFolderChange = (f: () => void) => { listeners.add(f); return () => listeners.delete(f) }
 const emit = () => listeners.forEach((f) => f())
@@ -55,7 +57,8 @@ export async function restoreFolder(ask = false) {
     if (!h) return null
     let p = (await h.queryPermission?.({ mode: 'readwrite' })) ?? 'granted'
     if (p !== 'granted' && ask) p = (await h.requestPermission?.({ mode: 'readwrite' })) ?? 'denied'
-    if (p !== 'granted') return null
+    if (p !== 'granted') { folderNeedsGrant = true; return null }
+    folderNeedsGrant = false
     current = h
     emit()
     return h
@@ -99,9 +102,39 @@ export async function scanFolder(dir: Dir = current!): Promise<LocalItem[]> {
   return out.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
 }
 
-/* ---------- files picked one by one (no folder): kept in memory, read locally, never uploaded */
+/* ---------- files picked one by one (no folder): read locally, never uploaded.
+ * Chrome/Edge: the file handles are remembered (IndexedDB), so after a refresh one click reconnects them. */
 const picked = new Map<string, File>()
-export function registerFiles(files: File[]) { for (const f of files) picked.set(f.name, f) }
+export function registerFiles(files: File[]) { for (const f of files) picked.set(f.name, f); emit() }
+type FileHandle = FileSystemFileHandle & { queryPermission?: (o: { mode: string }) => Promise<string>; requestPermission?: (o: { mode: string }) => Promise<string> }
+type FilePicker = (o?: { multiple?: boolean; id?: string; types?: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileHandle[]>
+export const filePickerSupported = () => typeof window !== 'undefined' && 'showOpenFilePicker' in window
+/** Pick videos / photos with Chrome's file picker and remember them. */
+export async function pickFiles(): Promise<File[]> {
+  const pick = (window as unknown as { showOpenFilePicker: FilePicker }).showOpenFilePicker
+  const hs = await pick({ multiple: true, id: 'tm-videos', types: [{ description: '360 videos and photos', accept: { 'video/*': ['.mp4', '.mov', '.insv'], 'image/jpeg': ['.jpg', '.jpeg', '.insp'] } }] })
+  const old = ((await idb((st) => st.get('files'))) as FileHandle[] | undefined) ?? []
+  const keep = old.filter((o) => !hs.some((h) => h.name === o.name))
+  await idb((st) => st.put([...keep, ...hs], 'files'), 'readwrite')
+  const files = await Promise.all(hs.map((h) => h.getFile()))
+  registerFiles(files)
+  return files
+}
+/** Files remembered from earlier visits that need a click to be read again. */
+export async function rememberedFiles(ask = false): Promise<{ ready: number; waiting: number }> {
+  let ready = 0, waiting = 0
+  try {
+    const hs = ((await idb((st) => st.get('files'))) as FileHandle[] | undefined) ?? []
+    for (const h of hs) {
+      if (picked.has(h.name)) { ready++; continue }
+      let p = (await h.queryPermission?.({ mode: 'read' })) ?? 'granted'
+      if (p !== 'granted' && ask) p = (await h.requestPermission?.({ mode: 'read' })) ?? 'denied'
+      if (p === 'granted') { try { picked.set(h.name, await h.getFile()); ready++ } catch { /* moved or deleted */ } } else waiting++
+    }
+  } catch { /* no IndexedDB */ }
+  if (ready) emit()
+  return { ready, waiting }
+}
 export const hasLocalFile = (name: string) => picked.has(name)
 export function mediaDuration(file: File) { return duration(file) }
 

@@ -62,7 +62,7 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import { fileUrl } from './localFolder'
-import { LocalFolderButton, addLocalFiles, canPoll, checkResults, loadResultFile, reloadResult, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
+import { LocalFolderButton, addLocalFiles, pickLocalVideos, canPoll, checkResults, loadResultFile, reloadResult, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
 import {
   STEPS,
   UNITS_PER_M,
@@ -491,7 +491,7 @@ function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string
                   <ToggleButton value="all" aria-label="All videos"><Tooltip title="All videos"><Badge badgeContent={s.files.length} color="default"><VideoLibraryOutlinedIcon fontSize="small" /></Badge></Tooltip></ToggleButton>
                 </ToggleButtonGroup>
                 <Box sx={{ flex: 1 }} />
-                <IconBtn label="Add videos and photos from this computer (read here, nothing is uploaded; MP4 shows in the app)" onClick={() => videoRef.current?.click()}><UploadFileRoundedIcon /></IconBtn>
+                <IconBtn label="Add videos and photos from this computer (read here, nothing is uploaded; MP4 shows in the app)" onClick={() => void pickLocalVideos(() => videoRef.current?.click()).then((ids) => { if (ids.length) { setPicked((p) => [...new Set([...p, ...ids.filter((id) => /\.(mp4|mov)$/i.test(id))])]); setFilter('todo') } })}><UploadFileRoundedIcon /></IconBtn>
                 <input ref={videoRef} hidden multiple type="file" accept=".insv,.mp4,.mov,.insp,.jpg,.jpeg,video/*,image/jpeg" onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ''; if (fs.length) void addLocalFiles(fs).then((ids) => { setPicked((p) => [...new Set([...p, ...ids.filter((id) => /\.(mp4|mov)$/i.test(id))])]); setFilter('todo') }) }} />
                 <IconBtn label="Video folder settings" onClick={() => setFolderOpen(true)}><SettingsOutlinedIcon /></IconBtn>
                 <VideoFolderDialog key={String(folderOpen)} open={folderOpen} onClose={() => setFolderOpen(false)} />
@@ -678,6 +678,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
         <IconBtn label={issues.length ? `Next unsure stretch (${issues.length} left)` : 'Nothing unsure'} disabled={!issues.length} onClick={nextFlag}>
           <Badge badgeContent={issues.length} color="warning"><FlagOutlinedIcon /></Badge>
         </IconBtn>
+        {walk.local && <LocalFolderButton />}
         <IconBtn label={adding ? 'Click on the drawing where the walker was at this moment' : 'Add known point'} active={adding} onClick={() => setAdding((a) => !a)}><AddLocationAltOutlinedIcon /></IconBtn>
         {walk.edited ? (
           <Tooltip title="Known points changed: submit for processing (the server uses them as anchors; publish after it finishes)">

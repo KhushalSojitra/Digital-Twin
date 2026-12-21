@@ -394,6 +394,9 @@ function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string
   const missing = bounds.filter((b) => !marks.some((m) => m.t >= b.from && m.t <= b.to))
   const frame = atSecond(t)
   const livePic = useLocalPicture(chosen, t)
+  // Real 360 frames: start looking at the frame's centre (yaw 180), not behind the camera.
+  const chosenLocal = chosen.length > 0 && chosen.every((f) => f.local)
+  useEffect(() => { if (chosenLocal) setView((v) => ({ ...v, yaw: 180 })) }, [chosenLocal])
   const place = (x: number, y: number) => {
     const p = { t: Math.round(t), x, y }
     if (mode === 'dir' && start) { setStart({ ...start, heading: Math.round(((Math.atan2(x - start.x, -(y - start.y)) * 180) / Math.PI + 360) % 360) }); return }
@@ -655,7 +658,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
   const total = path.at(-1)?.t ?? 1
   const [t, setT] = useState(path.find((p) => p.conf < 0.6)?.t ?? 0)
   const [adding, setAdding] = useState(false)
-  const [view, setView] = useState<View>({ yaw: 0, pitch: -5, fov: 75 })
+  const [view, setView] = useState<View>({ yaw: walk.local ? 180 : 0, pitch: -5, fov: 75 })
   const [pop, setPop] = useState<{ id: string; el: Element } | null>(null)
   const [photo, setPhoto] = useState<string | null>(null)
   const at = path[Math.max(0, Math.min(path.length - 1, Math.round(t)))]
@@ -739,7 +742,8 @@ const nearestT = (path: PathPoint[], t: number) => path.reduce<PathPoint | undef
 
 /** Real 360 frames are not north-aligned: the frame's centre faces the camera's heading at that moment.
  *  Map direction = frame-centre heading + where the viewer looks inside the frame. */
-const camYaw = (walk: Walk, pt: PathPoint | undefined, yaw: number) => (walk.local ? yaw + (pt?.heading ?? 0) : yaw)
+// The viewer shows the frame's centre at yaw 180 (yaw = 360 × horizontal position), clockwise positive.
+const camYaw = (walk: Walk, pt: PathPoint | undefined, yaw: number) => (walk.local ? (pt?.heading ?? 0) + yaw - 180 : yaw)
 
 /** Still photos as map marks: placed where the path is at the photo's time. */
 function photoMarks(walk: Walk, path: PathPoint[], drawing: WalkDrawing) {
@@ -854,7 +858,7 @@ export function WalkthroughScreen() {
   const [radius] = useTmSetting('walk.radiusM', 0.5)
   const [i, setI] = useState(0)
   // Start looking the way the walker went.
-  const [view, setView] = useState<View>(() => ({ yaw: (published.at(-1) && !published.at(-1)!.local && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
+  const [view, setView] = useState<View>(() => ({ yaw: published.at(-1)?.local ? 180 : (published.at(-1) && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
   const [view2, setView2] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
   const [locked, setLocked] = useState(true)
   const [playing, setPlaying] = useState(false)
@@ -907,7 +911,7 @@ export function WalkthroughScreen() {
   const v2 = locked ? view : view2
   const setV2 = (v: View) => (locked ? setView(v) : setView2(v))
   const compareDays = days.filter((d) => d !== walk.at.slice(0, 10))
-  const pickWalk = (w: Walk) => { setWid(w.id); setI(0); setView((v) => ({ ...v, yaw: w.local ? 0 : walkPath(w)[0]?.heading ?? v.yaw })); setPlaying(false); setLapse(false); if (cid === w.id || w.drawingId !== walk.drawingId) setCid(null) }
+  const pickWalk = (w: Walk) => { setWid(w.id); setI(0); setView((v) => ({ ...v, yaw: w.local ? 180 : walkPath(w)[0]?.heading ?? v.yaw })); setPlaying(false); setLapse(false); if (cid === w.id || w.drawingId !== walk.drawingId) setCid(null) }
   const lp = lapse ? lapseList[Math.min(li, lapseList.length - 1)] : undefined
   const lt = lp?.q ? atSecond(lp.q.t) : undefined
   const startLapse = () => {

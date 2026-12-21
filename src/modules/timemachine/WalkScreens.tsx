@@ -319,7 +319,7 @@ function WalkRow({ w, onReview }: { w: Walk; onReview: () => void }) {
       <Tooltip title={st.label}><Box aria-label={st.label} sx={{ width: 34, height: 34, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: alpha(st.color, 0.15), color: st.color, flexShrink: 0, '& svg': { fontSize: 18 } }}>{st.icon}</Box></Tooltip>
       <Typography variant="body2" sx={{ fontWeight: 600, width: 150, flexShrink: 0 }}>{fmtAt(w.at)}</Typography>
       <Meta icon={<VideocamOutlinedIcon />} label="Camera" value={cameraName(files[0]?.serial ?? '')} />
-      {w.local && <Meta icon={<FolderSpecialOutlinedIcon />} label={`Real videos from your folder${w.notes ? ` · ${w.notes}` : ''}`} color={S.success} />}
+      {w.local && <Meta icon={<FolderSpecialOutlinedIcon />} label={`Real video${w.notes ? ` · ${w.notes}` : ''}${w.loadedAt ? ` · result loaded ${w.loadedAt}` : ''}`} value={w.notes?.split(':')[0]} color={S.success} />}
       {(w.photos?.length ?? 0) > 0 && <Meta icon={<PhotoCameraOutlinedIcon />} label={`${w.photos!.length} still photo${w.photos!.length > 1 ? 's' : ''}`} value={w.photos!.length} />}
       {files.length > 1 && <Meta icon={<VideoLibraryOutlinedIcon />} label={`${files.length} videos joined`} value={files.length} />}
       <Box sx={{ flex: 1, minWidth: 120 }}>
@@ -340,7 +340,7 @@ function WalkRow({ w, onReview }: { w: Walk; onReview: () => void }) {
         {w.local && busy && (canPoll()
           ? <IconBtn label="Look for the result now" onClick={() => void checkResults()}><RestartAltRoundedIcon /></IconBtn>
           : <IconBtn label="Load the result (results/<walk>/result.json)" onClick={() => loadResultFile(w.id)}><RestartAltRoundedIcon /></IconBtn>)}
-        {w.local && !busy && <IconBtn label="Load an updated result (results/<walk>/result.json)" onClick={() => void reloadResult(w.id)}><RestartAltRoundedIcon /></IconBtn>}
+        {w.local && !busy && <IconBtn label={`Result loaded${w.loadedAt ? ` at ${w.loadedAt}` : ''}${w.notes ? ` (${w.notes.split(':')[0]})` : ''}. Click only to load a newer result.json`} onClick={() => void reloadResult(w.id)}><UploadFileRoundedIcon /></IconBtn>}
         {(w.status === 'review' || w.status === 'published') && <IconBtn label={w.status === 'review' ? 'Review and publish' : 'Open review'} onClick={onReview}><RateReviewOutlinedIcon /></IconBtn>}
         <IconBtn label="Delete walk" onClick={() => walkActions.remove(w.id)}><DeleteOutlineRoundedIcon /></IconBtn>
       </Stack>

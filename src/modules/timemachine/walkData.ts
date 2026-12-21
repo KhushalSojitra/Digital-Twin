@@ -193,6 +193,8 @@ export interface Walk {
   frames?: (string | undefined)[]
   /** Local walks: note from the processing run. */
   notes?: string
+  /** Local walks: when the result file was last loaded. */
+  loadedAt?: string
 }
 
 /** A still photo (Insta360 .insp/.jpg, 72 MP 360). t = seconds into the walk when it was taken. */
@@ -386,7 +388,7 @@ export const walkActions = {
         if (w.id !== walkId) return w
         const base = r.path.map((p, i) => ({ i, t: p.t, x: p.x, y: p.y, heading: p.heading, conf: p.conf }))
         const photos = (w.photos ?? []).map((ph) => { const q = r.photos?.find((x) => x.name === ph.name); return q ? { ...ph, t: q.t, x: q.x, y: q.y } : ph })
-        return { ...w, base, frames: r.path.map((p) => p.frame), photos, notes: r.notes, status: w.status === 'published' ? 'published' : 'review', progress: 100 }
+        return { ...w, base, frames: r.path.map((p) => p.frame), photos, notes: r.notes, loadedAt: new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }), status: w.status === 'published' ? 'published' : 'review', progress: 100 }
       }),
     })
   },

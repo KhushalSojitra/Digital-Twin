@@ -38,6 +38,10 @@ def main():
     t0 = 0.0
     for v in job["videos"]:
         p = folder / v["name"]
+        # The app may use a browser-size copy (<name>_preview.mp4); frames come from the full-size original.
+        orig = folder / v["name"].replace("_preview.mp4", ".mp4")
+        if orig != p and orig.exists():
+            p = orig
         if p.suffix.lower() not in (".mp4", ".mov") or not p.exists():
             print(f"skip {v['name']} (not an MP4 in the folder)")
             t0 += v.get("seconds") or 0

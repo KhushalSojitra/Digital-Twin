@@ -175,10 +175,17 @@ function locate(files: VideoFile[], t: number) {
 }
 
 /** A 360 picture for walk-time t: the result's frame if there is one, else a frame read from the MP4. Null while loading / for demo files. */
+export const LOCAL_FAIL = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="470" fill="#fff" font-family="sans-serif" font-size="44" text-anchor="middle">This video cannot be shown in the browser</text><text x="1024" y="540" fill="#bbb" font-family="sans-serif" font-size="32" text-anchor="middle">5.7K H.264 is too large for Chrome. Pick the _preview.mp4 copy instead.</text></svg>')
+export const LOCAL_WAIT = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="512" fill="#bbb" font-family="sans-serif" font-size="40" text-anchor="middle">Reading frame from your video…</text></svg>')
+export const LOCAL_REPICK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="490" fill="#fff" font-family="sans-serif" font-size="42" text-anchor="middle">Pick the video again</text><text x="1024" y="550" fill="#bbb" font-family="sans-serif" font-size="30" text-anchor="middle">The page was reloaded: New walk › Videos › upload icon, same file</text></svg>')
+
+/** A 360 picture for walk-time t from the real files: result frame, else a frame read from the MP4.
+ *  Null only for demo files. Never falls back to the sample pictures for real videos. */
 export function useLocalPicture(files: VideoFile[], t: number, frame?: string, walkId?: string) {
   const [src, setSrc] = useState<string | null>(null)
-  const local = files.length > 0 && files.every((f) => f.local) && (!!folderName() || files.some((f) => hasLocalFile(f.name)))
-  const key = local ? `${walkId ?? ''}|${frame ?? ''}|${files.map((f) => f.id).join(',')}|${Math.round(t)}` : ''
+  const local = files.length > 0 && files.every((f) => f.local)
+  const reachable = !!folderName() || files.some((f) => hasLocalFile(f.name))
+  const key = local && reachable ? `${walkId ?? ''}|${frame ?? ''}|${files.map((f) => f.id).join(',')}|${Math.round(t)}` : ''
   useEffect(() => {
     if (!key) { setSrc(null); return }
     let live = true
@@ -186,12 +193,14 @@ export function useLocalPicture(files: VideoFile[], t: number, frame?: string, w
       let u: string | null = null
       if (frame && walkId) u = await fileUrl(`results/${walkId}/frames/${frame}`)
       if (!u) { const at = locate(files.filter((f) => /\.(mp4|mov)$/i.test(f.name)), t); if (at) u = await videoFrame(at.name, at.t) }
-      if (live && u) setSrc(u)
+      if (live) setSrc(u ?? LOCAL_FAIL)
     }, 120)
     return () => { live = false; window.clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  return local ? src : null
+  if (!local) return null
+  if (!reachable) return LOCAL_REPICK
+  return src ?? LOCAL_WAIT
 }
 
 export const walkFiles = (w: Walk | undefined) => (w ? getWalkState().files.filter((f) => w.files.includes(f.id)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')) : [])

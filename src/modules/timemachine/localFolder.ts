@@ -144,6 +144,7 @@ export async function videoFrame(name: string, t: number) {
     v.onerror = fail
     v.onloadedmetadata = () => { v.currentTime = Math.min(Math.max(0, t), Math.max(0, v.duration - 0.05)) }
     v.onseeked = () => {
+      if (!v.videoWidth) return fail()
       const w = Math.min(4096, v.videoWidth)
       const c = document.createElement('canvas')
       c.width = w
@@ -153,7 +154,7 @@ export async function videoFrame(name: string, t: number) {
       frameCache.set(key, url)
       resolve(url)
     }
-    setTimeout(fail, 15000)
+    setTimeout(fail, 12000)
   })
 }
 

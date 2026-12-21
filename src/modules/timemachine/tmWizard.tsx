@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Box, IconButton, Stack, Tooltip, Typography, alpha } from '@mui/material'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
@@ -11,7 +12,7 @@ import { glassCardSx, toolButtonSx } from '../../components/ui/figma'
 const S = TOKENS.status
 
 /** Icon-only button; its name shows on hover (and is read by screen readers). */
-export function IconBtn({ label, onClick, children, disabled, active, color }: { label: string; onClick?: () => void; children: ReactNode; disabled?: boolean; active?: boolean; color?: string }) {
+export function IconBtn({ label, onClick, children, disabled, active, color }: { label: string; onClick?: (e: React.MouseEvent<HTMLElement>) => void; children: ReactNode; disabled?: boolean; active?: boolean; color?: string }) {
   return (
     <Tooltip title={label}>
       <span>

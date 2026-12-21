@@ -41,6 +41,8 @@ export function WalkMap({
   marks,
   others,
   issues,
+  photos,
+  onPhotoClick,
   onIssueClick,
   startHeading,
   onStartHeadingChange,
@@ -54,6 +56,9 @@ export function WalkMap({
   others?: { id: string; path: PathPoint[]; color: string; label?: string }[]
   /** Unsure stretches as "!" icons on the drawing; click opens details (Sir, 17 Dec). */
   issues?: { id: string; x: number; y: number; severe?: boolean; label?: string }[]
+  /** Still photos on the path: camera icons; click opens the photo. */
+  photos?: { id: string; x: number; y: number; label: string }[]
+  onPhotoClick?: (id: string) => void
   onIssueClick?: (id: string, el: Element) => void
   /** Optional walking direction at the start point, degrees clockwise from drawing-up. */
   startHeading?: number
@@ -244,6 +249,14 @@ export function WalkMap({
               <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={700}>E</text>
             </g></Tip>
           )}
+          {photos?.map((q) => (
+            <Tip key={q.id} title={q.label}><g transform={`translate(${q.x} ${q.y})`} style={{ cursor: 'pointer' }} role="button" aria-label={q.label}
+              onClick={(e) => { e.stopPropagation(); onPhotoClick?.(q.id) }}>
+              <rect x={-14} y={-11} width={28} height={22} rx={6} fill="#1D1D1F" stroke="#FFFFFF" strokeWidth={2.5} />
+              <rect x={-5} y={-15} width={10} height={5} rx={1.5} fill="#1D1D1F" stroke="#FFFFFF" strokeWidth={1.5} />
+              <circle r={6} fill="none" stroke="#FFFFFF" strokeWidth={2.5} />
+            </g></Tip>
+          ))}
           {issues?.map((q) => (
             <Tip key={q.id} title={q.label ?? 'Unsure stretch: click for details'}><g transform={`translate(${q.x} ${q.y})`} style={{ cursor: 'pointer' }} role="button" aria-label="Unsure stretch: details"
               onClick={(e) => { e.stopPropagation(); onIssueClick?.(q.id, e.currentTarget) }}>

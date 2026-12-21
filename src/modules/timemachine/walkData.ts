@@ -149,6 +149,8 @@ export interface VideoFile {
   gps: boolean
   source: 'automatic' | 'manual'
   walkId?: string
+  /** A real file in the user's local folder (local folder mode). */
+  local?: boolean
 }
 
 /** A direction inside the 360 picture at one moment of the video (unit vector, y up). */
@@ -183,11 +185,22 @@ export interface Walk {
   createdAt: string
   /** Demo only: the walk covered just this part of the sample route (seconds). */
   range?: [number, number]
+  /** Still photos taken with the remote during the walk (separate files), placed by their time in the walk. */
+  photos?: StillPhoto[]
+  /** Local folder mode: videos and photos are real files in the user's folder; the path comes from results/<id>/result.json. */
+  local?: boolean
+  /** Local walks: frame image per path point (file name inside results/<id>/frames/), from the processing run. */
+  frames?: (string | undefined)[]
+  /** Local walks: note from the processing run. */
+  notes?: string
 }
+
+/** A still photo (Insta360 .insp/.jpg, 72 MP 360). t = seconds into the walk when it was taken. */
+export interface StillPhoto { id: string; name: string; t: number; src?: string; x?: number; y?: number }
 
 interface State { drawings: WalkDrawing[]; files: VideoFile[]; walks: Walk[] }
 
-const KEY = 'tm.walks.v4'
+const KEY = 'tm.walks.v5'
 const listeners = new Set<() => void>()
 const now = () => new Date().toISOString().slice(0, 16)
 
@@ -208,12 +221,13 @@ function seed(): State {
   const dir = (x: number, z: number, h = 1.8): VideoDir => { const n = Math.hypot(x, h, z); return { t: 12, X: x / n, Y: -h / n, Z: z / n } }
   const calib: Calibration = { video: [dir(-0.6, 2.2), dir(0.65, 2.2)], drawing: [{ x: 260, y: 40 }, { x: 310, y: 40 }], metres: 1.25 }
   const knownW2: KnownPoint[] = [{ t: 10, x: atSecond(10).x, y: atSecond(10).y }, { t: 48, x: atSecond(48).x, y: atSecond(48).y }]
+  const shots = (id: string, ts: number[]): StillPhoto[] => ts.map((t, i) => ({ id: `${id}-p${i}`, name: `IMG_20261210_${String(91500 + t).padStart(6, '0')}_00_${String(i + 1).padStart(3, '0')}.insp`, t }))
   const walks: Walk[] = [
     { id: 'w0', drawingId: 'V1', files: ['f0'], at: '2026-12-05T09:40', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(4, [0, 34]), createdAt: '2026-12-05T12:10', range: [0, 34] },
-    { id: 'w1', drawingId: 'V1', files: ['f1'], at: '2026-12-10T09:15', start: startPin, calib, pins: [{ t: 65, x: atSecond(65).x, y: atSecond(65).y }], status: 'published', progress: 100, base: w1base, createdAt: '2026-12-10T11:02' },
-    { id: 'w2', drawingId: 'V1', files: ['f2'], at: '2026-12-12T09:31', known: knownW2, calib, pins: [], status: 'review', progress: 100, base: computedPath(2), createdAt: '2026-12-12T11:40' },
+    { id: 'w1', drawingId: 'V1', files: ['f1'], at: '2026-12-10T09:15', start: startPin, calib, pins: [{ t: 65, x: atSecond(65).x, y: atSecond(65).y }], status: 'published', progress: 100, base: w1base, createdAt: '2026-12-10T11:02', photos: shots('w1', [18, 52, 88, 120]) },
+    { id: 'w2', drawingId: 'V1', files: ['f2'], at: '2026-12-12T09:31', known: knownW2, calib, pins: [], status: 'review', progress: 100, base: computedPath(2), createdAt: '2026-12-12T11:40', photos: shots('w2', [30, 95]) },
     // Multi-floor demo: first floor (same sample plan), two walks on one day.
-    { id: 'w3', drawingId: 'V2', files: ['f6'], at: '2026-12-11T10:05', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(5), createdAt: '2026-12-11T12:00' },
+    { id: 'w3', drawingId: 'V2', files: ['f6'], at: '2026-12-11T10:05', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(5), createdAt: '2026-12-11T12:00', photos: shots('w3', [25, 70]) },
     { id: 'w4', drawingId: 'V2', files: ['f7'], at: '2026-12-11T15:20', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(6), createdAt: '2026-12-11T17:10' },
   ]
   return { drawings: [SAMPLE_DRAWING, { ...SAMPLE_DRAWING, id: 'V2', name: 'Villa A · First floor (sample)' }], files, walks }
@@ -262,7 +276,7 @@ export const stepOf = (p: number) => STEPS.find((s) => p <= s.upTo) ?? STEPS.at(
 
 let timer: number | undefined
 function tick() {
-  const busy = state.walks.some((w) => w.status === 'queued' || w.status === 'processing')
+  const busy = state.walks.some((w) => !w.local && (w.status === 'queued' || w.status === 'processing'))
   if (!busy) {
     window.clearInterval(timer)
     timer = undefined
@@ -270,11 +284,12 @@ function tick() {
   }
   let started = false
   const walks = state.walks.map((w) => {
+    if (w.local) return w // real processing: the result file decides
     if (w.status === 'processing') {
       const p = Math.min(100, w.progress + 4)
       return p >= 100 ? { ...w, progress: 100, status: 'review' as const, base: computedPath(Math.random() * 6) } : { ...w, progress: p }
     }
-    if (w.status === 'queued' && !started && !state.walks.some((x) => x.status === 'processing')) {
+    if (w.status === 'queued' && !started && !state.walks.some((x) => !x.local && x.status === 'processing')) {
       started = true
       return { ...w, status: 'processing' as const }
     }
@@ -309,7 +324,8 @@ export const walkActions = {
   createWalk(drawingId: string, fileIds: string[], marks: { start?: KnownPoint; end?: KnownPoint; known: KnownPoint[] }, calib?: Calibration) {
     const id = `w${Date.now().toString(36)}`
     const first = state.files.filter((f) => fileIds.includes(f.id)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))[0]
-    const walk: Walk = { id, drawingId, files: fileIds, at: first?.at ?? now(), start: marks.start, end: marks.end, known: marks.known, calib, pins: [], status: 'queued', progress: 0, base: [], createdAt: now() }
+    const local = state.files.filter((f) => fileIds.includes(f.id)).every((f) => f.local)
+    const walk: Walk = { id, drawingId, files: fileIds, at: first?.at ?? now(), start: marks.start, end: marks.end, known: marks.known, calib, pins: [], status: local ? 'processing' : 'queued', progress: local ? 5 : 0, base: [], createdAt: now(), local: local || undefined }
     // A video already used in another walk (e.g. processed on the wrong drawing) moves to this walk;
     // an old walk left with no videos is removed.
     const walks = state.walks
@@ -327,7 +343,7 @@ export const walkActions = {
   },
   /** Process again with the reviewer's known points as anchors (and on another drawing if it was the wrong one). */
   reprocess(walkId: string, drawingId?: string) {
-    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, drawingId: drawingId ?? w.drawingId, known: [...(w.known ?? []), ...(drawingId && drawingId !== w.drawingId ? [] : w.pins)], pins: [], edited: false, status: 'queued', progress: 0 } : w)) })
+    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, drawingId: drawingId ?? w.drawingId, known: [...(w.known ?? []), ...(drawingId && drawingId !== w.drawingId ? [] : w.pins)], pins: [], edited: false, status: w.local ? 'processing' : 'queued', progress: w.local ? 5 : 0 } : w)) })
     ensureTimer()
   },
   publish(walkId: string) {
@@ -339,7 +355,36 @@ export const walkActions = {
   reset() {
     emit(seed())
   },
+  /** Local folder: list the folder's videos (keeps links to walks; drops files no longer there unless a walk uses them). */
+  syncLocal(items: { name: string; at: string | null; seconds?: number; size: number }[]) {
+    const prev = new Map(state.files.filter((f) => f.local).map((f) => [f.name, f]))
+    const fresh: VideoFile[] = items.map((it) => ({
+      ...(prev.get(it.name) ?? {}),
+      id: `L:${it.name}`, name: it.name, serial: prev.get(it.name)?.serial ?? '', at: prev.get(it.name)?.at ?? it.at,
+      seconds: Math.round(it.seconds ?? prev.get(it.name)?.seconds ?? 0), sizeMB: Math.max(1, Math.round(it.size / 1e6)), gps: false, source: 'automatic', local: true,
+    }))
+    const names = new Set(items.map((i) => i.name))
+    const kept = [...prev.values()].filter((f) => !names.has(f.name) && f.walkId)
+    emit({ ...state, files: [...fresh, ...kept, ...state.files.filter((f) => !f.local)] })
+  },
+  setPhotos(walkId: string, photos: StillPhoto[]) {
+    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, photos } : w)) })
+  },
+  /** Local walk: the processing run wrote results/<id>/result.json. */
+  applyResult(walkId: string, r: { path: { t: number; x: number; y: number; heading: number; conf: number; frame?: string }[]; photos?: { name: string; t: number; x: number; y: number }[]; notes?: string }) {
+    emit({
+      ...state,
+      walks: state.walks.map((w) => {
+        if (w.id !== walkId) return w
+        const base = r.path.map((p, i) => ({ i, t: p.t, x: p.x, y: p.y, heading: p.heading, conf: p.conf }))
+        const photos = (w.photos ?? []).map((ph) => { const q = r.photos?.find((x) => x.name === ph.name); return q ? { ...ph, t: q.t, x: q.x, y: q.y } : ph })
+        return { ...w, base, frames: r.path.map((p) => p.frame), photos, notes: r.notes, status: w.status === 'published' ? 'published' : 'review', progress: 100 }
+      }),
+    })
+  },
 }
+
+export const getWalkState = () => state
 
 /** The path as shown: computed path + start/end + known points. */
 export function walkPath(w: Walk): PathPoint[] {

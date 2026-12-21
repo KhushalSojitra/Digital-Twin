@@ -280,7 +280,7 @@ export function WalkMap({
           {at2 && <Tip title={`Compared day${at2.t !== undefined ? `: view at ${mmss(at2.t)}` : ''}`}><circle cx={at2.x} cy={at2.y} r={12} fill="transparent" stroke={COMPARE_COLOR} strokeWidth={5} /></Tip>}
           {at && (
             <g transform={`translate(${at.x} ${at.y})`}>
-              {yaw !== undefined && <path d={cone(110)} transform={`rotate(${yaw})`} fill={S.danger} fillOpacity={0.25} stroke={S.danger} strokeWidth={2} pointerEvents="none" />}
+              {yaw !== undefined && <path d={cone(drawing.src ? 45 : 110)} transform={`rotate(${yaw})`} fill={S.danger} fillOpacity={0.25} stroke={S.danger} strokeWidth={2} pointerEvents="none" />}
               <Tip title={`You are here${at.t !== undefined ? ` (${mmss(at.t)})` : ''}${yaw !== undefined ? '; the red cone is where you are looking' : ''}`}><g>
                 <circle r={14} fill="transparent" />
                 <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke={S.danger} strokeWidth={6} strokeLinecap="round" />

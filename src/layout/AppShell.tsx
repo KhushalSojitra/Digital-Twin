@@ -166,7 +166,7 @@ export default function AppShell() {
               <MenuRoundedIcon />
             </IconButton>
           )}
-          <LogoMark size={28} />
+          <LogoMark size={36} />
           <Box
             aria-hidden
             sx={{
@@ -179,11 +179,11 @@ export default function AppShell() {
               pointerEvents: 'none',
             }}
           >
-            <LogoMark size={26} />
+            <LogoMark size={36} />
             <Box sx={{ lineHeight: 1, textAlign: 'center' }}>
               <Typography sx={{ fontSize: 20, fontWeight: 500, lineHeight: 1.1, color: '#FFFFFF' }}>{PRODUCT.name}</Typography>
-              <Typography sx={{ fontSize: 13, fontWeight: 300, letterSpacing: 0.4, color: 'rgba(255,255,255,0.86)' }}>
-                {PRODUCT.tagline}
+              <Typography sx={{ fontSize: 11, fontWeight: 400, letterSpacing: 1.4, textTransform: 'uppercase', color: 'rgba(255,255,255,0.86)' }}>
+                {PRODUCT.line}
               </Typography>
             </Box>
           </Box>

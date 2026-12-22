@@ -28,6 +28,8 @@ import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded'
 import ArrowForwardIosRoundedIcon from '@mui/icons-material/ArrowForwardIosRounded'
 import { useAuth } from '../auth/AuthContext'
 import { DEMO_ACCOUNTS } from '../auth/users'
+import { HOME } from '../layout/modules'
+import { LoginScene } from './LoginScene'
 import { TOKENS, cardShadow } from '../theme/graphite'
 import { PRODUCT } from '../theme/brand'
 import { LogoMark, Wordmark } from '../components/Logo'
@@ -47,7 +49,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  if (currentUser && !addingAccount) return <Navigate to="/earth" replace />
+  if (currentUser && !addingAccount) return <Navigate to={HOME} replace />
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -63,7 +65,7 @@ export default function LoginPage() {
       setError(result.error)
       return
     }
-    navigate('/earth', { replace: true })
+    navigate(HOME, { replace: true })
   }
 
   const fillDemo = (u: string) => {
@@ -114,7 +116,7 @@ export default function LoginPage() {
                     key={s.user.id}
                     onClick={() => {
                       switchAccount(s.user.id)
-                      navigate('/earth', { replace: true })
+                      navigate(HOME, { replace: true })
                     }}
                     sx={{ borderRadius: 0 }}
                   >
@@ -229,21 +231,19 @@ export default function LoginPage() {
   )
 }
 
-/** Left half of the split sign-in: brand colour with a floor plan and a walked path. */
+/** Left half of the split sign-in: the brand and a short scene of what the product does. */
 function BrandPanel() {
-  const { overlay, data, font, weight, size } = TOKENS
+  const { overlay, font, weight, size } = TOKENS
   return (
-    <Box sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', justifyContent: 'space-between', p: 6, bgcolor: TOKENS.light.primary, color: overlay.text }}>
+    <Box sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', gap: 3, p: { md: 4, lg: 6 }, minHeight: 0, bgcolor: TOKENS.light.primary, color: overlay.text }}>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-        <LogoMark size={36} />
-        <Typography sx={{ fontFamily: font.heading, fontSize: size.title2, fontWeight: weight.display }}>{PRODUCT.name}</Typography>
+        <LogoMark size={72} />
+        <Box>
+          <Typography sx={{ fontFamily: font.heading, fontSize: size.title1, fontWeight: weight.display, lineHeight: 1.2 }}>{PRODUCT.name}</Typography>
+          <Typography sx={{ fontSize: size.caption, fontWeight: weight.regular, letterSpacing: 1.6, textTransform: 'uppercase' }}>{PRODUCT.line}</Typography>
+        </Box>
       </Stack>
-      <Box component="svg" viewBox="0 0 480 300" aria-hidden sx={{ width: '100%', maxWidth: 560, alignSelf: 'center' }} fill="none">
-        <path d="M20 20H460V280H20ZM180 20V110M180 150V280M320 20V70M320 110V190M180 190H270M310 190H460M320 230V280" stroke={overlay.line} strokeWidth={3} />
-        <path d="M70 250V130H250V90H390V150H290V240H400" stroke={overlay.text} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 11" />
-        <circle cx={70} cy={250} r={8} fill={data.start} stroke={overlay.text} strokeWidth={3} />
-        <circle cx={400} cy={240} r={9} fill={data.path} stroke={overlay.text} strokeWidth={3} />
-      </Box>
+      <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}><LoginScene /></Box>
       <Typography sx={{ fontFamily: font.heading, fontSize: size.title1, fontWeight: weight.display }}>{PRODUCT.tagline}</Typography>
     </Box>
   )

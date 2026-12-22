@@ -16,7 +16,7 @@ import EarthModule from './modules/earth/EarthModule'
 import ModulePlaceholder from './modules/ModulePlaceholder'
 import Administration from './modules/admin/Administration'
 import TimeMachine, { TimeMachineSetup } from './modules/timemachine/TimeMachine'
-import { MODULES } from './layout/modules'
+import { HOME, MODULES } from './layout/modules'
 
 function RequireAuth() {
   const { currentUser, ready } = useAuth()
@@ -55,7 +55,7 @@ export default function App() {
                       </Route>
                       </Route>
                     </Route>
-                    <Route path="*" element={<Navigate to="/earth" replace />} />
+                    <Route path="*" element={<Navigate to={HOME} replace />} />
                   </Routes>
                 </BrowserRouter>
               </TicketQueryProvider>

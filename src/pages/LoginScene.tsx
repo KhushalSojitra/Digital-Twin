@@ -3,14 +3,16 @@ import { LAND_DOTS } from '../data/landDots'
 import { TOKENS } from '../theme/graphite'
 
 /**
- * What the product does, in four seconds: the globe turns, three sites light up, and each opens to a camera
- * on site, a 360 walk and an inspection. After that the scene stays and only its small parts keep moving.
+ * "Run your whole business in one place", in four seconds: the globe turns and six sites light up, each opening to
+ * one thing the product brings together. After that the scene stays and only its small parts keep moving.
  * Drawn in code on one canvas: no video file, no library, works offline.
  */
 const W = 600
 const H = 560
-const GLOBE = { x: 300, y: 262, r: 148 }
-const CARD = { w: 176, h: 132 }
+const GLOBE = { x: 300, y: 280, r: 122 }
+const CARD = { w: 156, h: 122 }
+/** The small scenes are drawn on a 176 x 104 sheet and scaled to the card. */
+const SHEET = 176
 const LOOP = 4
 /** The finished scene, for people who asked their system for less motion. */
 const STILL = 7.9
@@ -22,13 +24,18 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v))
 const ease = (t: number, from: number, to: number) => 1 - (1 - clamp((t - from) / (to - from))) ** 3
 
 type Ctx = CanvasRenderingContext2D
-interface Site { lon: number; lat: number; at: number; card: { x: number; y: number }; label: string; draw: (c: Ctx, t: number) => void }
+interface Site { lon: number; lat: number; row: 0 | 1 | 2; right?: boolean; label: string; draw: (c: Ctx, t: number) => void }
 
 const SITES: Site[] = [
-  { lon: 47, lat: 25, at: 0.8, card: { x: 0, y: 8 }, label: 'Live cameras', draw: camera },
-  { lon: 78, lat: 28, at: 1.4, card: { x: W - CARD.w, y: 8 }, label: 'Site walks', draw: walk },
-  { lon: 80, lat: 8, at: 2, card: { x: (W - CARD.w) / 2, y: H - CARD.h - 4 }, label: 'Inspections', draw: inspection },
+  { lon: 38, lat: 40, row: 0, label: 'Live cameras', draw: camera },
+  { lon: 90, lat: 42, row: 0, right: true, label: 'Site walks', draw: walk },
+  { lon: 40, lat: 16, row: 1, label: '360° cameras', draw: around },
+  { lon: 78, lat: 20, row: 1, right: true, label: 'Inspections', draw: inspection },
+  { lon: 34, lat: -16, row: 2, label: 'Automation', draw: automation },
+  { lon: 103, lat: 2, row: 2, right: true, label: 'Integrations', draw: integrations },
 ]
+const FIRST = 0.6
+const STEP = 0.4
 
 function project(lon: number, lat: number, turn: number) {
   const tilt = 16 * RAD
@@ -169,12 +176,111 @@ function inspection(c: Ctx, t: number) {
   c.globalAlpha = 1
 }
 
+/** A 360 camera on its pole, looking all the way round. */
+function around(c: Ctx, t: number) {
+  const x = 88
+  const y = 66
+  const a = (t / LOOP) * Math.PI * 2
+  c.save()
+  c.translate(x, y)
+  c.scale(1, 0.42)
+  c.lineWidth = 2
+  circle(c, 0, 0, 68, undefined, C.line)
+  circle(c, 0, 0, 40, undefined, C.control)
+  c.fillStyle = C.info
+  c.globalAlpha = 0.45
+  c.beginPath()
+  c.moveTo(0, 0)
+  c.arc(0, 0, 68, a - 0.45, a + 0.45)
+  c.fill()
+  c.globalAlpha = 1
+  c.restore()
+  c.lineWidth = 1.5
+  c.strokeStyle = C.line
+  line(c, [x, y, x, 34])
+  c.lineWidth = 3
+  circle(c, x, 25, 10, C.text, TOKENS.light.header)
+  circle(c, x + 5 * Math.cos(a), 25, 3.5, TOKENS.data.path)
+}
+
+/** Something happens, a rule runs, the job is done: no one presses anything. */
+function automation(c: Ctx, t: number) {
+  const xs = [30, 88, 146]
+  const y = 54
+  const k = clamp((t % LOOP) / 2.6)
+  c.lineWidth = 2
+  c.strokeStyle = C.line
+  line(c, [xs[0], y, xs[2], y])
+  c.strokeStyle = C.info
+  line(c, [xs[0], y, xs[2], y], k)
+  xs.forEach((x, i) => {
+    const on = k >= i / 2
+    c.lineWidth = 2
+    circle(c, x, y, 18, on ? (i === 2 ? C.ok : C.info) : TOKENS.light.textSecondary, TOKENS.light.header)
+    c.fillStyle = TOKENS.data.ink
+    c.strokeStyle = TOKENS.data.ink
+    if (i === 0) {
+      c.beginPath()
+      ;[[2, -11], [-7, 2], [-1, 2], [-2, 11], [7, -2], [1, -2]].forEach(([dx, dy]) => c.lineTo(x + dx, y + dy))
+      c.fill()
+    } else if (i === 1) {
+      const turn = on ? t * 1.2 : 0
+      c.lineWidth = 3.5
+      for (let n = 0; n < 8; n++) {
+        const g = turn + (n * Math.PI) / 4
+        line(c, [x + 6 * Math.cos(g), y + 6 * Math.sin(g), x + 10.5 * Math.cos(g), y + 10.5 * Math.sin(g)])
+      }
+      c.lineWidth = 3
+      circle(c, x, y, 6, undefined, TOKENS.data.ink)
+    } else {
+      c.lineWidth = 2.5
+      line(c, [x - 7, y + 1, x - 2, y + 6, x + 7, y - 5])
+    }
+  })
+}
+
+/** Other companies' tools (messages, documents, calendar, tickets) feeding into the product. */
+function integrations(c: Ctx, t: number) {
+  const hub = { x: 88, y: 54 }
+  const ends = [[28, 26], [148, 26], [28, 82], [148, 82]]
+  ends.forEach(([x, y], i) => {
+    c.lineWidth = 1.5
+    c.strokeStyle = C.line
+    line(c, [x, y, hub.x, hub.y])
+    const k = (t / 2 + i / 4) % 1
+    // in from one side, out to the other: the data goes both ways
+    const m = i % 2 ? 1 - k : k
+    circle(c, x + (hub.x - x) * m, y + (hub.y - y) * m, 3, C.info)
+    c.fillStyle = TOKENS.light.textSecondary
+    c.beginPath()
+    c.roundRect(x - 16, y - 14, 32, 28, 6)
+    c.fill()
+    c.strokeStyle = C.text
+    c.beginPath()
+    if (i === 0) { c.roundRect(x - 9, y - 7, 18, 11, 3); c.moveTo(x - 4, y + 4); c.lineTo(x - 4, y + 9); c.lineTo(x + 1, y + 4) }
+    if (i === 1) { c.rect(x - 7, y - 9, 14, 18); c.moveTo(x - 3.5, y - 3); c.lineTo(x + 3.5, y - 3); c.moveTo(x - 3.5, y + 2); c.lineTo(x + 3.5, y + 2) }
+    if (i === 2) { c.rect(x - 8, y - 6, 16, 14); c.moveTo(x - 8, y - 1); c.lineTo(x + 8, y - 1); c.moveTo(x - 4, y - 9); c.lineTo(x - 4, y - 5); c.moveTo(x + 4, y - 9); c.lineTo(x + 4, y - 5) }
+    if (i === 3) { c.roundRect(x - 10, y - 6, 20, 12, 2); c.moveTo(x + 3, y - 6); c.lineTo(x + 3, y + 6) }
+    c.stroke()
+  })
+  // the emblem's five sides
+  c.beginPath()
+  for (let n = 0; n < 5; n++) {
+    const a = -Math.PI / 2 + (n * Math.PI * 2) / 5
+    c.lineTo(hub.x + 21 * Math.cos(a), hub.y + 21 * Math.sin(a))
+  }
+  c.closePath()
+  c.fillStyle = C.info
+  c.fill()
+  circle(c, hub.x, hub.y, 8, TOKENS.data.path, C.text)
+}
+
 function draw(c: Ctx, t: number) {
   c.clearRect(-W, -H, 3 * W, 3 * H)
-  const turn = 62 - 80 * (1 - ease(t, 0, 1.3)) + 5 * Math.sin((Math.max(0, t - 1.3) / 12) * Math.PI * 2)
+  const turn = 66 - 80 * (1 - ease(t, 0, 1.3)) + 4 * Math.sin((Math.max(0, t - 1.3) / 12) * Math.PI * 2)
 
   // globe
-  const ball = c.createRadialGradient(GLOBE.x - 50, GLOBE.y - 60, 20, GLOBE.x, GLOBE.y, GLOBE.r)
+  const ball = c.createRadialGradient(GLOBE.x - 42, GLOBE.y - 50, 20, GLOBE.x, GLOBE.y, GLOBE.r)
   ball.addColorStop(0, TOKENS.light.textSecondary)
   ball.addColorStop(1, TOKENS.light.header)
   c.lineWidth = 1
@@ -193,30 +299,32 @@ function draw(c: Ctx, t: number) {
   }
   c.globalAlpha = 1
 
-  for (const s of SITES) {
-    const pin = ease(t, s.at, s.at + 0.35)
-    if (pin <= 0) continue
+  SITES.forEach((s, i) => {
+    const at = FIRST + i * STEP
+    const pin = ease(t, at, at + 0.35)
+    if (pin <= 0) return
     const p = project(s.lon, s.lat, turn)
-    const link = ease(t, s.at + 0.15, s.at + 0.5)
-    const open = ease(t, s.at + 0.35, s.at + 0.8)
-    const below = s.card.y > GLOBE.y
-    const end = { x: s.card.x + CARD.w / 2, y: below ? s.card.y : s.card.y + CARD.h }
+    const link = ease(t, at + 0.1, at + 0.45)
+    const open = ease(t, at + 0.3, at + 0.75)
+    const side = s.right ? 1 : -1
+    const card = { x: s.right ? W - CARD.w : 0, y: (s.row * (H - CARD.h)) / 2 }
+    const edge = { x: s.right ? card.x : CARD.w, y: card.y + CARD.h / 2 }
 
     c.strokeStyle = C.info
     c.lineWidth = 1.25
-    if (link > 0) line(c, [p.x, p.y, end.x, p.y + (end.y - p.y) * 0.55, end.x, end.y], link)
-    const pulse = ((t - s.at) % 2) / 2
+    if (link > 0) line(c, [p.x, p.y, edge.x - side * (s.row === 1 ? 0 : 26), edge.y, edge.x, edge.y], link)
+    const pulse = ((t - at) % 2) / 2
     c.globalAlpha = 0.5 * (1 - pulse)
-    circle(c, p.x, p.y, 5 + 16 * pulse, C.info)
+    circle(c, p.x, p.y, 4 + 14 * pulse, C.info)
     c.globalAlpha = pin
     c.lineWidth = 2
-    circle(c, p.x, p.y, 5.5, TOKENS.data.path, C.text)
+    circle(c, p.x, p.y, 5, TOKENS.data.path, C.text)
     c.globalAlpha = 1
 
-    if (open <= 0) continue
+    if (open <= 0) return
     c.save()
     c.globalAlpha = open
-    c.translate(s.card.x, s.card.y + (below ? 1 : -1) * 10 * (1 - open))
+    c.translate(card.x + side * 10 * (1 - open), card.y)
     c.fillStyle = TOKENS.light.header
     c.beginPath()
     c.roundRect(0, 0, CARD.w, CARD.h, TOKENS.radius.lg)
@@ -224,10 +332,13 @@ function draw(c: Ctx, t: number) {
     c.fillStyle = C.text
     c.font = `400 13px ${TOKENS.font.body}`
     c.textAlign = 'center'
-    c.fillText(s.label, CARD.w / 2, CARD.h - 11)
-    if (open > 0.5) s.draw(c, t - s.at - 0.5)
+    c.fillText(s.label, CARD.w / 2, CARD.h - 12)
+    if (open > 0.5) {
+      c.scale(CARD.w / SHEET, CARD.w / SHEET)
+      s.draw(c, t - at - 0.45)
+    }
     c.restore()
-  }
+  })
 }
 
 export function LoginScene() {
@@ -275,5 +386,5 @@ export function LoginScene() {
       calm.removeEventListener('change', start)
     }
   }, [])
-  return <canvas ref={ref} role="img" aria-label="Construction sites on a globe, each with live cameras, 360 site walks and inspections" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
+  return <canvas ref={ref} role="img" aria-label="A globe of sites joined to live cameras, 360 degree cameras, site walks, inspections, automation and integrations" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
 }

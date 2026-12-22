@@ -238,7 +238,10 @@ function BrandPanel() {
     <Box sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', gap: 3, p: { md: 4, lg: 6 }, minHeight: 0, bgcolor: TOKENS.light.primary, color: overlay.text }}>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
         <LogoMark size={72} />
-        <Typography sx={{ fontFamily: font.heading, fontSize: size.title1, fontWeight: weight.display }}>{PRODUCT.name}</Typography>
+        <Box>
+          <Typography sx={{ fontFamily: font.heading, fontSize: size.title1, fontWeight: weight.display, lineHeight: 1.2 }}>{PRODUCT.name}</Typography>
+          <Typography sx={{ fontSize: size.caption, fontWeight: weight.regular, letterSpacing: 1.6, textTransform: 'uppercase' }}>{PRODUCT.line}</Typography>
+        </Box>
       </Stack>
       <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}><LoginScene /></Box>
       <Typography sx={{ fontFamily: font.heading, fontSize: size.title1, fontWeight: weight.display }}>{PRODUCT.tagline}</Typography>

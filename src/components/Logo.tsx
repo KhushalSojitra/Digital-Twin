@@ -18,14 +18,15 @@ export function Wordmark({ compact = false }: { compact?: boolean }) {
         <Typography
           component="div"
           sx={{
-            fontSize: compact ? 11 : 12,
+            fontSize: 11,
             fontWeight: 400,
-            letterSpacing: 0.2,
+            letterSpacing: 1.4,
+            textTransform: 'uppercase',
             color: 'text.secondary',
             whiteSpace: 'nowrap',
           }}
         >
-          {PRODUCT.tagline}
+          {PRODUCT.line}
         </Typography>
       </Box>
     </Box>

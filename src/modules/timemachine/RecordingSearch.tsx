@@ -6,18 +6,16 @@ import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
-import FlagRoundedIcon from '@mui/icons-material/FlagRounded'
-import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
-import { TOKENS, cardShadow, readable } from '../../theme/graphite'
+import { TOKENS, cardShadow } from '../../theme/graphite'
 import { usePreference } from '../../state/PreferencesContext'
 import { IconBtn } from './tmWizard'
 import { Meta, WalkthroughScreen } from './WalkScreens'
 import { AiButton } from './aiAssistant'
-import { cameraName, flaggedStretches, pictureAt, useWalks, walkPath, type Walk } from './walkData'
+import { useNav, goTo } from './workNav'
+import { cameraName, pictureAt, useWalks, walkPath, type Walk } from './walkData'
 import { allLevels, projectDrawingIds, useProjects, type Level, type Project } from './projectData'
 
-const S = TOKENS.status
 const fmtDay = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 const fmtTime = (iso: string) => iso.slice(11, 16)
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
@@ -34,7 +32,9 @@ export function RecordingSearch() {
   const [cam, setCam] = usePreference<string>('tm.find.camera', 'all', (v) => typeof v === 'string')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [open, setOpen] = useState<string | null>(null)
+  const nav = useNav()
+  const [open, setOpen] = useState<string | null>(nav.walk?.id ?? null)
+  useEffect(() => { if (nav.walk) setOpen(nav.walk.id) }, [nav.go, nav.walk])
   // Thousands of walks per site (Sir): table or cards, both paged.
   const [view, setView] = usePreference<'grid' | 'table'>('tm.find.view', 'grid', (v) => v === 'grid' || v === 'table')
   const [perPage, setPerPage] = usePreference<number>('tm.find.perPage', 12, (v) => typeof v === 'number')
@@ -72,7 +72,7 @@ export function RecordingSearch() {
   if (opened) {
     const pl = placeOf.get(opened.drawingId)
     const scope = pl?.l ? pl.l.versions.map((v) => v.drawingId) : [opened.drawingId]
-    return <WalkthroughScreen key={opened.id} scope={scope} initialWalk={opened.id} onBack={() => setOpen(null)} />
+    return <WalkthroughScreen key={`${opened.id}-${nav.go}`} scope={scope} initialWalk={opened.id} initialAt={nav.walk?.id === opened.id ? nav.walk : undefined} onBack={() => { setOpen(null); goTo({ tab: 'walkthrough' }) }} />
   }
 
   const sel = { size: 'small' as const, sx: { minWidth: 190 } }
@@ -103,7 +103,7 @@ export function RecordingSearch() {
           <ToggleButton value="grid" aria-label="Cards"><Tooltip title="Cards"><GridViewRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
           <ToggleButton value="table" aria-label="Table"><Tooltip title="Table"><TableRowsRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
         </ToggleButtonGroup>
-        <AiButton where="Find walks" suggestions={['Show the basement walk of 15 August in Lakeview Hotel, Tower A', 'Walks on the ground floor of Villa A last week', 'All walks by Helmet camera 2 this month']} />
+        <AiButton where="Find walks" suggestions={['When did the electrical work start and finish in Villa A?', 'What changed in the last two weeks?', 'What is behind plan?']} />
       </Stack>
 
       {view === 'table' && results.length > 0 && (
@@ -117,16 +117,13 @@ export function RecordingSearch() {
                 <TableCell>Building · level</TableCell>
                 <TableCell>Camera</TableCell>
                 <TableCell align="right">Length</TableCell>
-                <TableCell align="center">Drawing</TableCell>
                 <TableCell align="center">Photos</TableCell>
-                <TableCell align="center">Unsure</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {shown.map((w) => {
                 const pl = placeOf.get(w.drawingId)
                 const path = walkPath(w)
-                const unsure = flaggedStretches(path).length
                 return (
                   <TableRow key={w.id} hover onClick={() => setOpen(w.id)} sx={{ cursor: 'pointer' }}>
                     <TableCell sx={{ fontWeight: TOKENS.weight.medium, whiteSpace: 'nowrap' }}>{fmtDay(w.at.slice(0, 10))}</TableCell>
@@ -135,9 +132,7 @@ export function RecordingSearch() {
                     <TableCell>{pl?.l ? `${pl.b ? `${pl.b} · ` : ''}${pl.l.name}` : s.drawings.find((x) => x.id === w.drawingId)?.name ?? '—'}</TableCell>
                     <TableCell>{cameraName(camOf(w))}</TableCell>
                     <TableCell align="right">{mmss(path.at(-1)?.t ?? 0)}</TableCell>
-                    <TableCell align="center">{pl?.l ? `v${pl.l.versions.find((v) => v.drawingId === w.drawingId)?.version ?? 1}` : '—'}</TableCell>
                     <TableCell align="center">{w.photos?.length || '—'}</TableCell>
-                    <TableCell align="center" sx={{ color: (t) => (unsure ? readable(S.warning, t.palette.mode) : 'text.secondary'), fontWeight: unsure ? TOKENS.weight.medium : TOKENS.weight.regular }}>{unsure || '—'}</TableCell>
                   </TableRow>
                 )
               })}
@@ -153,7 +148,6 @@ export function RecordingSearch() {
               const pl = placeOf.get(w.drawingId)
               const path = walkPath(w)
               const secs = path.at(-1)?.t ?? 0
-              const unsure = flaggedStretches(path).length
               const thumb = !w.local && path[Math.floor(path.length / 3)] ? pictureAt(path[Math.floor(path.length / 3)].x, path[Math.floor(path.length / 3)].y) : undefined
               return (
                 <Box key={w.id} role="button" tabIndex={0} onClick={() => setOpen(w.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(w.id)}
@@ -168,9 +162,7 @@ export function RecordingSearch() {
                     <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{pl?.l ? `${pl.b ? `${pl.b} · ` : ''}${pl.l.name}` : s.drawings.find((x) => x.id === w.drawingId)?.name ?? ''}</Typography>
                     <Stack direction="row" spacing={0.75} sx={{ mt: 1, flexWrap: 'wrap', rowGap: 0.5 }}>
                       <Meta icon={<VideocamOutlinedIcon />} label={cameraName(camOf(w))} value={cameraName(camOf(w))} />
-                      {pl?.l && <Meta icon={<LayersOutlinedIcon />} label={`Drawing version ${pl.l.versions.find((v) => v.drawingId === w.drawingId)?.version ?? 1}`} value={`v${pl.l.versions.find((v) => v.drawingId === w.drawingId)?.version ?? 1}`} />}
                       {(w.photos?.length ?? 0) > 0 && <Meta icon={<PhotoCameraOutlinedIcon />} label={`${w.photos!.length} still photos`} value={w.photos!.length} />}
-                      {unsure > 0 && <Meta icon={<FlagRoundedIcon />} label={`${unsure} unsure stretch${unsure > 1 ? 'es' : ''}`} value={unsure} color={S.warning} />}
                     </Stack>
                   </Box>
                 </Box>

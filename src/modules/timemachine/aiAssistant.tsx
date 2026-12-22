@@ -1,22 +1,34 @@
 import { useState } from 'react'
 import { TOKENS } from '../../theme/graphite'
 import { closeButtonSx } from '../../components/ui/figma'
-import { alpha, Box, Chip, Drawer, IconButton, InputAdornment, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, Chip, Drawer, IconButton, InputAdornment, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
 
+import { answerFromRecord, counted, fmtDay, itemPlace, STAGE_LABEL, tradeLabel, type Answer, type WorkItem } from './workData'
+import { sightingPicture } from './proofFile'
+import { openItem } from './workNav'
+
+/** Before, first work, latest: at most three pictures that tell the story. */
+function pick3(it: WorkItem) {
+  const all = counted(it)
+  return [...new Set([all.filter((s) => s.stage === 'none').at(0), all.find((s) => s.stage === 'active'), all.filter((s) => s.stage !== 'none').at(-1)].filter((s) => !!s))]
+}
+
 /**
- * Talk to Time Machine in plain words (Sir, 21 Dec). The UI is final; answers come from the
- * on-premises language model, which is not connected in this prototype.
+ * Talk to Time Machine in plain words (Sir, 21 Dec). The UI is final; answers come
+ * from the work record (workData.answerFromRecord), so each one has pictures behind it. The on-premises language model will
+ * later understand freer wording; it will not invent the facts.
  */
-export function AiButton({ where, suggestions }: { where: string; suggestions: string[] }) {
+export function AiButton({ where, suggestions, project }: { where: string; suggestions: string[]; project?: string }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
-  const [chat, setChat] = useState<{ me: boolean; text: string }[]>([])
+  const [chat, setChat] = useState<({ me: true; text: string } | ({ me: false } & Answer))[]>([])
+  const show = (id: string) => { setOpen(false); openItem(id) }
   const ask = (text: string) => {
     if (!text.trim()) return
-    setChat((c) => [...c, { me: true, text: text.trim() }, { me: false, text: 'I will answer this from the on-premises language model: open the walk, ask back when a place is unclear (for example "left wing or right wing?"), and open compare or time-lapse. It is not connected in this prototype yet.' }])
+    setChat((c) => [...c, { me: true, text: text.trim() }, { me: false, ...answerFromRecord(text.trim(), project) }])
     setQ('')
   }
   return (
@@ -45,14 +57,33 @@ export function AiButton({ where, suggestions }: { where: string; suggestions: s
           )}
           <Stack spacing={1}>
             {chat.map((m, i) => (
-              <Box key={i} sx={(t) => ({ alignSelf: m.me ? 'flex-end' : 'flex-start', maxWidth: '85%', px: 1.5, py: 1, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: m.me ? 'primary.main' : alpha(t.palette.text.primary, 0.06), color: m.me ? 'primary.contrastText' : 'text.primary' })}>
+              <Box key={i} sx={(t) => ({ alignSelf: m.me ? 'flex-end' : 'flex-start', maxWidth: m.me ? '85%' : '100%', px: 1.5, py: 1, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: m.me ? 'primary.main' : alpha(t.palette.text.primary, 0.06), color: m.me ? 'primary.contrastText' : 'text.primary' })}>
                 <Typography variant="body2">{m.text}</Typography>
+                {!m.me && m.items?.map((it) => {
+                  const shots = pick3(it)
+                  const pl = itemPlace(it)
+                  return (
+                    <Box key={it.id} sx={{ mt: 1.25 }}>
+                      <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium }}>{tradeLabel(it.trade)} · {pl.level} · {pl.project}</Typography>
+                      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.75, my: 0.5 }}>
+                        {shots.map((s) => (
+                          <Box key={s.id}>
+                            <Box component="img" src={sightingPicture(it, s)} alt={`${STAGE_LABEL[s.stage]}, ${s.room}`} sx={{ width: '100%', aspectRatio: '8 / 5', objectFit: 'cover', borderRadius: `${TOKENS.radius.sm}px`, display: 'block' }} />
+                            <Typography variant="caption" sx={{ display: 'block', lineHeight: 1.3 }}>{fmtDay(s.date)}<br />{STAGE_LABEL[s.stage]}</Typography>
+                          </Box>
+                        ))}
+                      </Box>
+                      <Button size="small" onClick={() => show(it.id)}>{m.proof ? 'Open and make proof' : 'Open timeline'}</Button>
+                    </Box>
+                  )
+                })}
+                {!m.me && m.follow && <Stack spacing={0.75} sx={{ mt: 1 }}>{m.follow.map((f) => <Chip key={f} label={f} onClick={() => ask(f)} variant="outlined" sx={{ justifyContent: 'flex-start', height: 'auto', py: 0.5, '& .MuiChip-label': { whiteSpace: 'normal' } }} />)}</Stack>}
               </Box>
             ))}
           </Stack>
         </Box>
         <Box sx={{ p: 2 }}>
-          <TextField fullWidth value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about walks, dates, rooms…" onKeyDown={(e) => e.key === 'Enter' && ask(q)}
+          <TextField fullWidth value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about work, dates, proof…" onKeyDown={(e) => e.key === 'Enter' && ask(q)}
             slotProps={{ input: { sx: { borderRadius: `${TOKENS.radius.lg}px` }, endAdornment: <InputAdornment position="end"><IconButton aria-label="Send" disabled={!q.trim()} onClick={() => ask(q)}><SendRoundedIcon /></IconButton></InputAdornment> } }} />
         </Box>
       </Drawer>

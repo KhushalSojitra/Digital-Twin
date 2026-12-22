@@ -62,6 +62,8 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import { AiButton } from './aiAssistant'
+import { MarkWork } from './MarkWork'
+import { drawingPlace } from './projectData'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import { fileUrl } from './localFolder'
 import { CropDialog, cropImage, fitOf } from './cropDrawing'
@@ -860,7 +862,7 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
 /** Link to one view: walk, second and direction (Sir: share a spot in a meeting). */
 const linkParams = () => { try { return new URLSearchParams(window.location.search) } catch { return new URLSearchParams() } }
 
-export function WalkthroughScreen({ scope, initialWalk, onBack }: { scope?: string[]; initialWalk?: string; onBack?: () => void } = {}) {
+export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack }: { scope?: string[]; initialWalk?: string; initialAt?: { i?: number; yaw?: number }; onBack?: () => void } = {}) {
   const s = useWalks()
   useLocalFolder()
   const published = useMemo(() => s.walks.filter((w) => w.status === 'published' && (!scope || scope.includes(w.drawingId))).sort((a, b) => a.at.localeCompare(b.at)), [s.walks, scope])
@@ -878,9 +880,9 @@ export function WalkthroughScreen({ scope, initialWalk, onBack }: { scope?: stri
   const layers = useWalkLayers(walk, other?.id).filter((l) => published.some((w) => w.id === l.id))
   const path2 = useMemo(() => (other ? walkPath(other) : []), [other])
   const [radius] = useTmSetting('walk.radiusM', 0.5)
-  const [i, setI] = useState(() => Number(linkParams().get('i')) || 0)
+  const [i, setI] = useState(() => initialAt?.i ?? 0)
   // Start looking the way the walker went (or the direction a shared link gives).
-  const [view, setView] = useState<View>(() => linkParams().get('yaw') ? { yaw: Number(linkParams().get('yaw')), pitch: Number(linkParams().get('pitch') ?? -12), fov: 75 } : ({ yaw: published.at(-1)?.local ? 180 : (published.at(-1) && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
+  const [view, setView] = useState<View>(() => initialAt?.yaw !== undefined ? { yaw: initialAt.yaw, pitch: Number(linkParams().get('pitch') ?? -12), fov: 75 } : ({ yaw: published.at(-1)?.local ? 180 : (published.at(-1) && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
   const [view2, setView2] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
   const [locked, setLocked] = useState(true)
   const [playing, setPlaying] = useState(false)
@@ -969,7 +971,8 @@ export function WalkthroughScreen({ scope, initialWalk, onBack }: { scope?: stri
         <IconBtn label="Walk summary: how much was walked and covered" active={showSummary} onClick={() => setShowSummary((x) => !x)}><InsightsRoundedIcon /></IconBtn>
         <IconBtn label={walk.calib ? 'Measure length and area (calibrated)' : 'Measure length and area (not calibrated: rough)'} active={measuring} onClick={() => { setMeasuring((x) => !x); setPlaying(false) }}><StraightenRoundedIcon /></IconBtn>
         <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((x) => !x)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
-        <AiButton where={`Walkthrough · ${drawing.name}`} suggestions={['Compare this spot with two days before', 'When was this room last walked?', 'Show the time-lapse of this corner since the start', 'Which rooms were not walked this week?']} />
+        <MarkWork drawingId={walk.drawingId} walkId={walk.id} date={walk.at.slice(0, 10)} i={k} yaw={view.yaw} pitch={view.pitch} room={roomAt(path[k]?.x ?? 0, path[k]?.y ?? 0, drawing)?.name} src={live1 ?? pictureAt(path[k]?.x ?? 0, path[k]?.y ?? 0)} />
+        <AiButton where={`Walkthrough · ${drawing.name}`} project={drawingPlace(walk.drawingId)?.project.id} suggestions={['When did the electrical work start and finish?', 'What changed in the last two weeks?', 'Proof of tiling on the ground floor']} />
       </Stack>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'stretch' }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>

@@ -1,12 +1,11 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, InputAdornment, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded'
 import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined'
 import { AiButton } from './aiAssistant'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
-import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded'
@@ -17,7 +16,6 @@ import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import VideoFileOutlinedIcon from '@mui/icons-material/VideoFileOutlined'
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined'
-import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 import CompareRoundedIcon from '@mui/icons-material/CompareRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
@@ -33,14 +31,16 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined'
 import HomeWorkOutlinedIcon from '@mui/icons-material/HomeWorkOutlined'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
-import SendRoundedIcon from '@mui/icons-material/SendRounded'
-import { TOKENS, cardShadow, readable, signatureGradient } from '../../theme/graphite'
+import { TOKENS, cardShadow, readable } from '../../theme/graphite'
 import { AskHost, askConfirm, askText } from '../../components/AskDialog'
 import { IconTabs, type IconTabItem } from '../../components/ui/figma'
 import InfoTip from '../tickets/InfoTip'
 import { IconBtn } from './tmWizard'
 import { TmCard } from './tmUi'
 import { fileToPicture } from './SetupScreens'
+import { Signature } from './projectLook'
+import { ProgressBar } from './WorkScreens'
+import { projectProgress, useWork, workActions } from './workData'
 import { Meta, WalksSetup } from './WalkScreens'
 import { useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
 import {
@@ -74,52 +74,10 @@ function useProjectStats(p: Project) {
 }
 const walksOfLevel = (l: Level, walks: Walk[]) => walks.filter((w) => l.versions.some((v) => v.drawingId === w.drawingId)).sort((a, b) => b.at.localeCompare(a.at))
 
-/* ---------- signature picture */
-const TYPE_ICON: Record<ProjectType, ReactNode> = { Office: <ApartmentRoundedIcon />, Hotel: <ApartmentRoundedIcon />, Hospital: <ApartmentRoundedIcon />, Residential: <HomeWorkOutlinedIcon />, Mall: <ApartmentRoundedIcon />, Villa: <HomeWorkOutlinedIcon />, Commercial: <ApartmentRoundedIcon /> }
-function Signature({ p, h = 150, radius = TOKENS.radius.md }: { p: Project; h?: number; radius?: number }) {
-  return (
-    <Box sx={{ height: h, borderRadius: `${radius}px`, position: 'relative', overflow: 'hidden', background: p.photo ? `center/cover url(${p.photo})` : signatureGradient(p.hue) }}>
-      {!p.photo && (
-        <Box sx={{ position: 'absolute', right: -12, bottom: -18, color: 'rgba(255,255,255,0.18)', '& svg': { fontSize: h * 0.9 } }}>{TYPE_ICON[p.type]}</Box>
-      )}
-      <Box sx={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 45%, rgba(0,0,0,0.45))' }} />
-    </Box>
-  )
-}
-/** Orange is kept for real warnings, so no phase uses it. */
 const PHASE_COLOR: Record<Phase, string> = { design: TOKENS.light.textSecondary, construction: TOKENS.light.primary, handover: S.info, maintenance: S.success }
 function PhaseChip({ phase }: { phase: Phase }) {
   const c = PHASE_COLOR[phase]
   return <Chip size="small" label={PHASES.find((x) => x.id === phase)!.label} sx={{ height: 24, bgcolor: 'background.paper', color: 'text.primary', '&::before': { content: '""', width: 8, height: 8, ml: 1, borderRadius: '50%', bgcolor: c } }} />
-}
-
-/* ---------- ask in plain words (UI now; on-premises language model later) */
-export function AskBar({ hint }: { hint: string }) {
-  const [q, setQ] = useState('')
-  const [asked, setAsked] = useState<string | null>(null)
-  return (
-    <Box sx={{ position: 'relative' }}>
-      <TextField
-        fullWidth value={q} onChange={(e) => setQ(e.target.value)} placeholder={hint}
-        onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { setAsked(q.trim()); setQ('') } }}
-        slotProps={{ input: {
-          startAdornment: <InputAdornment position="start"><AutoAwesomeRoundedIcon sx={{ color: TOKENS.data.path }} /></InputAdornment>,
-          endAdornment: <InputAdornment position="end"><IconBtn label="Ask" disabled={!q.trim()} onClick={() => { setAsked(q.trim()); setQ('') }}><SendRoundedIcon /></IconBtn></InputAdornment>,
-          sx: { borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', height: 52 },
-        } }}
-      />
-      {asked && (
-        <Stack direction="row" spacing={1} sx={(t) => ({ mt: 1, p: 1.5, borderRadius: `${TOKENS.radius.lg}px`, alignItems: 'flex-start', bgcolor: alpha(TOKENS.data.path, t.palette.mode === 'dark' ? 0.18 : 0.08) })}>
-          <AutoAwesomeRoundedIcon sx={{ color: TOKENS.data.path, mt: 0.25 }} />
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>“{asked}”</Typography>
-            <Typography variant="body2" color="text.secondary">Asking in plain words runs on the on-premises language model. It is not connected in this prototype; it will answer with the walk, ask back when a place is unclear (left or right wing?), and open compare or time-lapse.</Typography>
-          </Box>
-          <IconBtn label="Close" onClick={() => setAsked(null)}><CloseRoundedIcon /></IconBtn>
-        </Stack>
-      )}
-    </Box>
-  )
 }
 
 /* ================================================================ Portfolio (landing) */
@@ -138,8 +96,8 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
           return <Chip key={f} label={`${label} · ${count(f)}`} onClick={() => setPhase(f)} variant={on ? 'filled' : 'outlined'} color={on ? 'primary' : 'default'} sx={{ fontWeight: TOKENS.weight.medium }} />
         })}
         <Box sx={{ flex: 1 }} />
-        <AiButton where="All projects" suggestions={['Which projects had no walk this week?', 'Show the basement walk of 15 August in Lakeview Hotel, Tower A', 'Which levels of Villa A are not walked yet?']} />
-        <IconBtn label="Reset demo projects" onClick={projectActions.reset}><RestartAltRoundedIcon /></IconBtn>
+        <AiButton where="All projects" suggestions={['What is behind plan?', 'When did the electrical work start and finish in Villa A?', 'What changed in the last two weeks?']} />
+        <IconBtn label="Reset demo projects" onClick={() => { projectActions.reset(); workActions.reset() }}><RestartAltRoundedIcon /></IconBtn>
         <Tooltip title="New project">
           <IconButton aria-label="New project" onClick={() => setNewOpen(true)} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
         </Tooltip>
@@ -155,6 +113,7 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
 
 function ProjectCard({ p, onOpen }: { p: Project; onOpen: () => void }) {
   const st = useProjectStats(p)
+  const pr = projectProgress(p.id, useWork().items)
   const stale = st.last && daysSince(st.last) > STALE_DAYS && p.phase === 'construction'
   return (
     <Box role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}
@@ -169,8 +128,8 @@ function ProjectCard({ p, onOpen }: { p: Project; onOpen: () => void }) {
         </Box>
         <Box sx={{ position: 'absolute', top: 10, left: 10 }}><PhaseChip phase={p.phase} /></Box>
       </Box>
+      {pr.items.length > 0 && <Box sx={{ px: 0.75, pt: 1.5 }}><ProgressBar done={pr.done} planned={pr.planned} /></Box>}
       <Stack direction="row" spacing={0.75} sx={{ px: 0.75, pt: 1.25, pb: 0.5, alignItems: 'center', flexWrap: 'wrap', rowGap: 0.75 }}>
-        <Meta icon={<FlagRoundedIcon />} label={`Our role: ${p.role}`} value={p.role} />
         <Meta icon={<LayersOutlinedIcon />} label={`${st.levels.length} levels in ${p.buildings.length} building${p.buildings.length > 1 ? 's' : ''}; ${st.withDrawing.length} with a drawing`} value={`${st.withDrawing.length}/${st.levels.length}`} />
         <Meta icon={<DirectionsWalkRoundedIcon />} label={`${st.published.length} published walks${st.months ? ` over ${st.months} month${st.months > 1 ? 's' : ''}` : ''}`} value={st.published.length} />
         {st.review > 0 && <Meta icon={<FlagRoundedIcon />} label={`${st.review} walk${st.review > 1 ? 's' : ''} waiting for review`} value={st.review} color={S.warning} />}
@@ -207,7 +166,6 @@ function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
           <TextField label="Project name" value={f.name} onChange={set('name')} autoFocus sx={{ gridColumn: '1 / -1' }} />
           <TextField label="City" value={f.city} onChange={set('city')} />
-          <TextField label="Country" value={f.country} onChange={set('country')} />
           <TextField select label="Type" value={f.type} onChange={set('type')}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
           <TextField select label="Our role" value={f.role} onChange={set('role')}>{ROLES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
           <TextField select label="Phase" value={f.phase} onChange={set('phase')}>{PHASES.map((x) => <MenuItem key={x.id} value={x.id}>{x.label}</MenuItem>)}</TextField>
@@ -240,7 +198,6 @@ function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => v
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
             <TextField label="Project name" value={v.name} onChange={set('name')} sx={{ gridColumn: '1 / -1' }} />
             <TextField label="City" value={v.city} onChange={set('city')} />
-            <TextField label="Country" value={v.country} onChange={set('country')} />
             <TextField select label="Type" value={v.type} onChange={set('type')}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
             <TextField select label="Our role" value={v.role} onChange={set('role')}>{ROLES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
             <TextField type="date" label="Start" value={v.start} onChange={set('start')} slotProps={{ inputLabel: { shrink: true } }} />
@@ -254,12 +211,11 @@ function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => v
 }
 
 /* ================================================================ Project page */
-type PTab = 'overview' | 'walks' | 'team' | 'reports'
+type PTab = 'overview' | 'walks' | 'team'
 const PTABS: IconTabItem<PTab>[] = [
   { value: 'overview', label: 'Overview & site', icon: <DashboardOutlinedIcon /> },
   { value: 'walks', label: 'Walks', icon: <VideoFileOutlinedIcon /> },
   { value: 'team', label: 'Team & access', icon: <GroupOutlinedIcon /> },
-  { value: 'reports', label: 'Reports', icon: <AssessmentOutlinedIcon /> },
 ]
 
 export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: () => void; tab: PTab; setTab: (t: PTab) => void }) {
@@ -275,11 +231,11 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
           <Tooltip title="All projects"><IconButton aria-label="All projects" onClick={onBack} sx={{ position: 'absolute', top: 12, left: 12, bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><ArrowBackRoundedIcon /></IconButton></Tooltip>
           <Box sx={{ flex: 1 }}>
             <Typography sx={{ fontFamily: TOKENS.font.heading, fontWeight: TOKENS.weight.display, fontSize: TOKENS.size.title1, lineHeight: 1.15 }}>{p.name}</Typography>
-            <Typography variant="body2" sx={{ opacity: 0.9 }}>{p.city}, {p.country} · {p.type} · {p.role} · {fmtDay(p.start)} → {fmtDay(p.end)}</Typography>
+            <Typography variant="body2" sx={{ opacity: 0.9 }}>{p.city} · {p.type} · {p.role} · {fmtDay(p.start)} → {fmtDay(p.end)}</Typography>
           </Box>
           <PhaseStepper p={p} />
           <Stack direction="row" spacing={0.5} sx={{ position: 'absolute', top: 12, right: 12, alignItems: 'center' }}>
-            <AiButton where={p.name} suggestions={[`Which levels of ${p.name} were not walked in the last two weeks?`, 'Compare the lobby before and after 10 December', 'Show every walk on the ground floor this month']} />
+            <AiButton where={p.name} project={p.id} suggestions={['What is behind plan?', 'When did the electrical work start and finish?', 'What changed in the last two weeks?']} />
             <Tooltip title="Edit project details"><IconButton aria-label="Edit project details" onClick={() => setEditing(true)} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><EditOutlinedIcon /></IconButton></Tooltip>
             <Tooltip title="Delete project"><IconButton aria-label="Delete project" onClick={async () => { if (await askConfirm(`Delete ${p.name}?`, 'Its walks and drawings stay in the system but leave this project. This cannot be undone.', 'Delete project')) { projectActions.remove(p.id); onBack() } }} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: S.danger } }}><DeleteOutlineRoundedIcon /></IconButton></Tooltip>
             <Tooltip title="Change signature photo"><IconButton aria-label="Change signature photo" onClick={() => photoRef.current?.click()} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><AddPhotoAlternateOutlinedIcon /></IconButton></Tooltip>
@@ -294,7 +250,6 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
       {tab === 'team' && <Team p={p} />}
       <AskHost />
       <EditProjectDialog p={editing ? p : null} onClose={() => setEditing(false)} />
-      {tab === 'reports' && <Reports p={p} />}
     </Stack>
   )
 }
@@ -596,28 +551,5 @@ function AddMemberDialog({ open, scopes, onClose, onAdd }: { open: boolean; scop
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!f.name.trim() || !/@/.test(f.email)} onClick={() => onAdd({ ...f, until: f.until || undefined })}>Give access</Button></DialogActions>
     </Dialog>
-  )
-}
-
-/* ---------- reports (UI now) */
-const REPORTS = [
-  { t: 'Weekly progress', d: 'Walks done, levels covered, levels missed, what changed since last week, with pictures.' },
-  { t: 'Coverage', d: 'Which levels and rooms were walked, how often, and which were never reached.' },
-  { t: 'Contractor evidence', d: 'For one area and date range: time-lapse of the work, start and finish dates, issues raised.' },
-  { t: 'Drawing changes', d: 'Every drawing version, when it arrived, and which walks sit on each version.' },
-  { t: 'Handover package', d: 'All drawings, walks, photos and issues packed as a viewer version for the maintenance team.' },
-  { t: 'Access log', d: 'Who viewed, changed, downloaded or published what, and when.' },
-]
-function Reports({ p }: { p: Project }) {
-  return (
-    <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-      {REPORTS.map((r) => (
-        <Box key={r.t} sx={(t) => ({ p: 2, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), display: 'flex', flexDirection: 'column', gap: 1 })}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><AssessmentOutlinedIcon color="primary" /><Typography variant="body1" sx={{ fontWeight: TOKENS.weight.medium }}>{r.t}</Typography></Stack>
-          <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>{r.d}</Typography>
-          <Tooltip title={`Reports for ${p.name} are designed but not generated in this prototype`}><Chip size="small" variant="outlined" label="Not available yet" sx={{ alignSelf: 'flex-start' }} /></Tooltip>
-        </Box>
-      ))}
-    </Box>
   )
 }

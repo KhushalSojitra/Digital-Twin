@@ -12,7 +12,7 @@ import PanoramaViewer from '../earth/PanoramaViewer'
 import type { View } from '../earth/panoramaMath'
 import type { ViewerApi } from '../earth/viewerProjection'
 import { glassCardSx, toolButtonSx } from '../../components/ui/figma'
-import { TOKENS, themeColors } from '../../theme/theme'
+import { TOKENS, themeColors } from '../../theme/graphite'
 import { usePreference } from '../../state/PreferencesContext'
 import { FIXED_CAMERAS, LOCATIONS, PLAN, type FixedCamera, type TmLocation, type WalkDot } from './tmData'
 
@@ -179,7 +179,7 @@ export function DrawingPlan({ height = 420, pins = [], cameras = [], selectedCam
           <g key={cam.id} transform={`translate(${cam.x} ${cam.y})`} style={{ cursor: onCamera ? 'pointer' : 'default' }} onClick={() => onCamera?.(cam)}>
             <path d="M0 0 L90 -40 L90 40 Z" fill={S.warning} opacity={0.18} transform={`rotate(${cam.heading})`} />
             <rect x={-26} y={-15} width={52} height={30} rx={6} fill={S.warning} stroke={selectedCamera === cam.id ? S.danger : 'none'} strokeWidth={4} />
-            <text y={6} fill="#FFFFFF" fontSize={17} fontWeight={700} textAnchor="middle">
+            <text y={6} fill="#FFFFFF" fontSize={17} fontWeight={TOKENS.weight.medium} textAnchor="middle">
               {cam.id}
             </text>
             <title>{cam.name}</title>
@@ -201,7 +201,7 @@ export function DrawingPlan({ height = 420, pins = [], cameras = [], selectedCam
               }}
             >
               <rect x={-26} y={-16} width={52} height={32} rx={16} fill={c.primary} stroke={state === 'selected' || active ? S.danger : 'none'} strokeWidth={4} />
-              <text y={6} fill={t.palette.primary.contrastText} fontSize={17} fontWeight={700} textAnchor="middle">
+              <text y={6} fill={t.palette.primary.contrastText} fontSize={17} fontWeight={TOKENS.weight.medium} textAnchor="middle">
                 {loc.id}
               </text>
               <title>{`${loc.id} · ${loc.label}`}</title>
@@ -257,7 +257,7 @@ export function TmViewer({ src, filter, view, onViewChange, info, height = 440, 
     a.download = `time-machine-${Date.now()}.jpg`
     a.click()
   }
-  const glass = { bgcolor: 'rgba(5,8,11,0.68)', color: '#FFFFFF' }
+  const glass = { bgcolor: TOKENS.overlay.bg, color: '#FFFFFF' }
   const tool = (label: string, icon: ReactNode, onClick: () => void, on = false) => (
     <Tooltip title={label} key={label}>
       <IconButton aria-label={label} size="small" onClick={onClick} sx={{ color: '#FFFFFF', bgcolor: on ? 'rgba(255,255,255,0.18)' : 'transparent', borderRadius: `${TOKENS.radius.md}px` }}>

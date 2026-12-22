@@ -1,32 +1,25 @@
 import { Box, Chip, Stack, Tab, Tabs, Typography, alpha, type ChipProps, type SxProps, type Theme } from '@mui/material'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import type { ReactElement, ReactNode } from 'react'
-import { TOKENS, cardGradient, themeColors } from '../../theme/theme'
+import '../../theme/brand'
 
 /**
  * Shared building blocks that follow the OominiEye Figma design.
- * All sizes/colours come from TOKENS so the Theme application can change them.
+ * Sizes and colours come from the theme in use (theme.brand), so each screen keeps its own look.
  */
 
-/** Gradient card surface (light top → slate bottom), as in the Figma cards. */
+/** Card surface; the theme decides gradient or floating. */
 export function glassCardSx(t: Theme): Record<string, unknown> {
-  const dark = t.palette.mode === 'dark'
-  return {
-    backgroundImage: cardGradient(t.palette.mode),
-    backgroundColor: t.palette.background.paper,
-    border: `1px solid ${t.palette.divider}`,
-    borderRadius: `${TOKENS.radius.lg}px`,
-    boxShadow: dark ? '0 2px 10px rgba(0,0,0,0.45)' : '0 2px 10px rgba(17,20,23,0.10)',
-  }
+  return { backgroundColor: t.palette.background.paper, borderRadius: `${t.brand.radius.lg}px`, ...t.brand.card }
 }
 
 /** Small rounded-square icon button with a light fill and thin border (Figma card toolbar). */
 export function toolButtonSx(t: Theme): Record<string, unknown> {
-  const c = themeColors(t.palette.mode)
+  const c = t.brand.colors
   return {
-    width: TOKENS.control.iconButton,
-    height: TOKENS.control.iconButton,
-    borderRadius: `${TOKENS.radius.md}px`,
+    width: t.brand.iconButton,
+    height: t.brand.iconButton,
+    borderRadius: `${t.brand.radius.md}px`,
     border: `1px solid ${alpha(c.primary, 0.28)}`,
     backgroundColor: alpha(c.paper, t.palette.mode === 'dark' ? 0.08 : 0.55),
     color: c.text,
@@ -40,7 +33,7 @@ function IconChip({ children, active = false }: { children: ReactNode; active?: 
   return (
     <Box
       sx={(t) => {
-        const c = themeColors(t.palette.mode)
+        const c = t.brand.colors
         return {
           width: 28,
           height: 28,
@@ -48,7 +41,7 @@ function IconChip({ children, active = false }: { children: ReactNode; active?: 
           borderRadius: '50%',
           display: 'grid',
           placeItems: 'center',
-          color: active ? (t.palette.mode === 'dark' ? c.pageBg : '#FFFFFF') : c.text,
+          color: active ? t.palette.primary.contrastText : c.text,
           backgroundColor: active ? c.primary : alpha(c.primary, 0.12),
           border: active ? 'none' : `1px solid ${alpha(c.primary, 0.18)}`,
           '& svg': { fontSize: 16 },
@@ -71,7 +64,7 @@ export function PageHeader({ icon, trail, pageIcon, actions }: { icon: ReactElem
           return (
             <Stack key={part} direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
               {last && pageIcon && <Box sx={{ display: 'flex', color: 'text.secondary', '& svg': { fontSize: 18 } }}>{pageIcon}</Box>}
-              <Typography component={last ? 'h1' : 'span'} sx={{ fontSize: TOKENS.size.title2, fontWeight: TOKENS.weight.regular, lineHeight: 1.2, color: 'text.primary' }}>
+              <Typography component={last ? 'h1' : 'span'} sx={({ brand: { title } }) => ({ fontSize: title.size, fontFamily: title.font, fontWeight: title.weight, lineHeight: 1.2, color: last ? title.current : title.section })}>
                 {part}
               </Typography>
               {!last && <ChevronRightRoundedIcon sx={{ fontSize: 18, color: 'text.secondary' }} />}
@@ -122,7 +115,7 @@ export function IconTabs<T extends string>({ value, onChange, items }: { value: 
 
 /** White pill with a thin border ("online", role chips). */
 export function NeutralChip(props: ChipProps) {
-  return <Chip size="small" variant="outlined" {...props} sx={[{ fontWeight: 600, px: 0.5 }, ...(Array.isArray(props.sx) ? props.sx : [props.sx])] as SxProps<Theme>} />
+  return <Chip size="small" variant="outlined" {...props} sx={[(t: Theme) => ({ fontWeight: t.brand.strong, px: 0.5 }), ...(Array.isArray(props.sx) ? props.sx : [props.sx])] as SxProps<Theme>} />
 }
 
 /** Tinted status pill: coloured text on a light tint of the same colour (e.g. "● Connected"). */
@@ -136,20 +129,19 @@ export function StatusChip({ label, color, dot = true }: { label: string; color:
           <span>{label}</span>
         </Stack>
       }
-      sx={{ bgcolor: alpha(color, 0.12), color, border: `1px solid ${alpha(color, 0.35)}`, fontWeight: 600 }}
+      sx={(t) => ({ bgcolor: alpha(color, 0.12), color: t.brand.statusText(color, t.palette.mode), border: `1px solid ${alpha(color, 0.35)}`, fontWeight: t.brand.strong })}
     />
   )
 }
 
-/** White stat tile with a caption and a large number (Figma "Days on Live View"). */
+/** Stat tile with a caption and a large number (Figma "Days on Live View"). */
 export function StatTile({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Box
       sx={(t) => ({
         p: 1.5,
-        borderRadius: `${TOKENS.radius.md}px`,
-        bgcolor: t.palette.mode === 'dark' ? alpha('#FFFFFF', 0.06) : '#FFFFFF',
-        border: `1px solid ${t.palette.divider}`,
+        borderRadius: `${t.brand.radius.md}px`,
+        ...t.brand.tile,
         textAlign: 'center',
       })}
     >
@@ -178,14 +170,14 @@ export function closeButtonSx(t: Theme): Record<string, unknown> {
 
 /** Header icon tile for dialogs (light rounded square with border). */
 export function dialogIconSx(t: Theme): Record<string, unknown> {
-  const c = themeColors(t.palette.mode)
+  const c = t.brand.colors
   return {
     width: 32,
     height: 32,
     flexShrink: 0,
     display: 'grid',
     placeItems: 'center',
-    borderRadius: `${TOKENS.radius.md}px`,
+    borderRadius: `${t.brand.radius.md}px`,
     color: c.text,
     backgroundColor: alpha(c.primary, 0.1),
     border: `1px solid ${alpha(c.primary, 0.22)}`,

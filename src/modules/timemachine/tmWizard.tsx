@@ -6,13 +6,13 @@ import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import InfoTip from '../tickets/InfoTip'
-import { TOKENS } from '../../theme/theme'
-import { glassCardSx, toolButtonSx } from '../../components/ui/figma'
+import { TOKENS, readable } from '../../theme/graphite'
+import { closeButtonSx, glassCardSx, toolButtonSx } from '../../components/ui/figma'
 
 const S = TOKENS.status
 
 /** Icon-only button; its name shows on hover (and is read by screen readers). */
-export function IconBtn({ label, onClick, children, disabled, active, color }: { label: string; onClick?: (e: React.MouseEvent<HTMLElement>) => void; children: ReactNode; disabled?: boolean; active?: boolean; color?: string }) {
+export function IconBtn({ label, onClick, children, disabled, active, color, close }: { label: string; onClick?: (e: React.MouseEvent<HTMLElement>) => void; children: ReactNode; disabled?: boolean; active?: boolean; color?: string; /** The red round close button every dialog uses. */ close?: boolean }) {
   return (
     <Tooltip title={label}>
       <span>
@@ -20,7 +20,8 @@ export function IconBtn({ label, onClick, children, disabled, active, color }: {
           aria-label={label}
           onClick={onClick}
           disabled={disabled}
-          sx={(t) => ({ ...toolButtonSx(t), ...(active ? { bgcolor: t.palette.primary.main, color: '#FFFFFF', '&:hover': { bgcolor: t.palette.primary.dark } } : {}), ...(color ? { color } : {}) })}
+          data-active={active || undefined}
+          sx={(t) => ({ ...(close ? closeButtonSx(t) : toolButtonSx(t)), ...(active ? { bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } } : {}), ...(color ? { color } : {}) })}
         >
           {children}
         </IconButton>
@@ -34,7 +35,7 @@ export function Titled({ title, info, actions, children }: { title: string; info
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minHeight: 32 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{title}</Typography>
+        <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium }}>{title}</Typography>
         {info && <InfoTip label={`About: ${title}`}>{info}</InfoTip>}
         <Box sx={{ flex: 1 }} />
         {actions}
@@ -68,10 +69,10 @@ export function OptionCard({ icon, title, text, selected, onClick, badge }: { ic
         '&:hover': { borderColor: t.palette.primary.main },
       })}
     >
-      <Box sx={(t) => ({ width: 44, height: 44, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: selected ? t.palette.primary.main : alpha(t.palette.primary.main, 0.1), color: selected ? '#FFFFFF' : 'primary.main', mb: 1.25, '& svg': { fontSize: 26 } })}>{icon}</Box>
-      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{title}</Typography>
+      <Box sx={(t) => ({ width: 44, height: 44, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: selected ? t.palette.primary.main : alpha(t.palette.primary.main, 0.1), color: selected ? 'primary.contrastText' : 'primary.main', mb: 1.25, '& svg': { fontSize: 26 } })}>{icon}</Box>
+      <Typography variant="subtitle2" sx={{ fontWeight: TOKENS.weight.medium }}>{title}</Typography>
       {text && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>{text}</Typography>}
-      {badge && <Box sx={{ position: 'absolute', top: 10, right: 10, px: 1, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: alpha(S.success, 0.15), color: S.success, fontSize: 11, fontWeight: 600 }}>{badge}</Box>}
+      {badge && <Box sx={{ position: 'absolute', top: 10, right: 10, px: 1, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: alpha(S.success, 0.15), color: (t) => readable(S.success, t.palette.mode), fontSize: TOKENS.size.caption, fontWeight: TOKENS.weight.medium }}>{badge}</Box>}
       {selected && <CheckRoundedIcon sx={{ position: 'absolute', bottom: 10, right: 10, color: 'primary.main' }} />}
     </Box>
   )
@@ -102,7 +103,7 @@ export function Wizard({ title, steps, onCancel, onFinish, finishLabel = 'Save' 
   return (
     <Box sx={(t) => ({ ...glassCardSx(t), p: { xs: 1, md: 1.5 }, display: 'flex', flexDirection: 'column', gap: 1.25 })}>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minHeight: 44 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{title}</Typography>
+        <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium, whiteSpace: 'nowrap' }}>{title}</Typography>
         <Stack direction="row" sx={{ alignItems: 'center', flex: 1, justifyContent: 'center', minWidth: 0 }}>
           {steps.map((s, i) => (
             <Stack key={s.label} direction="row" sx={{ alignItems: 'center', flex: i < steps.length - 1 ? '1 1 0' : '0 0 auto', maxWidth: i < steps.length - 1 ? 160 : undefined }}>
@@ -114,18 +115,18 @@ export function Wizard({ title, steps, onCancel, onFinish, finishLabel = 'Save' 
                   aria-current={i === at ? 'step' : undefined}
                   disabled={i > at}
                   onClick={() => i < at && setAt(i)}
-                  sx={(t) => ({ width: 34, height: 34, flexShrink: 0, p: 0, border: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', cursor: i < at ? 'pointer' : 'default', color: i <= at ? '#FFFFFF' : 'text.secondary', bgcolor: i < at ? S.success : i === at ? t.palette.primary.main : alpha(t.palette.text.primary, 0.08), boxShadow: i === at ? `0 0 0 4px ${alpha(t.palette.primary.main, 0.18)}` : 'none', transition: 'all 160ms', '& svg': { fontSize: 18 } })}
+                  sx={(t) => ({ width: 34, height: 34, flexShrink: 0, p: 0, border: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', cursor: i < at ? 'pointer' : 'default', color: i < at ? '#FFFFFF' : i === at ? 'primary.contrastText' : 'text.secondary', bgcolor: i < at ? S.success : i === at ? t.palette.primary.main : alpha(t.palette.text.primary, 0.08), boxShadow: i === at ? `0 0 0 4px ${alpha(t.palette.primary.main, 0.18)}` : 'none', transition: 'all 160ms', '& svg': { fontSize: 18 } })}
                 >
                   {i < at ? <CheckRoundedIcon /> : s.icon}
                 </Box>
               </Tooltip>
-              {i === at && <Typography variant="body2" sx={{ fontWeight: 600, mx: 1, whiteSpace: 'nowrap' }}>{s.label}</Typography>}
+              {i === at && <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, mx: 1, whiteSpace: 'nowrap' }}>{s.label}</Typography>}
               {i === at && <InfoTip label={`About: ${s.label}`}>{s.info}</InfoTip>}
               {i < steps.length - 1 && <Box sx={(t) => ({ flex: 1, height: 2, mx: 1, minWidth: 12, borderRadius: 1, bgcolor: i < at ? S.success : alpha(t.palette.text.primary, 0.12) })} />}
             </Stack>
           ))}
         </Stack>
-        <IconBtn label="Cancel and close" onClick={onCancel}><CloseRoundedIcon /></IconBtn>
+        <IconBtn close label="Cancel and close" onClick={onCancel}><CloseRoundedIcon /></IconBtn>
       </Stack>
       <Box sx={{ minHeight: 0 }}>{step.content}</Box>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -137,7 +138,7 @@ export function Wizard({ title, steps, onCancel, onFinish, finishLabel = 'Save' 
               aria-label={nextLabel}
               disabled={!step.ready}
               onClick={last ? onFinish : () => setAt(at + 1)}
-              sx={(t) => ({ width: 48, height: 48, bgcolor: t.palette.primary.main, color: '#FFFFFF', boxShadow: '0 4px 14px rgba(0,0,0,0.18)', '&:hover': { bgcolor: t.palette.primary.dark }, '&.Mui-disabled': { bgcolor: alpha(t.palette.text.primary, 0.12), color: alpha(t.palette.text.primary, 0.35), boxShadow: 'none' } })}
+              sx={(t) => ({ width: 48, height: 48, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, boxShadow: '0 4px 14px rgba(0,0,0,0.18)', '&:hover': { bgcolor: t.palette.primary.dark }, '&.Mui-disabled': { bgcolor: alpha(t.palette.text.primary, 0.12), color: alpha(t.palette.text.primary, 0.35), boxShadow: 'none' } })}
             >
               {last ? <CheckRoundedIcon /> : <ArrowForwardRoundedIcon />}
             </IconButton>

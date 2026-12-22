@@ -6,7 +6,7 @@ import CloseFullscreenRoundedIcon from '@mui/icons-material/CloseFullscreenRound
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import type { View } from '../earth/panoramaMath'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS } from '../../theme/graphite'
 import { FOV_RANGE, useTmSetting } from './tmUi'
 import { TM_CAMERAS, TM_DRAWINGS, TM_ZONES, bearingTo, type TmFixedCamera } from './tmStore'
 
@@ -15,7 +15,12 @@ export const camById = (id: string) => TM_CAMERAS.find((c) => c.id === id) ?? TM
 const norm = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180
 /** Viewer height for viewing screens: fill the page below the tabs. */
 export const VIEW_H = 'max(360px, calc(100vh - 290px))'
-export const GLASS = { bgcolor: 'rgba(5,8,11,0.7)', color: '#FFFFFF', backdropFilter: 'blur(6px)' }
+export const GLASS = {
+  bgcolor: TOKENS.overlay.bg,
+  color: TOKENS.overlay.text,
+  backdropFilter: 'blur(6px)',
+  '& .MuiIconButton-root:not([data-active])': { color: TOKENS.overlay.text, border: 0, backgroundColor: 'transparent', '&:hover': { backgroundColor: TOKENS.overlay.control }, '&.Mui-disabled': { color: TOKENS.overlay.line } },
+}
 
 /**
  * The premise plan is the reference for everything: cameras have a fixed position and north offset on it,
@@ -76,7 +81,7 @@ export function PremiseMap({ active, view, route, onPick, dark, labels = true, s
       ))}
       <g transform="translate(950 80)" fill={ink} fillOpacity={0.8}>
         <path d="M0 -26 L10 8 L0 2 L-10 8 Z" />
-        <text y={30} textAnchor="middle" fontSize={20} fontWeight={700}>N</text>
+        <text y={30} textAnchor="middle" fontSize={20} fontWeight={TOKENS.weight.medium}>N</text>
       </g>
       {pts && pts.length > 1 && (
         <polyline points={[...pts, ...(closed ? [pts[0]] : [])].map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={S.info} strokeWidth={5} strokeDasharray="14 10" strokeLinejoin="round" />
@@ -97,12 +102,12 @@ export function PremiseMap({ active, view, route, onPick, dark, labels = true, s
         return (
           <g key={c.id} transform={`translate(${c.x} ${c.y})`} style={{ cursor: onPick ? 'pointer' : 'default' }} onClick={(e) => { e.stopPropagation(); onPick?.(c.id) }}>
             <title>{`${c.id} · ${c.name}`}</title>
-            <circle r={on ? 30 : 24} fill={on ? S.danger : selected ? '#8A94A0' : S.warning} stroke="#FFFFFF" strokeWidth={4} />
-            <text y={8} textAnchor="middle" fill="#FFFFFF" fontSize={22} fontWeight={700}>{c.id}</text>
+            <circle r={on ? 30 : 24} fill={on ? S.danger : selected ? TOKENS.data.neutral : S.warning} stroke="#FFFFFF" strokeWidth={4} />
+            <text y={8} textAnchor="middle" fill="#FFFFFF" fontSize={22} fontWeight={TOKENS.weight.medium}>{c.id}</text>
             {order >= 0 && (
               <g transform="translate(24 -24)">
                 <circle r={15} fill={S.info} stroke="#FFFFFF" strokeWidth={3} />
-                <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={700}>{order + 1}</text>
+                <text y={6} textAnchor="middle" fill="#FFFFFF" fontSize={16} fontWeight={TOKENS.weight.medium}>{order + 1}</text>
               </g>
             )}
           </g>
@@ -112,9 +117,9 @@ export function PremiseMap({ active, view, route, onPick, dark, labels = true, s
         <g transform={`translate(${draft.x} ${draft.y})`} pointerEvents="none">
           <path d="M0 0 L0 -90" stroke={S.info} strokeWidth={6} transform={`rotate(${draft.north})`} markerEnd="" />
           <path d="M0 -104 L12 -80 L-12 -80 Z" fill={S.info} transform={`rotate(${draft.north})`} />
-          <text transform={`rotate(${draft.north}) translate(0 -112)`} textAnchor="middle" fill={S.info} fontSize={18} fontWeight={700}>FRONT</text>
+          <text transform={`rotate(${draft.north}) translate(0 -112)`} textAnchor="middle" fill={S.info} fontSize={18} fontWeight={TOKENS.weight.medium}>FRONT</text>
           <circle r={30} fill={S.info} stroke="#FFFFFF" strokeWidth={4} />
-          <text y={8} textAnchor="middle" fill="#FFFFFF" fontSize={20} fontWeight={700}>{draft.label}</text>
+          <text y={8} textAnchor="middle" fill="#FFFFFF" fontSize={20} fontWeight={TOKENS.weight.medium}>{draft.label}</text>
         </g>
       )}
     </svg>
@@ -176,7 +181,7 @@ export function CameraMarkers({ from, view, onPick }: { from: TmFixedCamera; vie
         const y = yFor(-6 - Math.min(10, 300 / Math.max(10, metres)))
         return (
           <Box key={c.id} component="button" onClick={() => onPick(c.id)} aria-label={`Go to ${label}`} sx={{ pointerEvents: 'auto', position: 'absolute', left: `${x}%`, top: `${Math.min(88, Math.max(12, y))}%`, transform: 'translate(-50%,-50%)', border: 0, bgcolor: 'transparent', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>
-            <Box sx={{ width: 44, height: 44, borderRadius: '50%', border: '3px solid #FFFFFF', bgcolor: 'rgba(224,138,0,0.55)', color: '#FFFFFF', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.5)', '&:hover': { bgcolor: S.warning } }}>{c.id}</Box>
+            <Box sx={{ width: 44, height: 44, borderRadius: '50%', border: '3px solid #FFFFFF', bgcolor: 'rgba(224,138,0,0.55)', color: '#FFFFFF', display: 'grid', placeItems: 'center', fontWeight: TOKENS.weight.medium, fontSize: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.5)', '&:hover': { bgcolor: S.warning } }}>{c.id}</Box>
             <Box sx={{ ...GLASS, px: 1, py: 0.25, borderRadius: `${TOKENS.radius.pill}px`, fontSize: 11, whiteSpace: 'nowrap' }}>{c.name} · {metres} m</Box>
           </Box>
         )

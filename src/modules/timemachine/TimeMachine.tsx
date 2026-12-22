@@ -6,7 +6,7 @@ import SettingsSuggestRoundedIcon from '@mui/icons-material/SettingsSuggestRound
 import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import type { ReactElement, ReactNode } from 'react'
-import { IconTabs, PageHeader, type IconTabItem } from '../../components/ui/figma'
+import { IconTabs, PageHeader, closeButtonSx, type IconTabItem } from '../../components/ui/figma'
 import { usePreference } from '../../state/PreferencesContext'
 import { WalkSettings } from './WalkScreens'
 import { ProjectPage, ProjectsHome, type PTab } from './ProjectScreens'
@@ -31,7 +31,7 @@ function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, chi
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <SettingsOutlinedIcon />
           <Typography variant="h6" sx={{ flex: 1 }}>{settings === 'viewing' ? 'Walkthrough settings' : 'Processing settings'}</Typography>
-          <IconButton aria-label="Close settings" onClick={() => setSettingsOpen(false)}><CloseRoundedIcon /></IconButton>
+          <IconButton aria-label="Close settings" sx={closeButtonSx} onClick={() => setSettingsOpen(false)}><CloseRoundedIcon /></IconButton>
         </DialogTitle>
         <DialogContent dividers>
           <WalkSettings group={settings} />

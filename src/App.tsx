@@ -9,6 +9,7 @@ import { TicketQueryProvider } from './state/TicketQueryContext'
 import { PreferencesProvider } from './state/PreferencesContext'
 import { InboxProvider } from './state/InboxContext'
 import { IntegrationsProvider } from './state/IntegrationsContext'
+import ThemeScope from './theme/ThemeScope'
 import AppShell from './layout/AppShell'
 import LoginPage from './pages/LoginPage'
 import EarthModule from './modules/earth/EarthModule'
@@ -40,6 +41,7 @@ export default function App() {
                   <Routes>
                     <Route path="/login" element={<LoginPage />} />
                     <Route element={<RequireAuth />}>
+                      <Route element={<ThemeScope />}>
                       <Route element={<AppShell />}>
                         <Route path="/earth" element={<EarthModule />} />
                         <Route path="/administration" element={<Administration />} />
@@ -48,6 +50,7 @@ export default function App() {
                         {MODULES.filter((m) => m.id !== 'earth' && m.id !== 'administration' && m.id !== 'timemachine' && m.id !== 'timemachinesetup').map((m) => (
                           <Route key={m.id} path={m.path} element={<ModulePlaceholder moduleId={m.id} />} />
                         ))}
+                      </Route>
                       </Route>
                     </Route>
                     <Route path="*" element={<Navigate to="/earth" replace />} />

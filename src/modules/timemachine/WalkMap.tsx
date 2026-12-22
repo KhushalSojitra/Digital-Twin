@@ -3,15 +3,15 @@ import CenterFocusStrongRoundedIcon from '@mui/icons-material/CenterFocusStrongR
 import type React from 'react'
 import { Box, IconButton, Stack, Tooltip, Typography, alpha, useTheme } from '@mui/material'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS } from '../../theme/graphite'
 import type { KnownPoint, PathPoint, WalkDrawing } from './walkData'
 
 const S = TOKENS.status
 /** Colour of the second (compared) day on the map and in the compare pane. */
-export const COMPARE_COLOR = '#00B8D9'
-export const MAIN_COLOR = '#7C4DFF'
+export const COMPARE_COLOR = TOKENS.data.compare
+export const MAIN_COLOR = TOKENS.data.path
 /** Doors and openings on the drawing (anchor points); kept apart from the amber 'flagged' colour. */
-export const DOOR_COLOR = '#8D6E63'
+export const DOOR_COLOR = TOKENS.data.door
 
 /**
  * The drawing with the walked path on it.
@@ -191,7 +191,7 @@ export function WalkMap({
     <div style={{ width: '100%', height: '100%', perspective: view3d ? 900 : undefined, overflow: 'hidden', position: 'relative' }}>
       {flat && vb.w < 1000 && (
         <Tooltip title="Fit the whole drawing">
-          <IconButton aria-label="Fit the whole drawing" size="small" onClick={() => setVb(FULL)} sx={{ position: 'absolute', left: 56, top: 8, zIndex: 2, bgcolor: 'rgba(5,8,11,0.65)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(5,8,11,0.85)' } }}>
+          <IconButton aria-label="Fit the whole drawing" size="small" onClick={() => setVb(FULL)} sx={{ position: 'absolute', left: 56, top: 8, zIndex: 2, bgcolor: TOKENS.overlay.bg, color: TOKENS.data.white, '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}>
             <CenterFocusStrongRoundedIcon fontSize="small" />
           </IconButton>
         </Tooltip>
@@ -209,8 +209,7 @@ export function WalkMap({
       >
         <defs>
           <filter id="tmShadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" floodColor="#000" floodOpacity="0.28" /></filter>
-          <linearGradient id="tmPath" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5E5CE6" /><stop offset="1" stopColor="#0A84FF" /></linearGradient>
-          <radialGradient id="tmBeam" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(64)"><stop offset="0" stopColor="#0A84FF" stopOpacity="0.55" /><stop offset="1" stopColor="#0A84FF" stopOpacity="0" /></radialGradient>
+          <radialGradient id="tmBeam" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(64)"><stop offset="0" stopColor={TOKENS.data.path} stopOpacity="0.55" /><stop offset="1" stopColor={TOKENS.data.path} stopOpacity="0" /></radialGradient>
         </defs>
         <g data-plan="" transform={planTransform} style={{ transition: view3d ? 'transform 250ms linear' : undefined }}>
           {drawing.src ? (
@@ -236,60 +235,60 @@ export function WalkMap({
           ))}
           {path && path.length > 1 && <path d={pathD(path)} fill="none" stroke="#FFFFFF" strokeOpacity={0.9} strokeWidth={8} strokeLinejoin="round" strokeLinecap="round" {...NS} />}
           {segs.map((s, i) => (
-            <path key={i} d={pathD(s.pts)} fill="none" stroke={cover ? (s.low ? '#8A94A0' : S.success) : s.low ? '#FF9F0A' : 'url(#tmPath)'} strokeWidth={cover && !s.low ? 5 : 3.5} strokeDasharray={s.low ? '6 6' : undefined} strokeLinejoin="round" strokeLinecap="round" {...NS} />
+            <path key={i} d={pathD(s.pts)} fill="none" stroke={cover ? (s.low ? TOKENS.data.neutral : S.success) : s.low ? TOKENS.data.unsure : TOKENS.data.path} strokeWidth={cover && !s.low ? 5 : 3.5} strokeDasharray={s.low ? '6 6' : undefined} strokeLinejoin="round" strokeLinecap="round" {...NS} />
           ))}
           {path2 && <path d={pathD(path2)} fill="none" stroke="#FFFFFF" strokeOpacity={0.9} strokeWidth={8} strokeLinejoin="round" strokeLinecap="round" {...NS} />}
           {path2 && <path d={pathD(path2)} fill="none" stroke={COMPARE_COLOR} strokeWidth={3.5} strokeLinejoin="round" strokeLinecap="round" {...NS} />}
-          {showDots && path?.map((p, n) => (n % Math.max(1, Math.round(dotEvery)) !== 0 && n !== path.length - 1 ? null : <Tip key={p.i} title={`${mmss(p.t)}${p.conf < 0.6 ? ' · unsure' : ''}${onPointClick ? ' · click to see this view' : ''}`}><circle cx={p.x} cy={p.y} r={3 * k} fill={cover ? (cover[n] ? S.success : '#8A94A0') : p.conf < 0.6 ? '#FF9F0A' : '#FFFFFF'} stroke={cover ? '#FFFFFF' : p.conf < 0.6 ? '#FFFFFF' : '#5E5CE6'} strokeWidth={1.5} {...NS} /></Tip>))}
+          {showDots && path?.map((p, n) => (n % Math.max(1, Math.round(dotEvery)) !== 0 && n !== path.length - 1 ? null : <Tip key={p.i} title={`${mmss(p.t)}${p.conf < 0.6 ? ' · unsure' : ''}${onPointClick ? ' · click to see this view' : ''}`}><circle cx={p.x} cy={p.y} r={3 * k} fill={cover ? (cover[n] ? S.success : TOKENS.data.neutral) : p.conf < 0.6 ? TOKENS.data.unsure : TOKENS.data.white} stroke={cover ? TOKENS.data.white : p.conf < 0.6 ? TOKENS.data.white : TOKENS.data.path} strokeWidth={1.5} {...NS} /></Tip>))}
           {pins?.map((p) => (
             <Tip key={p.t} title={`Known point at ${mmss(p.t)}`}><g transform={at_(p.x, p.y)} filter="url(#tmShadow)">
-              <path d="M0 0 C-7 -10 -10 -14 -10 -20 A10 10 0 1 1 10 -20 C10 -14 7 -10 0 0 Z" fill="#0A84FF" stroke="#FFFFFF" strokeWidth={2} />
+              <path d="M0 0 C-7 -10 -10 -14 -10 -20 A10 10 0 1 1 10 -20 C10 -14 7 -10 0 0 Z" fill={TOKENS.data.path} stroke="#FFFFFF" strokeWidth={2} />
               <circle cy={-20} r={3.5} fill="#FFFFFF" />
             </g></Tip>
           ))}
           {start && startHeading !== undefined && (
             <g transform={at_(start.x, start.y, ` rotate(${startHeading})`)}>
-              <line x1={0} y1={-12} x2={0} y2={-34} stroke="#30D158" strokeWidth={3} strokeLinecap="round" />
-              <path d="M-6 -32 L0 -42 L6 -32 Z" fill="#30D158" />
+              <line x1={0} y1={-12} x2={0} y2={-34} stroke={TOKENS.data.start} strokeWidth={3} strokeLinecap="round" />
+              <path d="M-6 -32 L0 -42 L6 -32 Z" fill={TOKENS.data.start} />
               {onStartHeadingChange && (
-                <Tip title="Walking direction at the start: drag to turn"><circle cx={0} cy={-40} r={12} fill="#30D158" fillOpacity={0.2} stroke="#30D158" strokeWidth={1.5} style={{ cursor: 'grab' }} role="slider" aria-label="Drag to turn the walking direction"
+                <Tip title="Walking direction at the start: drag to turn"><circle cx={0} cy={-40} r={12} fill={TOKENS.data.start} fillOpacity={0.2} stroke={TOKENS.data.start} strokeWidth={1.5} style={{ cursor: 'grab' }} role="slider" aria-label="Drag to turn the walking direction"
                   onPointerDown={(e) => dragOnPlan(e, (x, y) => onStartHeadingChange(Math.round(((Math.atan2(x - start.x, -(y - start.y)) * 180) / Math.PI + 360) % 360)))} /></Tip>
               )}
             </g>
           )}
           {start && (
             <Tip title={`Start point${start.t !== undefined ? ` (${mmss(start.t)})` : ''}`}><g transform={at_(start.x, start.y)} filter="url(#tmShadow)">
-              <circle r={10} fill="#30D158" stroke="#FFFFFF" strokeWidth={2.5} />
-              <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={700}>S</text>
+              <circle r={10} fill={TOKENS.data.start} stroke="#FFFFFF" strokeWidth={2.5} />
+              <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={TOKENS.weight.medium}>S</text>
             </g></Tip>
           )}
           {end && (
             <Tip title={`End point${end.t !== undefined ? ` (${mmss(end.t)})` : ''}`}><g transform={at_(end.x, end.y)} filter="url(#tmShadow)">
-              <circle r={10} fill="#1D1D1F" stroke="#FFFFFF" strokeWidth={2.5} />
-              <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={700}>E</text>
+              <circle r={10} fill={TOKENS.data.ink} stroke="#FFFFFF" strokeWidth={2.5} />
+              <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={TOKENS.weight.medium}>E</text>
             </g></Tip>
           )}
           {photos?.map((q) => (
             <Tip key={q.id} title={q.label}><g transform={at_(q.x, q.y)} style={{ cursor: 'pointer' }} role="button" aria-label={q.label} filter="url(#tmShadow)"
               onClick={(e) => { e.stopPropagation(); onPhotoClick?.(q.id) }}>
               <rect x={-11} y={-11} width={22} height={22} rx={7} fill="#FFFFFF" />
-              <rect x={-6.5} y={-4} width={13} height={9} rx={2.5} fill="none" stroke="#1D1D1F" strokeWidth={1.6} />
-              <circle cy={0.5} r={2.6} fill="none" stroke="#1D1D1F" strokeWidth={1.6} />
-              <rect x={-2.5} y={-6} width={5} height={2.2} rx={1} fill="#1D1D1F" />
+              <rect x={-6.5} y={-4} width={13} height={9} rx={2.5} fill="none" stroke={TOKENS.data.ink} strokeWidth={1.6} />
+              <circle cy={0.5} r={2.6} fill="none" stroke={TOKENS.data.ink} strokeWidth={1.6} />
+              <rect x={-2.5} y={-6} width={5} height={2.2} rx={1} fill={TOKENS.data.ink} />
             </g></Tip>
           ))}
           {issues?.map((q) => (
             <Tip key={q.id} title={q.label ?? 'Unsure stretch: click for details'}><g transform={at_(q.x, q.y)} style={{ cursor: 'pointer' }} role="button" aria-label="Unsure stretch: details" filter="url(#tmShadow)"
               onClick={(e) => { e.stopPropagation(); onIssueClick?.(q.id, e.currentTarget) }}>
-              <circle r={11} fill={q.severe ? '#FF453A' : '#FF9F0A'} stroke="#FFFFFF" strokeWidth={2.5} />
-              <text y={4.5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={800}>!</text>
+              <circle r={11} fill={q.severe ? TOKENS.data.severe : TOKENS.data.unsure} stroke="#FFFFFF" strokeWidth={2.5} />
+              <text y={4.5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={TOKENS.weight.medium}>!</text>
             </g></Tip>
           ))}
           {marks && marks.length === 2 && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={2} strokeDasharray="6 5" {...NS} />}
           {marks?.map((m) => (
             <Tip key={m.label} title={`Calibration corner ${m.label}${onMarkDrag ? ': drag to correct' : ''}`}><g transform={at_(m.x, m.y)} filter="url(#tmShadow)" style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
               <circle r={10} fill={m.color} stroke="#FFFFFF" strokeWidth={2.5} />
-              <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={800}>{m.label}</text>
+              <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={TOKENS.weight.medium}>{m.label}</text>
             </g></Tip>
           ))}
 
@@ -303,10 +302,10 @@ export function WalkMap({
             <g transform={at_(at.x, at.y)}>
               {yaw !== undefined && <path d={cone(64)} transform={`rotate(${yaw})`} fill="url(#tmBeam)" pointerEvents="none" />}
               <Tip title={`You are here${at.t !== undefined ? ` (${mmss(at.t)})` : ''}${yaw !== undefined ? '; the blue beam is where you are looking' : ''}`}><g>
-                <circle r={16} fill="#0A84FF" fillOpacity={0.16}>
+                <circle r={16} fill={TOKENS.data.path} fillOpacity={0.16}>
                   <animate attributeName="r" values="12;19;12" dur="2.4s" repeatCount="indefinite" />
                 </circle>
-                <circle r={8.5} fill="#0A84FF" stroke="#FFFFFF" strokeWidth={3} filter="url(#tmShadow)" />
+                <circle r={8.5} fill={TOKENS.data.path} stroke="#FFFFFF" strokeWidth={3} filter="url(#tmShadow)" />
               </g></Tip>
             </g>
           )}
@@ -314,7 +313,7 @@ export function WalkMap({
         {!view3d && (
           <g transform={`translate(${vb.x + vb.w * 0.96} ${vb.y + vb.h * 0.1}) scale(${vb.w / 1000})`} fill={ink} fillOpacity={0.7}>
             <path d="M0 -24 L9 8 L0 2 L-9 8 Z" />
-            <text y={28} textAnchor="middle" fontSize={18} fontWeight={700}>N</text>
+            <text y={28} textAnchor="middle" fontSize={18} fontWeight={TOKENS.weight.medium}>N</text>
           </g>
         )}
       </svg>
@@ -331,15 +330,15 @@ function Tip({ title, children }: { title: string; children: React.ReactElement 
 
 export function MapLegend({ compare, review, flags, start, end, pins, doors, outdoor, walks }: { compare?: boolean; review?: boolean; flags?: boolean; start?: boolean; end?: boolean; pins?: boolean; doors?: boolean; outdoor?: boolean; walks?: { color: string; label: string }[] }) {
   const line = (color: string, dashed?: boolean) => <Box sx={{ width: 26, height: 0, borderTop: `4px ${dashed ? 'dashed' : 'solid'} ${color}` }} />
-  const dot = (color: string, text?: string) => <Box sx={{ width: 18, height: 18, borderRadius: '50%', bgcolor: color, border: '2px solid #FFFFFF', color: '#FFFFFF', fontSize: 10, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{text}</Box>
+  const dot = (color: string, text?: string) => <Box sx={{ width: 18, height: 18, borderRadius: '50%', bgcolor: color, border: '2px solid #FFFFFF', color: TOKENS.data.white, fontSize: 10, fontWeight: TOKENS.weight.medium, display: 'grid', placeItems: 'center' }}>{text}</Box>
   const items: [React.ReactNode, string][] = [
     [line(MAIN_COLOR), compare ? 'This walk (the day you picked)' : 'Path walked'],
     ...(compare ? ([[line(COMPARE_COLOR), 'Compared day'], [<Box key="r" sx={{ width: 16, height: 16, borderRadius: '50%', border: `3px solid ${COMPARE_COLOR}` }} />, "Compared day's view shown next to yours"]] as [React.ReactNode, string][]) : []),
     ...(walks ?? []).map((w) => [line(w.color), `Walk on ${w.label}`] as [React.ReactNode, string]),
-    ...(flags && review ? ([[<Box key="i" sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: S.warning, border: '2px solid #FFFFFF', color: '#FFFFFF', fontWeight: 900, fontSize: 13, display: 'grid', placeItems: 'center' }}>!</Box>, 'Unsure stretch: click for details (red = long)']] as [React.ReactNode, string][]) : []),
+    ...(flags && review ? ([[<Box key="i" sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: S.warning, border: '2px solid #FFFFFF', color: TOKENS.data.white, fontWeight: TOKENS.weight.medium, fontSize: 13, display: 'grid', placeItems: 'center' }}>!</Box>, 'Unsure stretch: click for details (red = long)']] as [React.ReactNode, string][]) : []),
     ...(flags ? ([[line(S.warning, true), review ? 'Flagged: position not sure, needs review' : 'Flagged stretch (position not sure)']] as [React.ReactNode, string][]) : []),
-    [<Box key="x" sx={{ width: 14, height: 14, borderRadius: '50%', bgcolor: '#0A84FF', border: '3px solid #FFFFFF', boxShadow: '0 1px 3px rgba(0,0,0,0.35)', mx: '6px' }} />, 'You are here'],
-    [<Box key="c" sx={{ width: 0, height: 0, borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderBottom: `16px solid ${alpha('#0A84FF', 0.4)}`, mx: '3px' }} />, 'Where you are looking'],
+    [<Box key="x" sx={{ width: 14, height: 14, borderRadius: '50%', bgcolor: TOKENS.data.path, border: '3px solid #FFFFFF', boxShadow: '0 1px 3px rgba(0,0,0,0.35)', mx: '6px' }} />, 'You are here'],
+    [<Box key="c" sx={{ width: 0, height: 0, borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderBottom: `16px solid ${alpha(TOKENS.data.path, 0.4)}`, mx: '3px' }} />, 'Where you are looking'],
     ...(start ? ([[dot(S.success, 'S'), 'Start point (marked after the walk)']] as [React.ReactNode, string][]) : []),
     ...(end ? ([[dot(S.danger, 'E'), 'End point']] as [React.ReactNode, string][]) : []),
     ...(pins ? ([[<Box key="p" sx={{ width: 14, height: 18, borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)', bgcolor: S.info, mx: '6px' }} />, 'Known point (where the walker was at a moment of the video)']] as [React.ReactNode, string][]) : []),
@@ -354,7 +353,7 @@ export function MapLegend({ compare, review, flags, start, end, pins, doors, out
       leaveTouchDelay={8000}
       title={
         <Stack spacing={0.75} sx={{ p: 0.5 }}>
-          <Typography variant="caption" sx={{ fontWeight: 700 }}>What the map shows</Typography>
+          <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium }}>What the map shows</Typography>
           {items.map(([icon, text]) => (
             <Stack key={text} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Box sx={{ width: 28, display: 'flex', justifyContent: 'center' }}>{icon}</Box>
@@ -364,7 +363,7 @@ export function MapLegend({ compare, review, flags, start, end, pins, doors, out
         </Stack>
       }
     >
-      <IconButton aria-label="What the colours on the map mean" size="small" sx={{ position: 'absolute', top: 8, right: 8, zIndex: 2, bgcolor: 'rgba(5,8,11,0.65)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(5,8,11,0.85)' } }}>
+      <IconButton aria-label="What the colours on the map mean" size="small" sx={{ position: 'absolute', top: 8, right: 8, zIndex: 2, bgcolor: TOKENS.overlay.bg, color: TOKENS.data.white, '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}>
         <InfoOutlinedIcon fontSize="small" />
       </IconButton>
     </Tooltip>

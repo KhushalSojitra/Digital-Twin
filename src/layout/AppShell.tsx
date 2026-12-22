@@ -34,19 +34,17 @@ import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import { useAuth } from '../auth/AuthContext'
 import { useThemeMode } from '../theme/ThemeModeContext'
-import { themeColors } from '../theme/theme'
 import { LogoMark } from '../components/Logo'
 import CameraDropdown from './CameraDropdown'
 import { MODULES } from './modules'
 import { initials } from '../utils/format'
 
-const DRAWER_OPEN = 232
-const DRAWER_MINI = 68
-const HEADER_HEIGHT = 56
 const FOOTER_HEIGHT = 28
 
 export default function AppShell() {
   const theme = useTheme()
+  const { brand } = theme
+  const { sidebar: DRAWER_OPEN, sidebarMini: DRAWER_MINI, appBar: HEADER_HEIGHT } = brand.layout
   const isMobile = useMediaQuery(theme.breakpoints.down('md'))
   const { mode, toggleMode } = useThemeMode()
   const { currentUser, sessions, switchAccount, signOut, signOutAll } = useAuth()
@@ -96,7 +94,8 @@ export default function AppShell() {
                 position: 'relative',
                 '& .MuiListItemIcon-root': { color: 'secondary.main' },
                 '&.Mui-selected': {
-                  color: 'text.primary',
+                  color: brand.nav.active,
+                  '& .MuiListItemIcon-root': { color: brand.nav.activeIcon },
                   '&::before': {
                     content: '""',
                     position: 'absolute',
@@ -105,7 +104,7 @@ export default function AppShell() {
                     bottom: 8,
                     width: 3,
                     borderRadius: 2,
-                    bgcolor: 'secondary.main',
+                    bgcolor: brand.nav.marker,
                   },
                 },
               }}
@@ -145,7 +144,7 @@ export default function AppShell() {
   )
 
   return (
-    <Box sx={{ display: 'flex', height: '100%', overflow: 'hidden' }}>
+    <Box sx={{ display: 'flex', height: '100%', overflow: 'hidden', bgcolor: 'background.default', color: 'text.primary', fontFamily: 'fontFamily', '& :where([role="button"], button, a):focus-visible': { outline: '2px solid', outlineColor: 'secondary.main', outlineOffset: '2px' } }}>
       <AppBar
         position="fixed"
         elevation={0}
@@ -154,7 +153,7 @@ export default function AppShell() {
           left: 0,
           width: '100%',
           zIndex: theme.zIndex.drawer + 1,
-          backgroundColor: themeColors(mode).header,
+          backgroundColor: brand.colors.header,
           color: '#FFFFFF',
           '& .MuiIconButton-root': { color: 'rgba(255,255,255,0.88)' },
           '& .MuiIconButton-root:hover': { backgroundColor: 'rgba(255,255,255,0.10)' },
@@ -181,9 +180,9 @@ export default function AppShell() {
           >
             <LogoMark size={26} />
             <Box sx={{ lineHeight: 1, textAlign: 'center' }}>
-              <Typography sx={{ fontSize: 20, fontWeight: 500, lineHeight: 1.1, color: '#FFFFFF' }}>OominiEye</Typography>
+              <Typography sx={{ fontSize: 20, fontWeight: 500, lineHeight: 1.1, color: '#FFFFFF' }}>{brand.name}</Typography>
               <Typography sx={{ fontSize: 13, fontWeight: 300, letterSpacing: 0.4, color: 'rgba(255,255,255,0.86)' }}>
-                Digital Twin Solutions
+                {brand.tagline}
               </Typography>
             </Box>
           </Box>
@@ -323,7 +322,7 @@ export default function AppShell() {
             overflowX: 'hidden',
             transition: 'width 200ms',
             borderRight: `1px solid ${theme.palette.divider}`,
-            backgroundColor: themeColors(mode).sidebarBg,
+            backgroundColor: brand.colors.sidebarBg,
             top: isMobile ? 0 : HEADER_HEIGHT,
             height: isMobile ? '100%' : `calc(100% - ${HEADER_HEIGHT}px)`,
           },

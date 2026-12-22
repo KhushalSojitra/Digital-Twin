@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { TOKENS } from '../../theme/graphite'
 import { Menu, MenuItem, ListItemIcon, ListItemText, Badge } from '@mui/material'
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined'
 import FolderOffOutlinedIcon from '@mui/icons-material/FolderOffOutlined'
@@ -70,7 +71,7 @@ export function LocalFolderButton({ onlyWhenNeeded }: { onlyWhenNeeded?: boolean
   // After a refresh Chrome asks once more before reading the folder / picked videos again.
   if (s.waiting > 0 || (s.needGrant && !s.name)) {
     return (
-      <IconBtn label="Reconnect your videos (Chrome asks once after a refresh)" active color="#FF9500" onClick={async () => {
+      <IconBtn label="Reconnect your videos (Chrome asks once after a refresh)" active color={TOKENS.status.warning} onClick={async () => {
         const h = await restoreFolder(true); if (h) await rescan()
         const r = await rememberedFiles(true); waiting = r.waiting; bump()
       }}>
@@ -91,7 +92,7 @@ export function LocalFolderButton({ onlyWhenNeeded }: { onlyWhenNeeded?: boolean
         <Badge variant="dot" color="success" invisible={s.scanning}><FolderOpenOutlinedIcon /></Badge>
       </IconBtn>
       <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-        <MenuItem disabled sx={{ opacity: '1 !important', fontWeight: 600 }}>{s.name} · {getWalkState().files.filter((f) => f.local).length} videos · {s.photos.length} photos</MenuItem>
+        <MenuItem disabled sx={{ opacity: '1 !important', fontWeight: TOKENS.weight.medium }}>{s.name} · {getWalkState().files.filter((f) => f.local).length} videos · {s.photos.length} photos</MenuItem>
         <MenuItem onClick={() => { setAnchor(null); void rescan() }}><ListItemIcon><RefreshRoundedIcon fontSize="small" /></ListItemIcon><ListItemText>Read the folder again (new videos, results)</ListItemText></MenuItem>
         <MenuItem onClick={() => void choose()}><ListItemIcon><DriveFileMoveOutlinedIcon fontSize="small" /></ListItemIcon><ListItemText>Choose another folder</ListItemText></MenuItem>
       </Menu>

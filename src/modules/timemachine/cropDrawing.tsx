@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { TOKENS } from '../../theme/graphite'
 import { Box, Dialog, Stack, Typography } from '@mui/material'
 import CropRoundedIcon from '@mui/icons-material/CropRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
@@ -65,7 +66,7 @@ export function CropDialog({ src, onCancel, onCrop }: { src: string | null; onCa
     <Dialog open={!!src} onClose={onCancel} maxWidth="lg" fullWidth>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 2, pt: 1.5 }}>
         <CropRoundedIcon />
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Crop drawing</Typography>
+        <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium }}>Crop drawing</Typography>
         <InfoTip label="About: crop">Drag a rectangle around the part of the drawing you need (the floor plan without margins and title block). Walks already on this drawing are moved with it.</InfoTip>
         <Box sx={{ flex: 1 }} />
         <IconBtn label="Clear the rectangle" disabled={!r} onClick={() => setR(null)}><RestartAltRoundedIcon /></IconBtn>

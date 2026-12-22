@@ -1,4 +1,5 @@
 import { alpha, createTheme, type PaletteMode } from '@mui/material/styles'
+import type { Brand } from './brand'
 
 /**
  * OominiEye theme — follows the Figma design "OominiEye_Ticket" (Nov 2026).
@@ -79,12 +80,33 @@ export function cardGradient(mode: PaletteMode) {
   return `linear-gradient(180deg, ${c.cardTop} 0%, ${c.cardBottom} 100%)`
 }
 
+/** The app's own look for the shared shell and cards (see brand.ts). */
+function defaultBrand(mode: PaletteMode): Brand {
+  const dark = mode === 'dark'
+  const c = themeColors(mode)
+  return {
+    name: 'OominiEye',
+    tagline: 'Digital Twin Solutions',
+    radius: TOKENS.radius,
+    iconButton: TOKENS.control.iconButton,
+    layout: { sidebar: 232, sidebarMini: 68, appBar: 56 },
+    colors: c,
+    card: { backgroundImage: cardGradient(mode), border: `1px solid ${c.divider}`, boxShadow: dark ? '0 2px 10px rgba(0,0,0,0.45)' : '0 2px 10px rgba(17,20,23,0.10)' },
+    tile: { backgroundColor: dark ? alpha('#FFFFFF', 0.06) : '#FFFFFF', border: `1px solid ${c.divider}` },
+    title: { size: TOKENS.size.title2, weight: TOKENS.weight.regular, font: TOKENS.font.body, current: 'text.primary', section: 'text.primary' },
+    nav: { active: 'text.primary', activeIcon: 'secondary.main', marker: 'secondary.main' },
+    statusText: (color) => color,
+    strong: 600,
+  }
+}
+
 export function buildTheme(mode: PaletteMode) {
   const dark = mode === 'dark'
   const c = themeColors(mode)
   const { radius, size, weight, control } = TOKENS
 
   return createTheme({
+    brand: defaultBrand(mode),
     palette: {
       mode,
       primary: { main: c.primary, dark: c.primaryHover, contrastText: dark ? '#0E1418' : '#FFFFFF' },

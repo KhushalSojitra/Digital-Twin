@@ -9,7 +9,7 @@ import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import FlagRoundedIcon from '@mui/icons-material/FlagRounded'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS, cardShadow, readable } from '../../theme/graphite'
 import { usePreference } from '../../state/PreferencesContext'
 import { IconBtn } from './tmWizard'
 import { Meta, WalkthroughScreen } from './WalkScreens'
@@ -107,7 +107,7 @@ export function RecordingSearch() {
       </Stack>
 
       {view === 'table' && results.length > 0 && (
-        <Box sx={(t) => ({ borderRadius: '16px', border: `1px solid ${t.palette.divider}`, bgcolor: 'background.paper', overflow: 'auto' })}>
+        <Box sx={(t) => ({ borderRadius: `${TOKENS.radius.lg}px`, boxShadow: cardShadow(t.palette.mode), bgcolor: 'background.paper', overflow: 'auto' })}>
           <Table size="small" stickyHeader sx={{ '& td, & th': { whiteSpace: 'nowrap' } }}>
             <TableHead>
               <TableRow>
@@ -129,7 +129,7 @@ export function RecordingSearch() {
                 const unsure = flaggedStretches(path).length
                 return (
                   <TableRow key={w.id} hover onClick={() => setOpen(w.id)} sx={{ cursor: 'pointer' }}>
-                    <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{fmtDay(w.at.slice(0, 10))}</TableCell>
+                    <TableCell sx={{ fontWeight: TOKENS.weight.medium, whiteSpace: 'nowrap' }}>{fmtDay(w.at.slice(0, 10))}</TableCell>
                     <TableCell>{fmtTime(w.at)}</TableCell>
                     <TableCell>{pl?.p.name ?? '—'}</TableCell>
                     <TableCell>{pl?.l ? `${pl.b ? `${pl.b} · ` : ''}${pl.l.name}` : s.drawings.find((x) => x.id === w.drawingId)?.name ?? '—'}</TableCell>
@@ -137,7 +137,7 @@ export function RecordingSearch() {
                     <TableCell align="right">{mmss(path.at(-1)?.t ?? 0)}</TableCell>
                     <TableCell align="center">{pl?.l ? `v${pl.l.versions.find((v) => v.drawingId === w.drawingId)?.version ?? 1}` : '—'}</TableCell>
                     <TableCell align="center">{w.photos?.length || '—'}</TableCell>
-                    <TableCell align="center" sx={{ color: unsure ? S.warning : 'text.secondary', fontWeight: unsure ? 700 : 400 }}>{unsure || '—'}</TableCell>
+                    <TableCell align="center" sx={{ color: (t) => (unsure ? readable(S.warning, t.palette.mode) : 'text.secondary'), fontWeight: unsure ? TOKENS.weight.medium : TOKENS.weight.regular }}>{unsure || '—'}</TableCell>
                   </TableRow>
                 )
               })}
@@ -147,7 +147,7 @@ export function RecordingSearch() {
       )}
       {view === 'grid' && days.map((d) => (
         <Box key={d}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1, fontWeight: 700 }}>{fmtDay(d)}</Typography>
+          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1, fontWeight: TOKENS.weight.medium }}>{fmtDay(d)}</Typography>
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
             {shown.filter((w) => w.at.startsWith(d)).map((w) => {
               const pl = placeOf.get(w.drawingId)
@@ -157,14 +157,14 @@ export function RecordingSearch() {
               const thumb = !w.local && path[Math.floor(path.length / 3)] ? pictureAt(path[Math.floor(path.length / 3)].x, path[Math.floor(path.length / 3)].y) : undefined
               return (
                 <Box key={w.id} role="button" tabIndex={0} onClick={() => setOpen(w.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(w.id)}
-                  sx={(t) => ({ cursor: 'pointer', borderRadius: '16px', overflow: 'hidden', bgcolor: 'background.paper', border: `1px solid ${t.palette.divider}`, transition: 'transform 150ms, box-shadow 150ms', '&:hover': { transform: 'translateY(-2px)', boxShadow: '0 10px 30px rgba(0,0,0,0.12)' } })}>
+                  sx={(t) => ({ cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, overflow: 'hidden', bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), transition: 'transform 150ms, box-shadow 150ms', '&:hover': { transform: 'translateY(-2px)', boxShadow: cardShadow(t.palette.mode, true) } })}>
                   <Box sx={(t) => ({ height: 120, position: 'relative', background: thumb ? `center/cover url(${thumb})` : `linear-gradient(135deg, ${alpha(t.palette.primary.main, 0.35)}, ${alpha(t.palette.primary.main, 0.1)})` })}>
                     {!thumb && <DirectionsWalkRoundedIcon sx={{ position: 'absolute', inset: 0, m: 'auto', fontSize: 48, color: 'rgba(255,255,255,0.8)' }} />}
-                    <Chip size="small" icon={<ScheduleRoundedIcon />} label={fmtTime(w.at)} sx={{ position: 'absolute', top: 8, left: 8, bgcolor: 'rgba(0,0,0,0.55)', color: '#FFFFFF', '& .MuiChip-icon': { color: '#FFFFFF' } }} />
-                    <Chip size="small" label={mmss(secs)} sx={{ position: 'absolute', top: 8, right: 8, bgcolor: 'rgba(0,0,0,0.55)', color: '#FFFFFF' }} />
+                    <Chip size="small" icon={<ScheduleRoundedIcon />} label={fmtTime(w.at)} sx={{ position: 'absolute', top: 8, left: 8, bgcolor: TOKENS.overlay.bgHover, color: TOKENS.overlay.text, '& .MuiChip-icon': { color: TOKENS.overlay.text } }} />
+                    <Chip size="small" label={mmss(secs)} sx={{ position: 'absolute', top: 8, right: 8, bgcolor: TOKENS.overlay.bgHover, color: '#FFFFFF' }} />
                   </Box>
                   <Box sx={{ p: 1.25 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{pl?.p.name ?? 'No project'}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }} noWrap>{pl?.p.name ?? 'No project'}</Typography>
                     <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{pl?.l ? `${pl.b ? `${pl.b} · ` : ''}${pl.l.name}` : s.drawings.find((x) => x.id === w.drawingId)?.name ?? ''}</Typography>
                     <Stack direction="row" spacing={0.75} sx={{ mt: 1, flexWrap: 'wrap', rowGap: 0.5 }}>
                       <Meta icon={<VideocamOutlinedIcon />} label={cameraName(camOf(w))} value={cameraName(camOf(w))} />

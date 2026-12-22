@@ -29,7 +29,7 @@ import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import type { View } from '../earth/panoramaMath'
 import { NeutralChip } from '../../components/ui/figma'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS, readable } from '../../theme/graphite'
 import { TmCard, TmViewer, useTmSetting } from './tmUi'
 import InfoTip from '../tickets/InfoTip'
 import LockRoundedIcon from '@mui/icons-material/LockRounded'
@@ -104,7 +104,7 @@ const VIEW_H = 'max(460px, calc(100vh - 215px))'
 const REVIEW_H = 'max(420px, calc(100vh - 265px))'
 
 const STATUS: Record<WalkStatus, { label: string; color: string; icon: React.ReactElement }> = {
-  queued: { label: 'Waiting', color: '#8A94A0', icon: <HourglassTopRoundedIcon fontSize="small" /> },
+  queued: { label: 'Waiting', color: TOKENS.data.neutral, icon: <HourglassTopRoundedIcon fontSize="small" /> },
   processing: { label: 'Processing', color: S.info, icon: <HourglassTopRoundedIcon fontSize="small" /> },
   review: { label: 'Needs review', color: S.warning, icon: <FlagOutlinedIcon fontSize="small" /> },
   published: { label: 'Published', color: S.success, icon: <CheckCircleRoundedIcon fontSize="small" /> },
@@ -154,11 +154,11 @@ function MarkBtn({ icon, label, value, active, color, onClick, onDelete }: { ico
   return (
     <Tooltip title={label}>
       <Stack direction="row" component="button" type="button" aria-label={label} aria-pressed={!!active} onClick={onClick}
-        sx={{ alignItems: 'center', gap: 0.5, height: 32, px: 1, border: 0, borderRadius: `${TOKENS.radius.pill}px`, cursor: 'pointer', font: 'inherit', color: active ? '#FFFFFF' : '#FFFFFF', bgcolor: active ? (color ?? 'primary.main') : 'rgba(255,255,255,0.14)', '&:hover': { bgcolor: active ? (color ?? 'primary.main') : 'rgba(255,255,255,0.24)' }, '& svg': { fontSize: 18 } }}>
+        sx={{ alignItems: 'center', gap: 0.5, height: 32, px: 1, border: 0, borderRadius: `${TOKENS.radius.pill}px`, cursor: 'pointer', font: 'inherit', color: active ? '#FFFFFF' : '#FFFFFF', bgcolor: active ? (color ?? 'primary.main') : TOKENS.overlay.control, '&:hover': { bgcolor: active ? (color ?? 'primary.main') : TOKENS.overlay.controlHover }, '& svg': { fontSize: 18 } }}>
         {icon}
-        {value && <Typography variant="caption" sx={{ fontWeight: 700, color: 'inherit' }}>{value}</Typography>}
+        {value && <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium, color: 'inherit' }}>{value}</Typography>}
         {onDelete && (
-          <Box component="span" role="button" aria-label={`Remove: ${label}`} onClick={(e) => { e.stopPropagation(); onDelete() }} sx={{ display: 'grid', placeItems: 'center', ml: 0.25, width: 16, height: 16, borderRadius: '50%', bgcolor: 'rgba(0,0,0,0.35)', '& svg': { fontSize: 12 } }}>
+          <Box component="span" role="button" aria-label={`Remove: ${label}`} onClick={(e) => { e.stopPropagation(); onDelete() }} sx={{ display: 'grid', placeItems: 'center', ml: 0.25, width: 16, height: 16, borderRadius: '50%', bgcolor: TOKENS.overlay.bg, '& svg': { fontSize: 12 } }}>
             <CloseRoundedIcon />
           </Box>
         )}
@@ -187,9 +187,9 @@ function Scrubber({ t, setT, total, path, marks }: { t: number; setT: (t: number
 export function Meta({ icon, label, value, color }: { icon: ReactNode; label: string; value?: ReactNode; color?: string }) {
   return (
     <Tooltip title={label}>
-      <Stack direction="row" spacing={0.5} tabIndex={0} aria-label={label} sx={(t) => ({ alignItems: 'center', height: 26, px: 0.75, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: alpha(color ?? t.palette.text.primary, 0.1), color: color ?? 'text.secondary', '& svg': { fontSize: 16 } })}>
+      <Stack direction="row" spacing={0.5} tabIndex={0} aria-label={label} sx={(t) => ({ alignItems: 'center', height: 26, px: 0.75, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: alpha(color ?? t.palette.text.primary, 0.08), color: color ? readable(color, t.palette.mode) : 'text.secondary', '& svg': { fontSize: 16 } })}>
         {icon}
-        {value !== undefined && <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>{value}</Typography>}
+        {value !== undefined && <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium, color: 'inherit' }}>{value}</Typography>}
       </Stack>
     </Tooltip>
   )
@@ -216,7 +216,7 @@ function StatusFilters({ counts, value, onChange, todo }: { counts: Record<'todo
             <Stack direction="row" component="button" type="button" aria-pressed={on} aria-label={it.label} onClick={(e) => { e.stopPropagation(); onChange(on ? 'all' : it.k) }}
               sx={(t) => ({ alignItems: 'center', gap: 0.5, height: 28, px: 1, border: 0, cursor: 'pointer', font: 'inherit', borderRadius: `${TOKENS.radius.pill}px`, color: on ? '#FFFFFF' : (it.color ?? 'text.secondary'), bgcolor: on ? (it.color ?? t.palette.text.secondary) : alpha(it.color ?? t.palette.text.primary, 0.1), opacity: n || on ? 1 : 0.45, '& svg': { fontSize: 16 } })}>
               {it.icon}
-              <Typography variant="caption" sx={{ fontWeight: 700, color: 'inherit' }}>{n}</Typography>
+              <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium, color: 'inherit' }}>{n}</Typography>
             </Stack>
           </Tooltip>
         )
@@ -258,7 +258,7 @@ export function WalksSetup({ scope, onNewDrawing, title = 'Walks' }: { scope?: s
           <LocalFolderButton />
           <IconBtn label="Reset demo data" onClick={walkActions.reset}><RestartAltRoundedIcon /></IconBtn>
           <Tooltip title="New walk">
-            <IconButton aria-label="New walk" onClick={() => setScreen({ kind: 'new' })} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: '#FFFFFF', '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
+            <IconButton aria-label="New walk" onClick={() => setScreen({ kind: 'new' })} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
           </Tooltip>
         </>
       }
@@ -292,7 +292,7 @@ export function WalksSetup({ scope, onNewDrawing, title = 'Walks' }: { scope?: s
                   sx={(t) => ({ alignItems: 'center', px: 1.25, minHeight: 52, cursor: 'pointer', '&:hover': { bgcolor: alpha(t.palette.primary.main, 0.04) } })}>
                   <ExpandMoreRoundedIcon sx={{ transition: 'transform 160ms', transform: open ? 'none' : 'rotate(-90deg)', color: 'text.secondary' }} />
                   <Box sx={(t) => ({ width: 32, height: 32, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: alpha(t.palette.primary.main, 0.1), color: 'primary.main' })}><PictureAsPdfOutlinedIcon fontSize="small" /></Box>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, flex: 1, minWidth: 0 }} noWrap>{d.name}</Typography>
+                  <Typography variant="subtitle2" sx={{ fontWeight: TOKENS.weight.medium, flex: 1, minWidth: 0 }} noWrap>{d.name}</Typography>
                   <Meta icon={<DirectionsWalkRoundedIcon />} label={`${walks.length} walk${walks.length > 1 ? 's' : ''}`} value={walks.length} />
                   <Meta icon={<VideoLibraryOutlinedIcon />} label={`${nVideos} video${nVideos > 1 ? 's' : ''}`} value={nVideos} />
                   <StatusFilters counts={{ todo: 0, ...countWalks(walks) }} value={filter} onChange={setFilter} />
@@ -323,7 +323,7 @@ function WalkRow({ w, onReview }: { w: Walk; onReview: () => void }) {
   return (
     <Stack direction="row" spacing={1.5} sx={(t) => ({ alignItems: 'center', px: 1, py: 0.75, minHeight: 56, borderRadius: `${TOKENS.radius.md}px`, '&:hover': { bgcolor: alpha(t.palette.primary.main, 0.04) } })}>
       <Tooltip title={st.label}><Box aria-label={st.label} sx={{ width: 34, height: 34, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: alpha(st.color, 0.15), color: st.color, flexShrink: 0, '& svg': { fontSize: 18 } }}>{st.icon}</Box></Tooltip>
-      <Typography variant="body2" sx={{ fontWeight: 600, width: 150, flexShrink: 0 }}>{fmtAt(w.at)}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, width: 150, flexShrink: 0 }}>{fmtAt(w.at)}</Typography>
       <Meta icon={<VideocamOutlinedIcon />} label="Camera" value={cameraName(files[0]?.serial ?? '')} />
       {w.local && <Meta icon={<FolderSpecialOutlinedIcon />} label={`Real video${w.notes ? ` · ${w.notes}` : ''}${w.loadedAt ? ` · result loaded ${w.loadedAt}` : ''}`} value={w.notes?.split(':')[0]} color={S.success} />}
       {(w.photos?.length ?? 0) > 0 && <Meta icon={<PhotoCameraOutlinedIcon />} label={`${w.photos!.length} still photo${w.photos!.length > 1 ? 's' : ''}`} value={w.photos!.length} />}
@@ -357,7 +357,7 @@ function WalkRow({ w, onReview }: { w: Walk; onReview: () => void }) {
 /* ================================================================== New walk: drawing → videos → known points → calibration → process */
 
 type MarkMode = 'start' | 'dir' | 'end' | 'known'
-const CAL_COLOR = '#FF6D00'
+const CAL_COLOR = TOKENS.data.calibration
 
 function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => void; preset?: string[]; scope?: string[]; onNewDrawing?: (id: string) => void }) {
   const all0 = useWalks()
@@ -481,8 +481,8 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
                     return (
                       <Stack key={d.id} direction="row" component="button" type="button" aria-pressed={on} onClick={() => setDrawingId(d.id)} spacing={1.5}
                         sx={(t) => ({ flexShrink: 0, alignItems: 'center', p: 1.25, minHeight: 60, textAlign: 'left', font: 'inherit', color: 'text.primary', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, border: `2px solid ${on ? t.palette.primary.main : 'transparent'}`, bgcolor: on ? alpha(t.palette.primary.main, 0.08) : alpha(t.palette.text.primary, 0.04), '&:hover': { borderColor: t.palette.primary.main } })}>
-                        <Box sx={(t) => ({ width: 36, height: 36, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: on ? t.palette.primary.main : alpha(t.palette.primary.main, 0.1), color: on ? '#FFFFFF' : 'primary.main' })}><PictureAsPdfOutlinedIcon fontSize="small" /></Box>
-                        <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>{d.name}</Typography>
+                        <Box sx={(t) => ({ width: 36, height: 36, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: on ? t.palette.primary.main : alpha(t.palette.primary.main, 0.1), color: on ? 'primary.contrastText' : 'primary.main' })}><PictureAsPdfOutlinedIcon fontSize="small" /></Box>
+                        <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, flex: 1 }}>{d.name}</Typography>
                         <Meta icon={<DirectionsWalkRoundedIcon />} label={n ? `${n} walk${n > 1 ? 's' : ''} · last ${fmtAt(last!).split(',')[0]}` : 'No walks yet'} value={n} />
                       </Stack>
                     )
@@ -578,7 +578,7 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
                 <IconBtn label="Go to the first second" onClick={() => setT(0)}><SkipPreviousRoundedIcon /></IconBtn>
                 <Box sx={{ flex: 1 }}>
                   <Scrubber t={t} setT={setT} total={total} marks={[
-                    ...bounds.slice(1).map((b, n) => ({ t: b.from, color: '#8A94A0', label: `Video ${n + 2} starts` })),
+                    ...bounds.slice(1).map((b, n) => ({ t: b.from, color: TOKENS.data.neutral, label: `Video ${n + 2} starts` })),
                     ...(start ? [{ t: start.t, color: S.success, label: 'Start' }] : []),
                     ...(end ? [{ t: end.t, color: S.danger, label: 'End' }] : []),
                     ...known.map((p) => ({ t: p.t, color: S.info, label: `Known point ${fmtSec(p.t)}` })),
@@ -604,7 +604,7 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
                     <FloatBar>
                       <MarkBtn icon={<PictureAsPdfOutlinedIcon />} label={dA && dB ? 'Drawing: A and B marked. Drag A or B to correct, or click to start again' : dA ? 'Drawing: click corner B' : 'Drawing: click corner A'} value={dA && dB ? 'A·B' : dA ? 'B' : 'A'} active={!!(dA && dB)} color={S.success} />
                       <Tooltip title={hasScale ? 'Real distance A–B, from the drawing (you can correct it)' : 'Real distance A–B: type it from the drawing dimensions'}>
-                        <TextField size="small" value={metres} onChange={(e) => setMetres(e.target.value)} disabled={skipCal} placeholder="A–B" slotProps={{ htmlInput: { 'aria-label': 'Real distance A–B in metres' }, input: { endAdornment: <Typography variant="caption" sx={{ color: '#FFFFFF' }}>m</Typography>, sx: { color: '#FFFFFF', height: 32, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: 'rgba(255,255,255,0.14)', '& fieldset': { border: 0 } } } }} sx={{ width: 104 }} />
+                        <TextField size="small" value={metres} onChange={(e) => setMetres(e.target.value)} disabled={skipCal} placeholder="A–B" slotProps={{ htmlInput: { 'aria-label': 'Real distance A–B in metres' }, input: { endAdornment: <Typography variant="caption" sx={{ color: '#FFFFFF' }}>m</Typography>, sx: { color: '#FFFFFF', height: 32, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: TOKENS.overlay.control, '& fieldset': { border: 0 } } } }} sx={{ width: 104 }} />
                       </Tooltip>
                       {vA && vB && dA && dB && calMismatch && !skipCal && <MarkBtn icon={<WarningAmberRoundedIcon />} label={`The two corners look ${calFactor > 1 ? 'much closer together' : 'much further apart'} in the video than on the drawing (×${calFactor.toFixed(1)}). Check you clicked the same two corners, where wall meets floor, close to the camera.`} value={`×${calFactor.toFixed(1)}`} active color={S.danger} />}
                       <MarkBtn icon={<BlockRoundedIcon />} label={skipCal ? 'Calibration skipped: measurements will be rough (click to calibrate)' : 'Skip calibration (no two corners visible)'} active={skipCal} color={S.warning} onClick={() => setSkipCal((x) => !x)} />
@@ -650,7 +650,7 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
                     <Tooltip key={r.label + r.value} title={r.label} placement="left">
                       <Stack direction="row" spacing={1.5} sx={(t) => ({ flexShrink: 0, alignItems: 'center', p: 1.25, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: alpha(t.palette.text.primary, 0.04), '& svg': { color: 'primary.main' } })}>
                         {r.icon}
-                        <Typography variant="body2" sx={{ fontWeight: 600, wordBreak: 'break-all' }}>{r.value}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, wordBreak: 'break-all' }}>{r.value}</Typography>
                       </Stack>
                     </Tooltip>
                   ))}
@@ -694,7 +694,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <IconBtn label="Back to walks" onClick={onDone}><ArrowBackRoundedIcon /></IconBtn>
         {(() => { const st = walk.edited ? { label: 'Known points changed: submit for processing', color: S.warning, icon: <CloudSyncOutlinedIcon /> } : STATUS[walk.status]; return <Tooltip title={st.label}><Box aria-label={st.label} sx={{ display: 'grid', placeItems: 'center', width: 32, height: 32, borderRadius: '50%', bgcolor: alpha(st.color, 0.15), color: st.color, '& svg': { fontSize: 18 } }}>{st.icon}</Box></Tooltip> })()}
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{fmtAt(walk.at)}</Typography>
+        <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium }}>{fmtAt(walk.at)}</Typography>
         <InfoTip label="About: Review">Orange "!" on the drawing = the system is not sure where the walker was. Click it, look at the video, then Add known point and click where the walker really was. The path is recalculated at once and the "!" goes away when that stretch is sure. Other walks on this drawing are drawn in their own colours.</InfoTip>
         <Box sx={{ flex: 1 }} />
         <IconBtn label={issues.length ? `Next unsure stretch (${issues.length} left)` : 'Nothing unsure'} disabled={!issues.length} onClick={nextFlag}>
@@ -711,7 +711,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
         ) : (
           <Tooltip title={walk.status === 'published' ? 'Published' : 'Publish'}>
             <span>
-              <IconButton aria-label="Publish" disabled={walk.status === 'published'} onClick={() => { walkActions.publish(walk.id); onDone() }} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: '#FFFFFF', '&:hover': { bgcolor: t.palette.primary.dark }, '&.Mui-disabled': { bgcolor: alpha(S.success, 0.2), color: S.success } })}>
+              <IconButton aria-label="Publish" disabled={walk.status === 'published'} onClick={() => { walkActions.publish(walk.id); onDone() }} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark }, '&.Mui-disabled': { bgcolor: alpha(S.success, 0.2), color: S.success } })}>
                 {walk.status === 'published' ? <CheckCircleRoundedIcon /> : <PublishRoundedIcon />}
               </IconButton>
             </span>
@@ -749,7 +749,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
         )}
       </Popover>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <Box sx={{ flex: 1 }}><Scrubber t={t} setT={setT} total={total} path={path} marks={[...marks.map((p) => ({ t: p.t, color: S.info, label: `Known point ${fmtSec(p.t)}` })), ...(walk.photos ?? []).map((ph) => ({ t: ph.t, color: '#1D1D1F', label: `Still photo ${fmtSec(ph.t)}` }))]} /></Box>
+        <Box sx={{ flex: 1 }}><Scrubber t={t} setT={setT} total={total} path={path} marks={[...marks.map((p) => ({ t: p.t, color: S.info, label: `Known point ${fmtSec(p.t)}` })), ...(walk.photos ?? []).map((ph) => ({ t: ph.t, color: TOKENS.data.ink, label: `Still photo ${fmtSec(ph.t)}` }))]} /></Box>
         {walk.pins.map((p) => <Chip key={p.t} size="small" icon={<PlaceOutlinedIcon />} label={fmtSec(p.t)} onClick={() => setT(p.t)} onDelete={() => walkActions.removePin(walk.id, p.t)} />)}
       </Stack>
       <PhotoDialog walk={walk} id={photo} path={path} drawing={drawing} onClose={() => setPhoto(null)} onGo={setT} />
@@ -792,7 +792,7 @@ function PhotoDialog({ walk, id, path, drawing, onClose, onGo }: { walk: Walk; i
         <>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 2, pt: 1.5 }}>
             <PhotoCameraOutlinedIcon />
-            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{fmtSec(ph.t)} · {roomAt(q.x, q.y, drawing)?.name ?? '—'}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium }}>{fmtSec(ph.t)} · {roomAt(q.x, q.y, drawing)?.name ?? '—'}</Typography>
             <InfoTip label="About: still photo">Taken with the camera remote while the walker stood still. A separate, sharper file than the video (72 MP). Use it for detail.</InfoTip>
             <Box sx={{ flex: 1 }} />
             <Tooltip title={ph.name}><Typography variant="caption" color="text.secondary" noWrap sx={{ maxWidth: 260 }}>{ph.name}</Typography></Tooltip>
@@ -834,7 +834,7 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
         <Box key={d.id} sx={{ mb: 1 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 0.75, py: 0.5 }}>
             <PictureAsPdfOutlinedIcon fontSize="small" sx={{ color: 'primary.main' }} />
-            <Typography variant="caption" sx={{ fontWeight: 700, flex: 1 }} noWrap>{d.name}</Typography>
+            <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium, flex: 1 }} noWrap>{d.name}</Typography>
             <Meta icon={<DirectionsWalkRoundedIcon />} label={`${ws.length} walk${ws.length > 1 ? 's' : ''}`} value={ws.length} />
           </Stack>
           {ws.map((w) => {
@@ -843,9 +843,9 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
             return (
               <Tooltip key={w.id} title={`${fmtAt(w.at)} · ${cam}`} placement="right">
                 <Stack direction="row" component="button" type="button" aria-pressed={on} onClick={() => onPick(w)} spacing={1}
-                  sx={(t) => ({ width: '100%', alignItems: 'center', px: 1, py: 0.75, mb: 0.25, border: 0, font: 'inherit', textAlign: 'left', cursor: 'pointer', borderRadius: `${TOKENS.radius.md}px`, color: on ? '#FFFFFF' : 'text.primary', bgcolor: on ? t.palette.primary.main : 'transparent', '&:hover': { bgcolor: on ? t.palette.primary.main : alpha(t.palette.primary.main, 0.08) } })}>
+                  sx={(t) => ({ width: '100%', alignItems: 'center', px: 1, py: 0.75, mb: 0.25, border: 0, font: 'inherit', textAlign: 'left', cursor: 'pointer', borderRadius: `${TOKENS.radius.md}px`, color: on ? 'primary.contrastText' : 'text.primary', bgcolor: on ? t.palette.primary.main : 'transparent', '&:hover': { bgcolor: on ? t.palette.primary.main : alpha(t.palette.primary.main, 0.08) } })}>
                   <EventRoundedIcon sx={{ fontSize: 16, opacity: 0.8 }} />
-                  <Typography variant="body2" sx={{ fontWeight: on ? 700 : 500, color: 'inherit', flex: 1 }}>{fmtAt(w.at)}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: on ? TOKENS.weight.medium : TOKENS.weight.regular, color: 'inherit', flex: 1 }}>{fmtAt(w.at)}</Typography>
                   <VideocamOutlinedIcon sx={{ fontSize: 15, opacity: 0.6 }} />
                 </Stack>
               </Tooltip>
@@ -952,7 +952,7 @@ export function WalkthroughScreen({ scope, initialWalk, onBack }: { scope?: stri
         {other && (
           <>
             <CompareArrowsRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
-            <Chip label={fmtAt(other.at)} onDelete={() => setCid(null)} sx={{ bgcolor: alpha(COMPARE_COLOR, 0.15), '& .MuiChip-label': { fontWeight: 600 } }} icon={<Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: COMPARE_COLOR, ml: '8px !important' }} />} />
+            <Chip label={fmtAt(other.at)} onDelete={() => setCid(null)} sx={{ bgcolor: alpha(COMPARE_COLOR, 0.15), '& .MuiChip-label': { fontWeight: TOKENS.weight.medium } }} icon={<Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: COMPARE_COLOR, ml: '8px !important' }} />} />
             {!both && <Meta icon={<LocationOffOutlinedIcon />} label={`Not recorded here that day (nearest view ${Number.isFinite(m!.metres) ? `${m!.metres.toFixed(1)} m` : '—'} away)`} value={Number.isFinite(m!.metres) ? `${m!.metres.toFixed(1)} m` : '—'} color={S.warning} />}
             {both && <IconBtn label={locked ? 'Locked: both turn together (click to unlock)' : 'Unlocked: each turns alone (click to lock)'} active={locked} onClick={() => { if (locked) setView2(view); setLocked((l) => !l) }}>{locked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}</IconBtn>}
           </>
@@ -997,7 +997,7 @@ export function WalkthroughScreen({ scope, initialWalk, onBack }: { scope?: stri
                 <Tooltip title={compareDays.length ? 'Compare with another day' : 'No other day has a walk on this drawing'}>
                   <span style={{ position: 'absolute', right: 20, bottom: 84, zIndex: 4, display: lapse ? 'none' : undefined }}>
                     <IconButton aria-label="Compare with another day" disabled={!compareDays.length} onClick={(e) => setPlusAt(e.currentTarget)}
-                      sx={{ width: 60, height: 60, bgcolor: 'primary.main', color: '#FFFFFF', boxShadow: '0 6px 18px rgba(0,0,0,0.45)', '&:hover': { bgcolor: 'primary.dark' }, '&.Mui-disabled': { bgcolor: 'action.disabledBackground' } }}>
+                      sx={{ width: 60, height: 60, bgcolor: 'primary.main', color: 'primary.contrastText', boxShadow: '0 6px 18px rgba(0,0,0,0.45)', '&:hover': { bgcolor: 'primary.dark' }, '&.Mui-disabled': { bgcolor: TOKENS.overlay.bg, color: TOKENS.overlay.line } }}>
                       <AddRoundedIcon sx={{ fontSize: 34 }} />
                     </IconButton>
                   </span>
@@ -1054,7 +1054,7 @@ function SettingRow({ d }: { d: (typeof WALK_SETTINGS)[number] }) {
   return (
     <Stack direction="row" spacing={2} sx={(t) => ({ alignItems: 'center', p: 1.5, minHeight: 72, borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.6) })}>
       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flex: '0 0 340px' }}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>{d.label}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{d.label}</Typography>
         <InfoTip label={`About: ${d.label}`}>{d.info}</InfoTip>
       </Stack>
       <Slider aria-label={d.label} value={v} min={d.min} max={d.max} step={d.step} onChange={(_, x) => setV(x as number)} sx={{ flex: 1 }} />
@@ -1105,7 +1105,7 @@ function WalkSummaryCard({ path, drawing, onClose }: { path: PathPoint[]; drawin
   return (
     <Box sx={(t) => ({ position: 'absolute', left: 8, bottom: 8, zIndex: 3, width: 'min(330px, calc(100% - 16px))', maxHeight: 'calc(100% - 56px)', overflow: 'auto', p: 1.5, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.background.paper, 0.96), border: 1, borderColor: 'divider', boxShadow: 6 })}>
       <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700, flex: 1 }}>Walk summary</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: TOKENS.weight.medium, flex: 1 }}>Walk summary</Typography>
         <InfoTip label="About the walk summary">Worked out from the drawn path, so it is only as good as the path. Distance uses the drawing's scale, so it cannot check that scale. Green rooms were entered; red rooms were not.</InfoTip>
         <IconBtn label="Close summary" onClick={onClose}><CloseRoundedIcon fontSize="small" /></IconBtn>
       </Stack>
@@ -1119,7 +1119,7 @@ function WalkSummaryCard({ path, drawing, onClose }: { path: PathPoint[]; drawin
           [`${w.flaggedSeconds} s`, 'flagged'],
         ].map(([v, l]) => (
           <Box key={l} sx={(t) => ({ p: 1, borderRadius: `${TOKENS.radius.sm}px`, bgcolor: alpha(t.palette.primary.main, 0.06) })}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.1 }}>{v}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium, lineHeight: 1.1 }}>{v}</Typography>
             <Typography variant="caption" color="text.secondary">{l}</Typography>
           </Box>
         ))}

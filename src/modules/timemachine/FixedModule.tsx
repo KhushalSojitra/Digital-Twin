@@ -14,7 +14,7 @@ import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import type { View } from '../earth/panoramaMath'
 import PanoramaViewer from '../earth/PanoramaViewer'
 import { NeutralChip, StatusChip } from '../../components/ui/figma'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS } from '../../theme/graphite'
 import { FOV_RANGE, Note, PITCH_RANGE, Seg, TmCard, TmViewer, ToolIcon, useTmSetting } from './tmUi'
 import { INTERVAL_MINUTES, TM_CAMERAS, capturesOf, dailyOf, tmActions, useTmStore, type TmCapture } from './tmStore'
 import { BottomStrip, CameraMarkers, GLASS, MiniMap, PremiseMap, VIEW_H, usePremiseNav } from './tmPremise'
@@ -113,7 +113,7 @@ export function CamerasTab() {
                 const on = !!s.recording[c.id]
                 return (
                   <TableRow key={c.id} hover>
-                    <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{c.id} · {c.name}</Typography><Typography variant="caption" color="text.secondary">{c.site}</Typography></TableCell>
+                    <TableCell><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{c.id} · {c.name}</Typography><Typography variant="caption" color="text.secondary">{c.site}</Typography></TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>rtsp://{c.ip}/360</TableCell>
                     <TableCell>{c.northOffset}° <Typography component="span" variant="caption" color="text.secondary">(set once)</Typography></TableCell>
                     <TableCell>{rows.length}</TableCell>

@@ -24,7 +24,7 @@ import DateRangeOutlinedIcon from '@mui/icons-material/DateRangeOutlined'
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded'
 import type { View } from '../earth/panoramaMath'
 import { NeutralChip, StatusChip } from '../../components/ui/figma'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS } from '../../theme/graphite'
 import { FOV_RANGE, PITCH_RANGE, TmCard, TmViewer, useTmSetting } from './tmUi'
 import { BottomStrip, CameraMarkers, GLASS, MiniMap, VIEW_H, camById, usePremiseNav } from './tmPremise'
 import { RecordingDatePicker } from './tmCalendar'
@@ -201,7 +201,7 @@ export function CompareScreen() {
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <CameraSelect value={camId} onChange={(v) => { setCamId(v); setPicked([]) }} />
         <Stack direction="row" spacing={0.5}>
-          {[2, 3, 4].map((n) => <IconBtn key={n} label={`Compare ${n} dates`} active={count === n} onClick={() => { setCount(n); setSplits([]); setWin((w) => ({ ...w, show: Math.min(w.show, n - 1) })) }}><Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'inherit' }}>{n}</Typography></IconBtn>)}
+          {[2, 3, 4].map((n) => <IconBtn key={n} label={`Compare ${n} dates`} active={count === n} onClick={() => { setCount(n); setSplits([]); setWin((w) => ({ ...w, show: Math.min(w.show, n - 1) })) }}><Typography variant="subtitle2" sx={{ fontWeight: TOKENS.weight.medium, color: 'inherit' }}>{n}</Typography></IconBtn>)}
         </Stack>
         <Stack direction="row" spacing={0.5}>
           <IconBtn label="Side by side" active={mode === 'side'} onClick={() => setMode('side')}><ViewColumnOutlinedIcon /></IconBtn>

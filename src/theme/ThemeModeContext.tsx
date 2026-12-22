@@ -10,7 +10,7 @@ interface ThemeModeValue {
 
 const STORAGE_KEY = 'oomnieye.theme'
 
-const ThemeModeContext = createContext<ThemeModeValue | null>(null)
+export const ThemeModeContext = createContext<ThemeModeValue | null>(null)
 
 function readInitialMode(): PaletteMode {
   const stored = localStorage.getItem(STORAGE_KEY)

@@ -6,7 +6,7 @@ import SensorsRoundedIcon from '@mui/icons-material/SensorsRounded'
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import type { View } from '../earth/panoramaMath'
 import { NeutralChip, StatusChip } from '../../components/ui/figma'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS } from '../../theme/graphite'
 import InfoTip from '../tickets/InfoTip'
 import { DEMO_PANO, FIXED_CAMERAS } from './tmData'
 import { ControlBar, DrawingPlan, Note, Seg, TmCard, TmViewer, ToolIcon, useTmSetting } from './tmUi'
@@ -73,7 +73,7 @@ export function FixedTab() {
         {FIXED_CAMERAS.map((c) => (
           <Box key={c.id} sx={{ py: 0.5 }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
-              <Typography variant="body2" sx={{ fontWeight: 600, width: 36 }}>{c.id}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, width: 36 }}>{c.id}</Typography>
               <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{c.name}</Typography>
               {c.id === 'C2' ? <StatusChip label="2 h gap · 12:00–14:00" color={S.danger} /> : <StatusChip label={`${clips(c.id).length} clips`} color={S.success} />}
             </Stack>
@@ -89,7 +89,7 @@ export function FixedTab() {
                 <Box key={m} sx={{ position: 'absolute', left: `${((m - START) / (END - START)) * 100}%`, top: 6, width: 2, height: 18, bgcolor: S.warning }} />
               ))}
               {c.id === 'C2' && <Box sx={{ position: 'absolute', left: `${((12 * 60 - START) / (END - START)) * 100}%`, width: `${(120 / (END - START)) * 100}%`, top: 2, bottom: 2, borderRadius: 1, border: `1px dashed ${S.danger}`, bgcolor: alpha(S.danger, 0.15) }} />}
-              <Box sx={{ position: 'absolute', left: `${((10 * 60 + 40 - START) / (END - START)) * 100}%`, top: -8, px: 0.5, borderRadius: 0.5, bgcolor: S.info, color: '#FFFFFF', fontSize: 10, fontWeight: 700 }} title="Ticket created">T</Box>
+              <Box sx={{ position: 'absolute', left: `${((10 * 60 + 40 - START) / (END - START)) * 100}%`, top: -8, px: 0.5, borderRadius: 0.5, bgcolor: S.info, color: '#FFFFFF', fontSize: 10, fontWeight: TOKENS.weight.medium }} title="Ticket created">T</Box>
               {c.id === camId && <Box sx={{ position: 'absolute', left: `${((minute - START) / (END - START)) * 100}%`, top: -4, bottom: -4, width: 3, borderRadius: 1, bgcolor: S.danger }} />}
             </Box>
           </Box>

@@ -34,7 +34,7 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import MovieFilterOutlinedIcon from '@mui/icons-material/MovieFilterOutlined'
 import type { View } from '../earth/panoramaMath'
 import { NeutralChip, StatusChip } from '../../components/ui/figma'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS } from '../../theme/graphite'
 import { TmCard, TmViewer } from './tmUi'
 import { GLASS, PremiseMap } from './tmPremise'
 import { RecordingDatePicker } from './tmCalendar'
@@ -110,7 +110,7 @@ function StepPill({ n, label, icon, state }: { n: number; label: string; icon: R
   return (
     <Stack direction="row" spacing={0.75} sx={(t) => ({ alignItems: 'center', px: 1.25, py: 0.5, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: state === 'now' ? t.palette.primary.main : state === 'done' ? alpha(S.success, 0.14) : alpha(t.palette.text.primary, 0.06), color: state === 'now' ? '#FFFFFF' : state === 'done' ? S.success : 'text.secondary', '& svg': { fontSize: 18 } })}>
       {state === 'done' ? <CheckCircleRoundedIcon /> : icon}
-      <Typography variant="caption" sx={{ fontWeight: 600, color: 'inherit' }}>{n}. {label}</Typography>
+      <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium, color: 'inherit' }}>{n}. {label}</Typography>
     </Stack>
   )
 }
@@ -222,8 +222,8 @@ export function SiteSetup() {
           )}
           {!c && cams.map((x) => (
             <Stack key={x.id} direction="row" spacing={1} onClick={() => setSel(x.id)} sx={(t) => ({ alignItems: 'center', p: 1, minHeight: 56, cursor: 'pointer', borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.6), '&:hover': { borderColor: 'primary.main' } })}>
-              <Box sx={{ width: 34, height: 34, borderRadius: '50%', bgcolor: S.warning, color: '#FFFFFF', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700, flexShrink: 0 }}>{x.id}</Box>
-              <Typography variant="body2" noWrap sx={{ flex: 1, fontWeight: 600 }}>{x.name}</Typography>
+              <Box sx={{ width: 34, height: 34, borderRadius: '50%', bgcolor: S.warning, color: '#FFFFFF', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: TOKENS.weight.medium, flexShrink: 0 }}>{x.id}</Box>
+              <Typography variant="body2" noWrap sx={{ flex: 1, fontWeight: TOKENS.weight.medium }}>{x.name}</Typography>
               <Chip size="small" icon={REC_ICON[x.rec?.type ?? 'scheduled']} label={recSummary(x)} />
               <EditOutlinedIcon fontSize="small" color="action" />
             </Stack>
@@ -302,7 +302,7 @@ export function PatrolSetup() {
           <Box key={p.id} sx={(t) => ({ border: 1, borderColor: 'divider', borderRadius: `${TOKENS.radius.lg}px`, p: 1.25, bgcolor: alpha(t.palette.background.paper, 0.6), height: 230, overflow: 'hidden', display: 'flex', flexDirection: 'column' })}>
             <Thumb src={cam(p.cameraId).src} h={100} />
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 1 }}>
-              <Typography variant="subtitle2" noWrap sx={{ flex: 1, fontWeight: 600 }}>{p.name}</Typography>
+              <Typography variant="subtitle2" noWrap sx={{ flex: 1, fontWeight: TOKENS.weight.medium }}>{p.name}</Typography>
               <IconBtn label="Edit patrol" onClick={() => setEdit(p.id)}><EditOutlinedIcon fontSize="small" /></IconBtn>
               <IconBtn label="Delete patrol" onClick={() => tmActions.deletePatrol(p.id)}><DeleteOutlineRoundedIcon fontSize="small" /></IconBtn>
             </Stack>
@@ -371,7 +371,7 @@ function PatrolWizard({ id, onDone }: { id?: string; onDone: () => void }) {
                 {TM_CAMERAS.map((x) => (
                   <Box key={x.id} component="button" type="button" onClick={() => setCameraId(x.id)} sx={(t) => ({ p: 0.75, font: 'inherit', textAlign: 'left', cursor: 'pointer', color: 'text.primary', borderRadius: `${TOKENS.radius.md}px`, border: `2px solid ${cameraId === x.id ? t.palette.primary.main : t.palette.divider}`, bgcolor: 'transparent' })}>
                     <Thumb src={x.src} h={60} />
-                    <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontWeight: 600 }}>{x.id} · {x.name}</Typography>
+                    <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontWeight: TOKENS.weight.medium }}>{x.id} · {x.name}</Typography>
                   </Box>
                 ))}
               </Box>
@@ -425,7 +425,7 @@ function PatrolWizard({ id, onDone }: { id?: string; onDone: () => void }) {
                 <Titled title={`Saved views (${presets.length})`} info="Click a view's number to look at it again. Stay = seconds on that view during the patrol." />
                 {presets.map((v, i) => (
                   <Stack key={v.id} direction="row" spacing={0.5} sx={(t) => ({ alignItems: 'center', p: 0.75, borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.6) })}>
-                    <IconBtn label="Look at this view" onClick={() => setView({ yaw: v.yaw, pitch: v.pitch, fov: v.fov })}><Typography variant="caption" sx={{ fontWeight: 700 }}>{i + 1}</Typography></IconBtn>
+                    <IconBtn label="Look at this view" onClick={() => setView({ yaw: v.yaw, pitch: v.pitch, fov: v.fov })}><Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium }}>{i + 1}</Typography></IconBtn>
                     <TextField size="small" variant="standard" value={v.name} onChange={(e) => setPresets((p) => p.map((x) => (x.id === v.id ? { ...x, name: e.target.value } : x)))} sx={{ flex: 1 }} slotProps={{ htmlInput: { 'aria-label': 'View name' } }} />
                     <TextField select size="small" variant="standard" value={v.dwell} onChange={(e) => setPresets((p) => p.map((x) => (x.id === v.id ? { ...x, dwell: Number(e.target.value) } : x)))} sx={{ width: 64 }} slotProps={{ htmlInput: { 'aria-label': 'Stay seconds' } }}>
                       {[2, 4, 6, 10].map((n) => <MenuItem key={n} value={n}>{n} s</MenuItem>)}
@@ -483,7 +483,7 @@ export function TourSetup() {
           <Box key={t.id} sx={(th) => ({ border: 1, borderColor: 'divider', borderRadius: `${TOKENS.radius.lg}px`, p: 1.25, bgcolor: alpha(th.palette.background.paper, 0.6), height: 280, overflow: 'hidden', display: 'flex', flexDirection: 'column' })}>
             <Box sx={(th) => ({ height: 150, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(th.palette.background.paper, 0.6), color: 'text.primary' })}><PremiseMap route={t.route} labels={false} /></Box>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 1 }}>
-              <Typography variant="subtitle2" noWrap sx={{ flex: 1, fontWeight: 600 }}>{t.name}</Typography>
+              <Typography variant="subtitle2" noWrap sx={{ flex: 1, fontWeight: TOKENS.weight.medium }}>{t.name}</Typography>
               <IconBtn label="Edit tour" onClick={() => setEdit(t.id)}><EditOutlinedIcon fontSize="small" /></IconBtn>
               <IconBtn label="Delete tour" onClick={() => tmActions.deleteTour(t.id)}><DeleteOutlineRoundedIcon fontSize="small" /></IconBtn>
             </Stack>
@@ -565,7 +565,7 @@ function TourWizard({ id, onDone }: { id?: string; onDone: () => void }) {
                 {clicking && <Alert severity="info" icon={<TouchAppOutlinedIcon />}>Click the cameras on the map in order ({clicking.length} of {picked.length})</Alert>}
                 {!clicking && route.map((x, i) => (
                   <Stack key={x} direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                    <Box sx={{ width: 26, height: 26, borderRadius: '50%', bgcolor: S.info, color: '#FFFFFF', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 700 }}>{i + 1}</Box>
+                    <Box sx={{ width: 26, height: 26, borderRadius: '50%', bgcolor: S.info, color: '#FFFFFF', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: TOKENS.weight.medium }}>{i + 1}</Box>
                     <Typography variant="body2" sx={{ flex: 1 }}>{x} · {cam(x).name}</Typography>
                     <IconBtn label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUpwardRoundedIcon fontSize="small" /></IconBtn>
                     <IconBtn label="Move down" disabled={i === route.length - 1} onClick={() => move(i, 1)}><ArrowDownwardRoundedIcon fontSize="small" /></IconBtn>

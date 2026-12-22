@@ -3,7 +3,7 @@ import { Box, Button, IconButton, Popover, Stack, Tooltip, Typography, alpha } f
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS } from '../../theme/graphite'
 
 const S = TOKENS.status
 const pad = (n: number) => String(n).padStart(2, '0')

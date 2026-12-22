@@ -5,7 +5,7 @@ import UndoRoundedIcon from '@mui/icons-material/UndoRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import PentagonOutlinedIcon from '@mui/icons-material/PentagonOutlined'
 import type { View } from '../earth/panoramaMath'
-import { TOKENS } from '../../theme/theme'
+import { TOKENS } from '../../theme/graphite'
 import { GLASS } from './tmPremise'
 import { IconBtn } from './tmWizard'
 import { COMPARE_COLOR } from './WalkMap'
@@ -91,8 +91,8 @@ export function TapOverlay({ view, marks, onTap, lines, closed, segLabels, bar, 
               <line x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke="#FFFFFF" strokeWidth={3} strokeDasharray="8 5" />
               {label && (
                 <g transform={`translate(${(A.x + B.x) / 2} ${(A.y + B.y) / 2})`}>
-                  <rect x={-34} y={-13} width={68} height={24} rx={6} fill="rgba(5,8,11,0.8)" />
-                  <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={13} fontWeight={700}>{label}</text>
+                  <rect x={-34} y={-13} width={68} height={24} rx={6} fill={TOKENS.overlay.bg} />
+                  <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={13} fontWeight={TOKENS.weight.medium}>{label}</text>
                 </g>
               )}
             </g>
@@ -110,7 +110,7 @@ export function TapOverlay({ view, marks, onTap, lines, closed, segLabels, bar, 
               window.addEventListener('pointerup', up)
             } : undefined}>
             <circle r={onDragMark ? 11 : 9} fill={marks[k].color ?? COMPARE_COLOR} stroke="#FFFFFF" strokeWidth={2.5} />
-            {marks[k].label && <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={800}>{marks[k].label}</text>}
+            {marks[k].label && <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={TOKENS.weight.medium}>{marks[k].label}</text>}
           </g>
         ))}
       </svg>
@@ -162,12 +162,12 @@ export function MeasureTool({ view, heightM, scale, calibrated, onClose }: { vie
             <Typography variant="subtitle2" sx={{ color: '#FFFFFF' }}>
               {dirs.length < 2 ? 'Click points on the floor' : area ? `Area ${area.toFixed(2)} m² · perimeter ${total.toFixed(2)} m` : `Length ${total.toFixed(2)} m`}
             </Typography>
-            <Typography variant="caption" sx={{ color: calibrated ? '#9BE7B0' : '#FFD580' }}>{calibrated ? 'calibrated' : 'not calibrated · rough'}</Typography>
-            <Button size="small" variant="outlined" startIcon={<PentagonOutlinedIcon />} disabled={dirs.length < 3 || closed} onClick={() => setClosed(true)} sx={{ color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.5)' }}>Close shape (area)</Button>
+            <Typography variant="caption" sx={{ color: calibrated ? TOKENS.overlay.ok : TOKENS.overlay.caution }}>{calibrated ? 'calibrated' : 'not calibrated · rough'}</Typography>
+            <Button size="small" variant="outlined" startIcon={<PentagonOutlinedIcon />} disabled={dirs.length < 3 || closed} onClick={() => setClosed(true)} sx={{ color: '#FFFFFF', borderColor: TOKENS.overlay.line }}>Close shape (area)</Button>
             <IconBtn label="Remove last point" disabled={!dirs.length} onClick={() => { if (closed) setClosed(false); else setDirs((p) => p.slice(0, -1)) }}><UndoRoundedIcon fontSize="small" sx={{ color: '#FFFFFF' }} /></IconBtn>
             <IconBtn label="Stop measuring" onClick={onClose}><CloseRoundedIcon fontSize="small" sx={{ color: '#FFFFFF' }} /></IconBtn>
           </Stack>
-          {warn && <Typography variant="caption" sx={{ color: '#FFD580', display: 'block', mt: 0.5 }}>{warn}</Typography>}
+          {warn && <Typography variant="caption" sx={{ color: TOKENS.overlay.caution, display: 'block', mt: 0.5 }}>{warn}</Typography>}
         </>
       }
     />
@@ -227,7 +227,7 @@ export function PathChevrons({ path, i, view, heightM, size, opacity, onGo }: { 
       {icons.map((c) => (
         <Box key={c.key} component="button" aria-label={`Go to view at ${Math.round(path[c.j].t)} s`} onClick={() => onGo(c.j)}
           sx={{ pointerEvents: 'auto', position: 'absolute', left: c.x, top: c.y, width: size * c.s, height: size * c.s, p: 0, border: 0, background: 'none', cursor: 'pointer', transform: `translate(-50%, -50%) rotate(${c.ang}deg) scaleY(0.75)`, opacity: opacity / 100, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))', '&:hover': { opacity: 1 } }}>
-          <svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M12 3 L21 16 L12 11.5 L3 16 Z" fill="#F4F7FA" stroke="rgba(5,8,11,0.55)" strokeWidth={1.2} strokeLinejoin="round" /></svg>
+          <svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M12 3 L21 16 L12 11.5 L3 16 Z" fill="#F4F7FA" stroke={TOKENS.overlay.bg} strokeWidth={1.2} strokeLinejoin="round" /></svg>
         </Box>
       ))}
     </Box>

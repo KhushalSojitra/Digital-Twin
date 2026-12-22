@@ -1,10 +1,10 @@
 import { useState } from 'react'
+import { TOKENS } from '../../theme/graphite'
+import { closeButtonSx } from '../../components/ui/figma'
 import { alpha, Box, Chip, Drawer, IconButton, InputAdornment, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
-
-const AI = '#5E5CE6'
 
 /**
  * Talk to Time Machine in plain words (Sir, 21 Dec). The UI is final; answers come from the
@@ -23,18 +23,18 @@ export function AiButton({ where, suggestions }: { where: string; suggestions: s
     <>
       <Tooltip title="Ask Time Machine (AI)">
         <IconButton aria-label="Ask Time Machine (AI)" onClick={() => setOpen(true)}
-          sx={{ width: 40, height: 40, color: '#FFFFFF', background: `linear-gradient(135deg, ${AI}, #BF5AF2)`, boxShadow: `0 4px 14px ${alpha(AI, 0.4)}`, '&:hover': { background: `linear-gradient(135deg, #4B49D6, #A748DF)` } }}>
+          sx={{ width: 40, height: 40, color: 'primary.contrastText', bgcolor: 'primary.main', '&:hover': { bgcolor: 'primary.dark' } }}>
           <AutoAwesomeRoundedIcon />
         </IconButton>
       </Tooltip>
-      <Drawer anchor="right" open={open} onClose={() => setOpen(false)} slotProps={{ paper: { sx: { width: { xs: '100%', sm: 420 }, display: 'flex', flexDirection: 'column' } } }}>
+      <Drawer anchor="right" open={open} onClose={() => setOpen(false)} sx={{ zIndex: 'modal' }} slotProps={{ paper: { sx: { width: { xs: '100%', sm: 420 }, display: 'flex', flexDirection: 'column' } } }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 2, py: 1.5 }}>
-          <Box sx={{ width: 32, height: 32, borderRadius: '10px', display: 'grid', placeItems: 'center', color: '#FFFFFF', background: `linear-gradient(135deg, ${AI}, #BF5AF2)` }}><AutoAwesomeRoundedIcon fontSize="small" /></Box>
+          <Box sx={{ width: 32, height: 32, borderRadius: `${TOKENS.radius.lg}px`, display: 'grid', placeItems: 'center', color: 'primary.contrastText', bgcolor: 'primary.main' }}><AutoAwesomeRoundedIcon fontSize="small" /></Box>
           <Box sx={{ flex: 1 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>Ask Time Machine</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium, lineHeight: 1.2 }}>Ask Time Machine</Typography>
             <Typography variant="caption" color="text.secondary">{where}</Typography>
           </Box>
-          <IconButton aria-label="Close" onClick={() => setOpen(false)}><CloseRoundedIcon /></IconButton>
+          <IconButton aria-label="Close" sx={closeButtonSx} onClick={() => setOpen(false)}><CloseRoundedIcon /></IconButton>
         </Stack>
         <Box sx={{ flex: 1, overflow: 'auto', px: 2, py: 1 }}>
           {chat.length === 0 && (
@@ -45,7 +45,7 @@ export function AiButton({ where, suggestions }: { where: string; suggestions: s
           )}
           <Stack spacing={1}>
             {chat.map((m, i) => (
-              <Box key={i} sx={(t) => ({ alignSelf: m.me ? 'flex-end' : 'flex-start', maxWidth: '85%', px: 1.5, py: 1, borderRadius: '14px', bgcolor: m.me ? AI : alpha(t.palette.text.primary, 0.06), color: m.me ? '#FFFFFF' : 'text.primary' })}>
+              <Box key={i} sx={(t) => ({ alignSelf: m.me ? 'flex-end' : 'flex-start', maxWidth: '85%', px: 1.5, py: 1, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: m.me ? 'primary.main' : alpha(t.palette.text.primary, 0.06), color: m.me ? 'primary.contrastText' : 'text.primary' })}>
                 <Typography variant="body2">{m.text}</Typography>
               </Box>
             ))}
@@ -53,7 +53,7 @@ export function AiButton({ where, suggestions }: { where: string; suggestions: s
         </Box>
         <Box sx={{ p: 2 }}>
           <TextField fullWidth value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about walks, dates, rooms…" onKeyDown={(e) => e.key === 'Enter' && ask(q)}
-            slotProps={{ input: { sx: { borderRadius: '14px' }, endAdornment: <InputAdornment position="end"><IconButton aria-label="Send" disabled={!q.trim()} onClick={() => ask(q)}><SendRoundedIcon /></IconButton></InputAdornment> } }} />
+            slotProps={{ input: { sx: { borderRadius: `${TOKENS.radius.lg}px` }, endAdornment: <InputAdornment position="end"><IconButton aria-label="Send" disabled={!q.trim()} onClick={() => ask(q)}><SendRoundedIcon /></IconButton></InputAdornment> } }} />
         </Box>
       </Drawer>
     </>

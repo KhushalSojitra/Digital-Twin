@@ -13,7 +13,8 @@ import { openItem } from './workNav'
 /** Before, first work, latest: at most three pictures that tell the story. */
 function pick3(it: WorkItem) {
   const all = counted(it)
-  return [...new Set([all.filter((s) => s.stage === 'none').at(0), all.find((s) => s.stage === 'active'), all.filter((s) => s.stage !== 'none').at(-1)].filter((s) => !!s))]
+  const three = [all.filter((s) => s.stage === 'none').at(0), all.find((s) => s.stage === 'active'), all.filter((s) => s.stage !== 'none').at(-1)].filter((s) => !!s)
+  return three.filter((s, k) => !three.slice(0, k).some((x) => x.date === s.date && x.stage === s.stage))
 }
 
 /**

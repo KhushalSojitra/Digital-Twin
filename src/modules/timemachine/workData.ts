@@ -11,7 +11,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { allLevels, getProjects, type Project } from './projectData'
-import { getWalkState } from './walkData'
+import { getWalkState, roomAt, walkPath } from './walkData'
 
 export type TradeId = 'structure' | 'brick' | 'electrical' | 'plumbing' | 'plaster' | 'tiling' | 'painting' | 'doors'
 /** Words people use for each trade, English and Hindi. */
@@ -70,15 +70,22 @@ export interface Claim { id: string; itemId: string; title: string; raisedBy: st
 interface State { items: WorkItem[]; claims: Claim[] }
 
 /* ---------------------------------------------------------------- demo data */
-const KEY = 'tm.work.v1'
+const KEY = 'tm.work.v2'
 const ROOMS = ['Living', 'Dining', 'Kitchen', 'Corridor', 'Bedroom 1', 'Bath', 'Bedroom 2']
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T12:00Z`).getTime() + n * 864e5).toISOString().slice(0, 10)
-type Row = [date: string, stage: Stage, rooms: string[], note?: string, walk?: [id: string, i: number]]
+type Row = [date: string, stage: Stage, rooms: string[], note?: string, walk?: string]
+
+/** Where a demo walk passes through a room; nothing when it never did, so no picture is tied to a room the walker skipped. */
+function spotIn(walkId: string, room: string): { walkId?: string; i?: number } {
+  const w = getWalkState().walks.find((x) => x.id === walkId)
+  const hits = w ? walkPath(w).flatMap((q, i) => (roomAt(q.x, q.y)?.name === room ? [i] : [])) : []
+  return hits.length ? { walkId, i: hits[Math.floor(hits.length / 2)] } : {}
+}
 
 function villa(): WorkItem[] {
   const mk = (levelId: string, trade: TradeId, contractor: string, plannedStart: string, plannedEnd: string, rooms: string[], rows: Row[]): WorkItem => ({
     id: `p-villa|${levelId}|${trade}`, projectId: 'p-villa', levelId, trade, contractor, plannedStart, plannedEnd, rooms,
-    sightings: rows.flatMap(([date, stage, rs, note, walk], n) => rs.map((room, k) => ({ id: `${levelId}-${trade}-${n}-${k}`, date, room, stage, note, by: 'Site reviewer', walkId: walk?.[0], i: walk?.[1] }))),
+    sightings: rows.flatMap(([date, stage, rs, note, walk], n) => rs.map((room, k) => ({ id: `${levelId}-${trade}-${n}-${k}`, date, room, stage, note, by: 'Site reviewer', ...(walk ? spotIn(walk, room) : {}) }))),
   })
   const G = 'villa-g', F = 'villa-1'
   return [
@@ -89,29 +96,29 @@ function villa(): WorkItem[] {
       ['2026-10-03', 'none', ROOMS, 'Bare walls'],
       ['2026-10-17', 'active', ROOMS, 'Conduits and boxes in the wall, before plaster'],
       ['2026-11-14', 'done', ['Kitchen', 'Corridor', 'Bath'], 'Switches and lights fitted'],
-      ['2026-12-05', 'done', ['Living', 'Dining'], 'Switches and lights fitted', ['w0', 20]],
-      ['2026-12-10', 'done', ['Bedroom 1', 'Bedroom 2'], 'Switches and lights fitted', ['w1', 58]],
+      ['2026-12-05', 'done', ['Living'], 'Switches and lights fitted', 'w0'],
+      ['2026-12-10', 'done', ['Dining', 'Bedroom 1', 'Bedroom 2'], 'Switches and lights fitted', 'w1'],
     ]),
     mk(G, 'plaster', 'Shree Construction', '2026-10-20', '2026-11-20', ROOMS, [['2026-10-17', 'none', ROOMS], ['2026-10-31', 'active', ROOMS], ['2026-11-14', 'done', ROOMS]]),
     mk(G, 'tiling', 'Marble & Tile Co.', '2026-11-18', '2026-12-12', ROOMS, [
       ['2026-11-14', 'none', ROOMS, 'Screed only'],
       ['2026-11-28', 'active', ['Living', 'Dining'], 'Half of the floor laid'],
-      ['2026-12-05', 'done', ['Living', 'Dining'], 'Floor laid', ['w0', 22]],
-      ['2026-12-10', 'done', ['Kitchen', 'Corridor'], 'Floor laid', ['w1', 40]],
-      ['2026-12-10', 'active', ['Bath'], 'Half of the floor laid', ['w1', 66]],
-      ['2026-12-10', 'none', ['Bedroom 1', 'Bedroom 2'], 'Screed only, no tiles', ['w1', 58]],
+      ['2026-12-05', 'done', ['Living'], 'Floor laid', 'w0'],
+      ['2026-12-10', 'done', ['Dining', 'Kitchen', 'Corridor'], 'Floor laid', 'w1'],
+      ['2026-12-10', 'active', ['Bath'], 'Half of the floor laid', 'w1'],
+      ['2026-12-10', 'none', ['Bedroom 1', 'Bedroom 2'], 'Screed only, no tiles', 'w1'],
     ]),
-    mk(G, 'painting', 'Rang Decor', '2026-12-10', '2027-01-20', ROOMS, [['2026-12-10', 'none', ROOMS, undefined, ['w1', 40]]]),
-    mk(G, 'doors', 'WoodCraft', '2026-12-15', '2027-01-15', ROOMS, [['2026-12-10', 'none', ROOMS, undefined, ['w1', 40]]]),
+    mk(G, 'painting', 'Rang Decor', '2026-12-10', '2027-01-20', ROOMS, [['2026-12-10', 'none', ROOMS, undefined, 'w1']]),
+    mk(G, 'doors', 'WoodCraft', '2026-12-15', '2027-01-15', ROOMS, [['2026-12-10', 'none', ROOMS, undefined, 'w1']]),
     mk(F, 'structure', 'Shree Construction', '2026-07-25', '2026-09-05', [WHOLE], [['2026-07-25', 'none', [WHOLE]], ['2026-08-08', 'active', [WHOLE], 'Columns up'], ['2026-09-05', 'done', [WHOLE], 'Slab cast']]),
     mk(F, 'brick', 'Shree Construction', '2026-09-10', '2026-10-25', ROOMS, [['2026-09-05', 'none', ROOMS], ['2026-09-19', 'active', ROOMS], ['2026-10-31', 'done', ROOMS]]),
-    mk(F, 'plumbing', 'Aqua Services', '2026-11-01', '2026-11-30', ['Kitchen', 'Bath'], [['2026-10-31', 'none', ['Kitchen', 'Bath']], ['2026-11-14', 'active', ['Kitchen', 'Bath'], 'Pipes in the wall, before plaster'], ['2026-12-11', 'done', ['Kitchen', 'Bath'], undefined, ['w3', 66]]]),
-    mk(F, 'electrical', 'Bright Electricals', '2026-11-20', '2027-01-25', ROOMS, [['2026-11-14', 'none', ROOMS, 'Bare walls'], ['2026-12-11', 'active', ['Living', 'Dining', 'Kitchen', 'Corridor'], 'Conduits and boxes in the wall, before plaster', ['w3', 40]], ['2026-12-11', 'none', ['Bedroom 1', 'Bath', 'Bedroom 2'], 'Bare walls', ['w3', 58]]]),
-    { ...mk(F, 'plaster', 'Shree Construction', '2026-12-05', '2027-01-10', ROOMS, [['2026-12-11', 'none', ROOMS, undefined, ['w3', 40]]]) },
+    mk(F, 'plumbing', 'Aqua Services', '2026-11-01', '2026-11-30', ['Kitchen', 'Bath'], [['2026-10-31', 'none', ['Kitchen', 'Bath']], ['2026-11-14', 'active', ['Kitchen', 'Bath'], 'Pipes in the wall, before plaster'], ['2026-12-11', 'done', ['Kitchen', 'Bath'], undefined, 'w3']]),
+    mk(F, 'electrical', 'Bright Electricals', '2026-11-20', '2027-01-25', ROOMS, [['2026-11-14', 'none', ROOMS, 'Bare walls'], ['2026-12-11', 'active', ['Living', 'Dining', 'Kitchen', 'Corridor'], 'Conduits and boxes in the wall, before plaster', 'w3'], ['2026-12-11', 'none', ['Bedroom 1', 'Bath', 'Bedroom 2'], 'Bare walls', 'w3']]),
+    { ...mk(F, 'plaster', 'Shree Construction', '2026-12-05', '2027-01-10', ROOMS, [['2026-12-11', 'none', ROOMS, undefined, 'w3']]) },
     mk(F, 'tiling', 'Marble & Tile Co.', '2027-01-15', '2027-02-15', ROOMS, []),
     mk(F, 'painting', 'Rang Decor', '2027-02-10', '2027-03-20', ROOMS, []),
     mk(F, 'doors', 'WoodCraft', '2027-02-20', '2027-03-25', ROOMS, []),
-  ].map((it) => (it.id === 'p-villa|villa-1|plaster' ? { ...it, sightings: [...it.sightings, { id: 'sug-1', date: '2026-12-11', room: 'Living', stage: 'active' as Stage, note: 'Wet plaster on one wall', by: 'Local vision model', walkId: 'w4', i: 22, suggested: true }] } : it))
+  ].map((it) => (it.id === 'p-villa|villa-1|plaster' ? { ...it, sightings: [...it.sightings, { id: 'sug-1', date: '2026-12-11', room: 'Living', stage: 'active' as Stage, note: 'Wet plaster on one wall', by: 'Local vision model', ...spotIn('w4', 'Living'), suggested: true }] } : it))
 }
 
 /** Bigger sample projects: one item per level and trade, dates stepping up the building. */
@@ -202,6 +209,8 @@ export const workActions = {
 /** Sightings that count, oldest first. */
 export const counted = (it: WorkItem) => it.sightings.filter((s) => !s.suggested).sort((a, b) => a.date.localeCompare(b.date))
 const inRoom = (s: Sighting, room: string) => s.room === room || s.room === WHOLE
+/** Everything seen of one room, oldest first. */
+export const roomSightings = (it: WorkItem, room: string) => counted(it).filter((s) => inRoom(s, room))
 export function roomState(it: WorkItem, room: string): { stage: Stage; seen?: Sighting } {
   const seen = counted(it).filter((s) => inRoom(s, room)).at(-1)
   return { stage: seen?.stage ?? 'none', seen }

@@ -114,7 +114,9 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
 function ProjectCard({ p, onOpen }: { p: Project; onOpen: () => void }) {
   const st = useProjectStats(p)
   const pr = projectProgress(p.id, useWork().items)
-  const stale = st.last && daysSince(st.last) > STALE_DAYS && p.phase === 'construction'
+  // Work can have been seen on walks that are not in this demo.
+  const last = [st.last?.slice(0, 10), pr.asOf].filter((x) => !!x).sort().at(-1)
+  const stale = last && daysSince(last) > STALE_DAYS && p.phase === 'construction'
   return (
     <Box role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}
       sx={(t) => ({ cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, p: 1, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), transition: 'transform 150ms, box-shadow 150ms', '&:hover': { transform: 'translateY(-2px)', boxShadow: cardShadow(t.palette.mode, true) } })}>
@@ -134,10 +136,10 @@ function ProjectCard({ p, onOpen }: { p: Project; onOpen: () => void }) {
         <Meta icon={<DirectionsWalkRoundedIcon />} label={`${st.published.length} published walks${st.months ? ` over ${st.months} month${st.months > 1 ? 's' : ''}` : ''}`} value={st.published.length} />
         {st.review > 0 && <Meta icon={<FlagRoundedIcon />} label={`${st.review} walk${st.review > 1 ? 's' : ''} waiting for review`} value={st.review} color={S.warning} />}
         <Box sx={{ flex: 1 }} />
-        <Tooltip title={st.last ? `Last walk ${fmtDay(st.last)}${stale ? ` · no walk for ${daysSince(st.last)} days` : ''}` : 'No walk yet'}>
+        <Tooltip title={last ? `Last seen ${fmtDay(last)}${stale ? ` · no walk for ${daysSince(last)} days` : ''}` : 'No walk yet'}>
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: (t) => (stale ? readable(S.warning, t.palette.mode) : 'text.secondary') }}>
             {stale ? <WarningAmberRoundedIcon sx={{ fontSize: 16 }} /> : <EventRoundedIcon sx={{ fontSize: 16 }} />}
-            <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium }}>{st.last ? fmtDay(st.last) : 'No walk'}</Typography>
+            <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium }}>{last ? fmtDay(last) : 'No walk'}</Typography>
           </Stack>
         </Tooltip>
       </Stack>

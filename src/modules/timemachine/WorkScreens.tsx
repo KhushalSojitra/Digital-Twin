@@ -22,7 +22,7 @@ import { getWalkState } from './walkData'
 import { closeItem, goTo, openItem, useNav } from './workNav'
 import { fingerprint, saveProof, sightingPicture } from './proofFile'
 import {
-  counted, finding, fmtDay, isBehind, itemPlace, itemShare, itemStage, longestGap, projectProgress, roomState, STAGE_LABEL, today, TRADES, tradeLabel,
+  counted, finding, fmtDay, isBehind, itemPlace, itemShare, itemStage, longestGap, projectProgress, roomSightings, roomState, STAGE_LABEL, today, TRADES, tradeLabel,
   useWork, VERDICT_LABEL, workActions, type Claim, type Sighting, type Stage, type Verdict, type WorkItem,
 } from './workData'
 
@@ -236,10 +236,10 @@ function Evidence({ it }: { it: WorkItem }) {
   )
 }
 
-function RoomStates({ it }: { it: WorkItem }) {
+function RoomStates({ it, picked, onPick }: { it: WorkItem; picked?: string; onPick?: (r: string) => void }) {
   return (
     <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
-      {it.rooms.map((r) => { const s = roomState(it, r); return <Tooltip key={r} title={s.seen ? `Last seen ${fmtDay(s.seen.date)}` : 'Never seen on a walk'}><span><Tag color={STAGE_COLOR[s.stage]}>{r}: {s.seen ? STAGE_LABEL[s.stage].toLowerCase() : 'not seen'}</Tag></span></Tooltip> })}
+      {it.rooms.map((r) => { const s = roomState(it, r); return <Tooltip key={r} title={s.seen ? `Last seen ${fmtDay(s.seen.date)}` : 'Never seen on a walk'}><Box component={onPick ? 'button' : 'span'} aria-pressed={onPick ? r === picked : undefined} onClick={onPick && (() => onPick(r))} sx={{ all: 'unset', cursor: onPick ? 'pointer' : 'default', borderRadius: `${TOKENS.radius.pill}px`, outline: r === picked ? `2px solid ${STAGE_COLOR[s.stage]}` : 'none', '&:focus-visible': { outline: `2px solid ${STAGE_COLOR[s.stage]}` } }}><Tag color={STAGE_COLOR[s.stage]}>{r}: {s.seen ? STAGE_LABEL[s.stage].toLowerCase() : 'not seen'}</Tag></Box></Tooltip> })}
     </Stack>
   )
 }
@@ -353,7 +353,10 @@ function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
   useEffect(() => { let on = true; void fingerprint(it, c).then((x) => on && setCode(x)); return () => { on = false } }, [it, c])
   const all = counted(it)
   const gap = longestGap(it)
-  const before = all.filter((s) => s.stage === 'none').at(0), after = [...all].reverse().find((s) => s.stage !== 'none')
+  // Before and latest are always the same room. Open on a room still in question, if there is one.
+  const [room, setRoom] = useState(() => it.rooms.find((r) => roomState(it, r).stage !== 'done') ?? it.rooms[0])
+  const seen = roomSightings(it, room)
+  const before = seen.at(0), after = seen.at(-1)
   const copy = () => void navigator.clipboard?.writeText(`${window.location.origin}/time-machine?proof=${c.id}`).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2500) })
   return (
     <Stack spacing={2}>
@@ -368,13 +371,17 @@ function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
         <Button variant="contained" startIcon={<DownloadRoundedIcon />} onClick={() => void saveProof(it, c)}>Save as file</Button>
       </Stack>
       <Finding it={it} />
-      {before && after && (
-        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-          <SightingCard it={it} s={before} title={`Before · ${before.room}`} />
-          <SightingCard it={it} s={after} title={`Latest work seen · ${after.room}`} />
-        </Box>
-      )}
-      <TmCard title="Room by room"><RoomStates it={it} /></TmCard>
+      <TmCard title="Room by room">
+        <Stack spacing={1.5}>
+          {it.rooms.length > 1 && <RoomStates it={it} picked={room} onPick={setRoom} />}
+          {before && after ? (
+            <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
+              <SightingCard it={it} s={before} title={`First seen · ${room}`} />
+              {after.id !== before.id && <SightingCard it={it} s={after} title={`Last seen · ${room}`} />}
+            </Box>
+          ) : <Typography variant="body2">{room} was never seen on a walk.</Typography>}
+        </Stack>
+      </TmCard>
       <TmCard title="Every sighting, oldest first"><Evidence it={it} /></TmCard>
       <TmCard title="What this record cannot show">
         <Typography variant="body2">{gap ? `The longest time without a walk was ${gap.days} days, ${fmtDay(gap.from)} to ${fmtDay(gap.to)}. ` : ''}{all.length ? `Work after ${fmtDay(all.at(-1)!.date)} is not in the record. ` : ''}Pictures show that work was there, not that it was done well.</Typography>

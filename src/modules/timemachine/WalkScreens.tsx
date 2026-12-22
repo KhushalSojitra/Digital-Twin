@@ -40,7 +40,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { GLASS } from './tmPremise'
 import { IconBtn, Titled, Wizard } from './tmWizard'
 import { fileToPicture } from './SetupScreens'
-import { COMPARE_COLOR, MAIN_COLOR, MapLegend, WalkMap } from './WalkMap'
+import { COMPARE_COLOR, MapLegend, WalkMap } from './WalkMap'
 import { CalendarPopover, RecordingDatePicker } from './tmCalendar'
 import TimelapseRoundedIcon from '@mui/icons-material/TimelapseRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
@@ -61,6 +61,7 @@ import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
+import { AiButton } from './aiAssistant'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import { fileUrl } from './localFolder'
 import { CropDialog, cropImage, fitOf } from './cropDrawing'
@@ -859,11 +860,11 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
 /** Link to one view: walk, second and direction (Sir: share a spot in a meeting). */
 const linkParams = () => { try { return new URLSearchParams(window.location.search) } catch { return new URLSearchParams() } }
 
-export function WalkthroughScreen({ scope }: { scope?: string[] } = {}) {
+export function WalkthroughScreen({ scope, initialWalk, onBack }: { scope?: string[]; initialWalk?: string; onBack?: () => void } = {}) {
   const s = useWalks()
   useLocalFolder()
   const published = useMemo(() => s.walks.filter((w) => w.status === 'published' && (!scope || scope.includes(w.drawingId))).sort((a, b) => a.at.localeCompare(b.at)), [s.walks, scope])
-  const [wid, setWid] = useState(() => { const q = linkParams().get('walk'); return q && published.some((w) => w.id === q) ? q : published.at(-1)?.id ?? '' })
+  const [wid, setWid] = useState(() => { const q = initialWalk ?? linkParams().get('walk'); return q && published.some((w) => w.id === q) ? q : published.at(-1)?.id ?? '' })
   const walk = published.find((w) => w.id === wid) ?? published.at(-1)
   // Dates and compare stay on the same drawing (one floor); other floors are picked in the side panel.
   const sameDrawing = useMemo(() => published.filter((w) => w.drawingId === walk?.drawingId), [published, walk?.drawingId])
@@ -946,7 +947,7 @@ export function WalkthroughScreen({ scope }: { scope?: string[] } = {}) {
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: MAIN_COLOR }} />
+        {onBack && <IconBtn label="Back to results" onClick={onBack}><ArrowBackRoundedIcon /></IconBtn>}
         <RecordingDatePicker title="Walk" value={walk.at.slice(0, 10)} days={days} onChange={(d) => { const w = walkOnDay(d); if (w) pickWalk(w) }} />
         {other && (
           <>
@@ -959,7 +960,7 @@ export function WalkthroughScreen({ scope }: { scope?: string[] } = {}) {
         <Meta icon={<MapOutlinedIcon />} label={`${drawing.name} · ${cameraName(files[0]?.serial ?? '')}`} />
         <Titled title="" info={`Street View on the drawing. Drag the picture to look around: the cone on the map turns with you. Arrows or a dot on the map move you. Press + to compare with another day (green dates have a walk): its path is drawn in blue and its view opens next to yours wherever it passed within ${radius} m of you. Elsewhere it stays hidden.`} />
         <Box sx={{ flex: 1 }} />
-        {s.walks.some((w) => w.local) && <LocalFolderButton />}
+        {s.walks.some((w) => w.local) && <LocalFolderButton onlyWhenNeeded />}
         <IconBtn label={copied ? 'Link copied: it opens this spot, date and direction' : 'Copy a link to this exact view (spot, date, direction)'} active={copied} onClick={() => {
           const u = `${window.location.origin}${window.location.pathname}?walk=${walk.id}&i=${k}&yaw=${Math.round(view.yaw)}&pitch=${Math.round(view.pitch)}`
           void navigator.clipboard?.writeText(u).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2500) })
@@ -968,6 +969,7 @@ export function WalkthroughScreen({ scope }: { scope?: string[] } = {}) {
         <IconBtn label="Walk summary: how much was walked and covered" active={showSummary} onClick={() => setShowSummary((x) => !x)}><InsightsRoundedIcon /></IconBtn>
         <IconBtn label={walk.calib ? 'Measure length and area (calibrated)' : 'Measure length and area (not calibrated: rough)'} active={measuring} onClick={() => { setMeasuring((x) => !x); setPlaying(false) }}><StraightenRoundedIcon /></IconBtn>
         <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((x) => !x)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
+        <AiButton where={`Walkthrough · ${drawing.name}`} suggestions={['Compare this spot with two days before', 'When was this room last walked?', 'Show the time-lapse of this corner since the start', 'Which rooms were not walked this week?']} />
       </Stack>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'stretch' }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>

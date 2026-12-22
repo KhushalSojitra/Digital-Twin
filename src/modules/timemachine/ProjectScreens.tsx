@@ -1,5 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, InputAdornment, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded'
+import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined'
+import { AiButton } from './aiAssistant'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
@@ -125,7 +129,6 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
   const count = (f: Phase | 'all' | 'archived') => projects.filter((p) => (f === 'archived' ? p.archived : !p.archived && (f === 'all' || p.phase === f))).length
   return (
     <Stack spacing={2}>
-      <AskBar hint="Ask: show the basement walk of 15 August in Lakeview Hotel, Tower A" />
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
         {(['all', ...PHASES.map((x) => x.id), 'archived'] as const).map((f) => {
           const on = phase === f
@@ -133,6 +136,7 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
           return <Chip key={f} label={`${label} · ${count(f)}`} onClick={() => setPhase(f)} variant={on ? 'filled' : 'outlined'} color={on ? 'primary' : 'default'} sx={{ fontWeight: 600 }} />
         })}
         <Box sx={{ flex: 1 }} />
+        <AiButton where="All projects" suggestions={['Which projects had no walk this week?', 'Show the basement walk of 15 August in Lakeview Hotel, Tower A', 'Which levels of Villa A are not walked yet?']} />
         <IconBtn label="Reset demo projects" onClick={projectActions.reset}><RestartAltRoundedIcon /></IconBtn>
         <Tooltip title="New project">
           <IconButton aria-label="New project" onClick={() => setNewOpen(true)} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: '#FFFFFF', '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
@@ -222,11 +226,35 @@ function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose
   )
 }
 
+function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => void }) {
+  const [f, setF] = useState<Partial<Project>>({})
+  const v = { ...p, ...f } as Project
+  const set = (k: keyof Project) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  return (
+    <Dialog open={!!p} onClose={() => { setF({}); onClose() }} maxWidth="sm" fullWidth>
+      <DialogTitle>Edit project</DialogTitle>
+      {p && (
+        <DialogContent dividers>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
+            <TextField label="Project name" value={v.name} onChange={set('name')} sx={{ gridColumn: '1 / -1' }} />
+            <TextField label="City" value={v.city} onChange={set('city')} />
+            <TextField label="Country" value={v.country} onChange={set('country')} />
+            <TextField select label="Type" value={v.type} onChange={set('type')}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
+            <TextField select label="Our role" value={v.role} onChange={set('role')}>{ROLES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
+            <TextField type="date" label="Start" value={v.start} onChange={set('start')} slotProps={{ inputLabel: { shrink: true } }} />
+            <TextField type="date" label="Planned end" value={v.end} onChange={set('end')} slotProps={{ inputLabel: { shrink: true } }} />
+          </Box>
+        </DialogContent>
+      )}
+      <DialogActions><Button onClick={() => { setF({}); onClose() }}>Cancel</Button><Button variant="contained" disabled={!v.name?.trim()} onClick={() => { if (p) projectActions.update(p.id, f); setF({}); onClose() }}>Save</Button></DialogActions>
+    </Dialog>
+  )
+}
+
 /* ================================================================ Project page */
-type PTab = 'overview' | 'drawings' | 'walks' | 'team' | 'reports'
+type PTab = 'overview' | 'walks' | 'team' | 'reports'
 const PTABS: IconTabItem<PTab>[] = [
-  { value: 'overview', label: 'Overview', icon: <DashboardOutlinedIcon /> },
-  { value: 'drawings', label: 'Drawings', icon: <PictureAsPdfOutlinedIcon /> },
+  { value: 'overview', label: 'Overview & site', icon: <DashboardOutlinedIcon /> },
   { value: 'walks', label: 'Walks', icon: <VideoFileOutlinedIcon /> },
   { value: 'team', label: 'Team & access', icon: <GroupOutlinedIcon /> },
   { value: 'reports', label: 'Reports', icon: <AssessmentOutlinedIcon /> },
@@ -235,6 +263,7 @@ const PTABS: IconTabItem<PTab>[] = [
 export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: () => void; tab: PTab; setTab: (t: PTab) => void }) {
   const p = useProjects().find((x) => x.id === id)
   const photoRef = useRef<HTMLInputElement>(null)
+  const [editing, setEditing] = useState(false)
   if (!p) return <TmCard title="Project"><Typography color="text.secondary">This project no longer exists.</Typography><Button onClick={onBack} sx={{ mt: 1 }}>Back to projects</Button></TmCard>
   return (
     <Stack spacing={1.5}>
@@ -247,7 +276,10 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
             <Typography variant="body2" sx={{ opacity: 0.9 }}>{p.city}, {p.country} · {p.type} · {p.role} · {fmtDay(p.start)} → {fmtDay(p.end)}</Typography>
           </Box>
           <PhaseStepper p={p} />
-          <Stack direction="row" spacing={0.5} sx={{ position: 'absolute', top: 12, right: 12 }}>
+          <Stack direction="row" spacing={0.5} sx={{ position: 'absolute', top: 12, right: 12, alignItems: 'center' }}>
+            <AiButton where={p.name} suggestions={[`Which levels of ${p.name} were not walked in the last two weeks?`, 'Compare the lobby before and after 10 December', 'Show every walk on the ground floor this month']} />
+            <Tooltip title="Edit project details"><IconButton aria-label="Edit project details" onClick={() => setEditing(true)} sx={{ bgcolor: 'rgba(0,0,0,0.35)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(0,0,0,0.55)' } }}><EditOutlinedIcon /></IconButton></Tooltip>
+            <Tooltip title="Delete project"><IconButton aria-label="Delete project" onClick={() => { if (window.confirm(`Delete ${p.name}? Its walks and drawings stay in the system but leave this project. This cannot be undone.`)) { projectActions.remove(p.id); onBack() } }} sx={{ bgcolor: 'rgba(0,0,0,0.35)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(180,0,0,0.6)' } }}><DeleteOutlineRoundedIcon /></IconButton></Tooltip>
             <Tooltip title="Change signature photo"><IconButton aria-label="Change signature photo" onClick={() => photoRef.current?.click()} sx={{ bgcolor: 'rgba(0,0,0,0.35)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(0,0,0,0.55)' } }}><AddPhotoAlternateOutlinedIcon /></IconButton></Tooltip>
             <Tooltip title={p.archived ? 'Bring back to active projects' : 'Archive project (stays searchable)'}><IconButton aria-label="Archive" onClick={() => projectActions.archive(p.id, !p.archived)} sx={{ bgcolor: 'rgba(0,0,0,0.35)', color: '#FFFFFF', '&:hover': { bgcolor: 'rgba(0,0,0,0.55)' } }}>{p.archived ? <UnarchiveOutlinedIcon /> : <ArchiveOutlinedIcon />}</IconButton></Tooltip>
           </Stack>
@@ -255,10 +287,10 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
         </Stack>
       </Box>
       <IconTabs value={tab} onChange={setTab} items={PTABS} />
-      {tab === 'overview' && <Overview p={p} goTo={setTab} />}
-      {tab === 'drawings' && <Drawings p={p} />}
+      {tab === 'overview' && <Overview p={p} />}
       {tab === 'walks' && <WalksSetup scope={projectDrawingIds(p)} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} title={`Walks · ${p.name}`} />}
       {tab === 'team' && <Team p={p} />}
+      <EditProjectDialog p={editing ? p : null} onClose={() => setEditing(false)} />
       {tab === 'reports' && <Reports p={p} />}
     </Stack>
   )
@@ -281,7 +313,7 @@ function PhaseStepper({ p }: { p: Project }) {
   )
 }
 
-/* ---------- overview */
+/* ---------- overview: numbers + the site as a tree (project → buildings → levels, each level with its drawing) */
 function Stat({ icon, label, value, sub, color }: { icon: ReactNode; label: string; value: ReactNode; sub?: string; color?: string }) {
   return (
     <Box sx={(t) => ({ p: 2, borderRadius: '16px', bgcolor: 'background.paper', border: `1px solid ${t.palette.divider}` })}>
@@ -292,154 +324,145 @@ function Stat({ icon, label, value, sub, color }: { icon: ReactNode; label: stri
   )
 }
 
-function Overview({ p, goTo }: { p: Project; goTo: (t: PTab) => void }) {
+function Overview({ p }: { p: Project }) {
   const st = useProjectStats(p)
   const coverage = st.withDrawing.length ? Math.round((st.recent.length / st.withDrawing.length) * 100) : 0
   return (
     <Stack spacing={2}>
-      <AskBar hint={`Ask about ${p.name}: compare the lobby before and after 10 December`} />
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
         <Stat icon={<DirectionsWalkRoundedIcon />} label="Published walks" value={st.published.length} sub={st.months ? `over ${st.months} month${st.months > 1 ? 's' : ''}` : 'none yet'} />
         <Stat icon={<EventRoundedIcon />} label="Last walk" value={st.last ? `${daysSince(st.last)} d` : '—'} sub={st.last ? fmtDay(st.last) : 'no walk yet'} color={st.last && daysSince(st.last) > STALE_DAYS ? S.warning : undefined} />
         <Stat icon={<LayersOutlinedIcon />} label={`Walked in last ${STALE_DAYS} days`} value={`${coverage}%`} sub={`${st.recent.length} of ${st.withDrawing.length} levels with a drawing`} />
         <Stat icon={<FlagRoundedIcon />} label="Waiting for review" value={st.review} sub={st.processing ? `${st.processing} processing` : 'nothing processing'} color={st.review ? S.warning : undefined} />
       </Box>
-      <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Levels</Typography><InfoTip label="About: levels">Every level of every building, with its current drawing and how recently it was walked. A level not walked for {STALE_DAYS} days during construction is marked.</InfoTip></Stack>}
-        actions={<IconBtn label="Open drawings" onClick={() => goTo('drawings')}><PictureAsPdfOutlinedIcon /></IconBtn>}>
-        <Stack divider={<Box sx={(t) => ({ borderTop: `1px solid ${t.palette.divider}` })} />}>
-          {st.levels.map(({ b, l }) => {
-            const ws = walksOfLevel(l, st.walks)
-            const v = currentVersion(l)
-            const last = ws[0]?.at
-            const state = !v ? 'nodrawing' : !last ? 'never' : daysSince(last) > STALE_DAYS && p.phase === 'construction' ? 'stale' : 'ok'
-            const icon = { nodrawing: <RemoveCircleOutlineRoundedIcon sx={{ color: 'text.disabled' }} />, never: <WarningAmberRoundedIcon sx={{ color: S.warning }} />, stale: <WarningAmberRoundedIcon sx={{ color: S.warning }} />, ok: <CheckCircleRoundedIcon sx={{ color: S.success }} /> }[state]
-            const tip = { nodrawing: 'No drawing yet', never: 'Drawing ready, never walked', stale: `Not walked for ${daysSince(last)} days`, ok: 'Walked recently' }[state]
-            return (
-              <Stack key={l.id} direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 1 }}>
-                <Tooltip title={tip}><Box sx={{ display: 'flex' }}>{icon}</Box></Tooltip>
-                <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 220 }}>{p.buildings.length > 1 ? `${b.name} · ` : ''}{l.name}</Typography>
-                {v ? <Meta icon={<PictureAsPdfOutlinedIcon />} label={`Drawing version ${v.version}, uploaded ${fmtDay(v.uploadedAt)}`} value={`v${v.version}`} /> : <Typography variant="caption" color="text.secondary">No drawing</Typography>}
-                <Meta icon={<DirectionsWalkRoundedIcon />} label={`${ws.length} walk${ws.length === 1 ? '' : 's'}`} value={ws.length} />
-                <Box sx={{ flex: 1 }} />
-                <Typography variant="caption" color="text.secondary">{last ? `Last walk ${fmtDay(last)}` : '—'}</Typography>
-              </Stack>
-            )
-          })}
-        </Stack>
-      </TmCard>
+      <SiteTree p={p} walks={st.walks} />
     </Stack>
   )
 }
 
-/* ---------- drawings: buildings → levels → versions */
 function DrawingThumb({ d, h = 64 }: { d?: WalkDrawing; h?: number }) {
   return (
-    <Box sx={(t) => ({ width: h * 1.6, height: h, borderRadius: '10px', overflow: 'hidden', flexShrink: 0, border: `1px solid ${t.palette.divider}`, bgcolor: '#FFFFFF', display: 'grid', placeItems: 'center' })}>
+    <Box sx={(t) => ({ width: h * 1.6, height: h, borderRadius: '8px', overflow: 'hidden', flexShrink: 0, border: `1px solid ${t.palette.divider}`, bgcolor: '#FFFFFF', display: 'grid', placeItems: 'center' })}>
       {d?.src ? <img src={d.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         : d?.rooms ? <svg viewBox="0 0 1000 600" width="100%" height="100%">{d.rooms.map((r) => <rect key={r.name} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="#1D1D1F" strokeWidth={8} />)}</svg>
-          : <PictureAsPdfOutlinedIcon sx={{ color: 'text.disabled' }} />}
+          : <PictureAsPdfOutlinedIcon sx={{ color: 'text.disabled', fontSize: 18 }} />}
     </Box>
   )
 }
 
-function Drawings({ p }: { p: Project }) {
+/** Tree lines: a vertical rule per depth and an elbow into the row. */
+function Indent({ depth, last }: { depth: number; last: boolean }) {
+  return (
+    <Box sx={{ display: 'flex', alignSelf: 'stretch', flexShrink: 0 }}>
+      {Array.from({ length: depth }, (_, i) => (
+        <Box key={i} sx={(t) => ({ width: 24, position: 'relative', '&::before': i === depth - 1 ? { content: '""', position: 'absolute', left: 11, top: 0, bottom: last ? '50%' : 0, borderLeft: `1.5px solid ${t.palette.divider}` } : { content: '""', position: 'absolute', left: 11, top: 0, bottom: 0, borderLeft: `1.5px solid ${t.palette.divider}` }, '&::after': i === depth - 1 ? { content: '""', position: 'absolute', left: 11, top: '50%', width: 12, borderTop: `1.5px solid ${t.palette.divider}` } : undefined })} />
+      ))}
+    </Box>
+  )
+}
+
+function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
   const s = useWalks()
-  const [open, setOpen] = useState<string[]>(p.buildings.slice(0, 1).map((b) => b.id))
+  const [closed, setClosed] = useState<string[]>([])
   const [compare, setCompare] = useState<Level | null>(null)
   const [addB, setAddB] = useState(false)
+  const [menu, setMenu] = useState<{ el: HTMLElement; levelId: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const target = useRef<{ levelId?: string }>({})
+  const target = useRef<string | null>(null)
   const byId = (id: string) => s.drawings.find((d) => d.id === id)
-  // Drawings uploaded before projects existed (or in no project): offered here so they can be placed.
-  const orphans = s.drawings.filter((d) => !getProjects().some((x) => projectDrawingIds(x).includes(d.id)))
-  const upload = (levelId?: string) => { target.current = { levelId }; fileRef.current?.click() }
+  // Drawings that can be attached: not placed in this project, or in no project at all (uploaded before projects existed).
+  const free = [...p.unassigned, ...s.drawings.filter((d) => !getProjects().some((x) => projectDrawingIds(x).includes(d.id))).map((d) => d.id)]
   const onFile = async (f: File) => {
     const id = walkActions.addDrawing(f.name.replace(/\.[^.]+$/, ''), await fileToPicture(f))
-    if (target.current.levelId) projectActions.addVersion(p.id, target.current.levelId, id)
-    else projectActions.addUnassigned(p.id, id)
+    if (target.current) projectActions.addVersion(p.id, target.current, id)
   }
+  const ask = (q: string, v = '') => { const n = window.prompt(q, v); return n?.trim() || null }
+  const kindOf = (n: string) => (/basement/i.test(n) ? 'basement' : /roof/i.test(n) ? 'roof' : /foundation/i.test(n) ? 'foundation' : /external|outside|parking/i.test(n) ? 'external' : 'floor') as Level['kind']
+  const row = (sx?: object) => ({ alignItems: 'center', minHeight: 52, pr: 1, ...sx })
   return (
-    <Stack spacing={2}>
+    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Site</Typography><InfoTip label="About: site">The project as a tree: buildings and outside blocks, then their levels. Each level carries its drawing with every version; walks stay on the version they were processed on. A level not walked for {STALE_DAYS} days during construction is marked.</InfoTip></Stack>}
+      actions={<IconBtn label="Add a building or outside block" onClick={() => setAddB(true)}><AddRoundedIcon /></IconBtn>}>
       <input ref={fileRef} hidden type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onFile(f) }} />
-      {orphans.length > 0 && (
-        <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Drawings in no project</Typography><InfoTip label="About: drawings in no project">Uploaded before projects existed, or outside any project. Add one to this project to place it on a level; its walks come with it.</InfoTip></Stack>}>
-          <Stack spacing={1}>
-            {orphans.map((d) => (
-              <Stack key={d.id} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                <DrawingThumb d={d} h={48} />
-                <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>{d.name}</Typography>
-                <Meta icon={<DirectionsWalkRoundedIcon />} label={`${s.walks.filter((w) => w.drawingId === d.id).length} walks`} value={s.walks.filter((w) => w.drawingId === d.id).length} />
-                <Button size="small" variant="outlined" onClick={() => projectActions.addUnassigned(p.id, d.id)}>Add to {p.name}</Button>
-              </Stack>
-            ))}
-          </Stack>
-        </TmCard>
-      )}
-      {p.unassigned.length > 0 && (
-        <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Not placed yet</Typography><InfoTip label="About: not placed">Drawings uploaded to this project that are not on a level yet. Place each one on its level: it becomes that level's next version.</InfoTip></Stack>}>
-          <Stack spacing={1}>
-            {p.unassigned.map((did) => (
-              <Stack key={did} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                <DrawingThumb d={byId(did)} h={48} />
-                <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>{byId(did)?.name ?? did}</Typography>
-                <TextField select size="small" label="Place on level" value="" onChange={(e) => projectActions.addVersion(p.id, e.target.value, did)} sx={{ minWidth: 260 }}>
-                  {allLevels(p).map(({ b, l }) => <MenuItem key={l.id} value={l.id}>{p.buildings.length > 1 ? `${b.name} · ` : ''}{l.name}{currentVersion(l) ? ` (becomes v${currentVersion(l)!.version + 1})` : ''}</MenuItem>)}
-                </TextField>
-              </Stack>
-            ))}
-          </Stack>
-        </TmCard>
-      )}
-      <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Buildings and levels</Typography><InfoTip label="About: drawings">One drawing per level, with every version kept. Walks stay on the version they were processed on, and can be shown on newer versions. Compare two versions to see which walls changed.</InfoTip></Stack>}
-        actions={<><IconBtn label="Upload a drawing (place it on a level after)" onClick={() => upload()}><UploadFileRoundedIcon /></IconBtn><IconBtn label="Add a building or outside block" onClick={() => setAddB(true)}><AddRoundedIcon /></IconBtn></>}>
-        <Stack spacing={1}>
-          {p.buildings.map((b) => {
-            const isOpen = open.includes(b.id)
-            const placed = b.levels.filter((l) => l.versions.length).length
-            return (
-              <Box key={b.id} sx={(t) => ({ borderRadius: '14px', border: `1px solid ${t.palette.divider}`, overflow: 'hidden' })}>
-                <Stack direction="row" spacing={1} role="button" tabIndex={0} onClick={() => setOpen(isOpen ? open.filter((x) => x !== b.id) : [...open, b.id])}
-                  sx={(t) => ({ alignItems: 'center', px: 1.5, height: 48, cursor: 'pointer', bgcolor: alpha(t.palette.text.primary, 0.03) })}>
-                  {isOpen ? <ExpandMoreRoundedIcon /> : <ChevronRightRoundedIcon />}
-                  {b.outside ? <HomeWorkOutlinedIcon fontSize="small" /> : <ApartmentRoundedIcon fontSize="small" />}
-                  <Typography variant="body2" sx={{ fontWeight: 700, flex: 1 }}>{b.name}</Typography>
-                  <Meta icon={<LayersOutlinedIcon />} label={`${placed} of ${b.levels.length} levels have a drawing`} value={`${placed}/${b.levels.length}`} />
-                  <IconBtn label="Add a level" onClick={(e) => { e.stopPropagation(); const n = window.prompt('Level name (e.g. Floor 13, Roof, Basement 3)'); if (n?.trim()) projectActions.addLevel(p.id, b.id, n.trim(), /basement/i.test(n) ? 'basement' : /roof/i.test(n) ? 'roof' : 'floor') }}><AddRoundedIcon /></IconBtn>
-                </Stack>
-                {isOpen && (
-                  <Stack divider={<Box sx={(t) => ({ borderTop: `1px solid ${t.palette.divider}` })} />} sx={{ px: 1.5 }}>
-                    {[...b.levels].reverse().map((l) => {
-                      const v = currentVersion(l)
-                      return (
-                        <Stack key={l.id} direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 1 }}>
-                          <DrawingThumb d={v ? byId(v.drawingId) : undefined} h={44} />
-                          <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{l.name}</Typography>
-                            <Typography variant="caption" color="text.secondary">{v ? `${byId(v.drawingId)?.name ?? ''} · uploaded ${fmtDay(v.uploadedAt)}` : 'No drawing yet'}</Typography>
-                          </Box>
-                          <Stack direction="row" spacing={0.5}>
-                            {[...l.versions].sort((a, b2) => a.version - b2.version).map((x) => (
-                              <Tooltip key={x.drawingId} title={`Version ${x.version} · ${fmtDay(x.uploadedAt)}${x.note ? ` · ${x.note}` : ''}`}>
-                                <Chip size="small" label={`v${x.version}`} color={x === v ? 'primary' : 'default'} variant={x === v ? 'filled' : 'outlined'} sx={{ height: 24, fontWeight: 600 }}
-                                  onDelete={l.versions.length > 1 || true ? () => { if (window.confirm(`Withdraw version ${x.version}? It moves to "Not placed yet"; its walks are kept.`)) projectActions.withdrawVersion(p.id, l.id, x.drawingId) } : undefined} />
-                              </Tooltip>
-                            ))}
-                          </Stack>
-                          <IconBtn label={l.versions.length > 1 ? 'Compare two versions' : 'Compare needs two versions'} disabled={l.versions.length < 2} onClick={() => setCompare(l)}><CompareRoundedIcon /></IconBtn>
-                          <IconBtn label={v ? `Upload a new version (becomes v${v.version + 1})` : 'Upload the drawing for this level'} onClick={() => upload(l.id)}><UploadFileRoundedIcon /></IconBtn>
-                        </Stack>
-                      )
-                    })}
-                  </Stack>
-                )}
-              </Box>
-            )
-          })}
+      <Box>
+        <Stack direction="row" spacing={1} sx={row()}>
+          <WorkspacesOutlinedIcon color="primary" />
+          <Typography variant="body1" sx={{ fontWeight: 700 }}>{p.name}</Typography>
+          <Typography variant="caption" color="text.secondary">{p.buildings.length} building{p.buildings.length === 1 ? '' : 's'} · {allLevels(p).length} levels</Typography>
         </Stack>
-      </TmCard>
+        {p.buildings.map((b, bi) => {
+          const isOpen = !closed.includes(b.id)
+          const lastB = bi === p.buildings.length - 1
+          const placed = b.levels.filter((l) => l.versions.length).length
+          return (
+            <Box key={b.id}>
+              <Stack direction="row" spacing={1} sx={(t) => ({ ...row(), borderRadius: '10px', '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) }, '&:hover .acts': { opacity: 1 } })}>
+                <Indent depth={1} last={lastB} />
+                <IconButton size="small" aria-label={isOpen ? 'Fold' : 'Open'} onClick={() => setClosed(isOpen ? [...closed, b.id] : closed.filter((x) => x !== b.id))}>{isOpen ? <ExpandMoreRoundedIcon /> : <ChevronRightRoundedIcon />}</IconButton>
+                {b.outside ? <HomeWorkOutlinedIcon fontSize="small" /> : <ApartmentRoundedIcon fontSize="small" />}
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>{b.name}</Typography>
+                <Meta icon={<LayersOutlinedIcon />} label={`${placed} of ${b.levels.length} levels have a drawing`} value={`${placed}/${b.levels.length}`} />
+                <Box sx={{ flex: 1 }} />
+                <Stack className="acts" direction="row" sx={{ opacity: 0.35, transition: 'opacity 120ms' }}>
+                  <IconBtn label="Add a level" onClick={() => { const n = ask('New level name (Floor 13, Roof, Basement 3)'); if (n) projectActions.addLevel(p.id, b.id, n, kindOf(n)) }}><AddRoundedIcon /></IconBtn>
+                  <IconBtn label="Rename" onClick={() => { const n = ask('Building name', b.name); if (n) projectActions.renameBuilding(p.id, b.id, n) }}><EditOutlinedIcon /></IconBtn>
+                  <IconBtn label="Delete building (its drawings move to Not placed; walks are kept)" onClick={() => { if (window.confirm(`Delete ${b.name} and its ${b.levels.length} levels? Drawings move to "Not placed"; walks are kept.`)) projectActions.deleteBuilding(p.id, b.id) }}><DeleteOutlineRoundedIcon /></IconBtn>
+                </Stack>
+              </Stack>
+              {isOpen && [...b.levels].reverse().map((l, li, arr) => {
+                const v = currentVersion(l)
+                const ws = walksOfLevel(l, walks)
+                const last = ws[0]?.at
+                const state = !v ? 'nodrawing' : !last ? 'never' : daysSince(last) > STALE_DAYS && p.phase === 'construction' ? 'stale' : 'ok'
+                const icon = { nodrawing: <RemoveCircleOutlineRoundedIcon sx={{ color: 'text.disabled' }} fontSize="small" />, never: <WarningAmberRoundedIcon sx={{ color: S.warning }} fontSize="small" />, stale: <WarningAmberRoundedIcon sx={{ color: S.warning }} fontSize="small" />, ok: <CheckCircleRoundedIcon sx={{ color: S.success }} fontSize="small" /> }[state]
+                const tip = { nodrawing: 'No drawing yet: attach one', never: 'Drawing ready, never walked', stale: `Not walked for ${daysSince(last)} days`, ok: 'Walked recently' }[state]
+                return (
+                  <Stack key={l.id} direction="row" spacing={1} sx={(t) => ({ ...row(), borderRadius: '10px', '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) }, '&:hover .acts': { opacity: 1 } })}>
+                    <Box sx={{ display: 'flex', alignSelf: 'stretch' }}>
+                      <Box sx={(t) => ({ width: 24, position: 'relative', '&::before': lastB ? undefined : { content: '""', position: 'absolute', left: 11, top: 0, bottom: 0, borderLeft: `1.5px solid ${t.palette.divider}` } })} />
+                      <Indent depth={1} last={li === arr.length - 1} />
+                    </Box>
+                    <Tooltip title={tip}><Box sx={{ display: 'flex' }}>{icon}</Box></Tooltip>
+                    <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 150 }}>{l.name}</Typography>
+                    <DrawingThumb d={v ? byId(v.drawingId) : undefined} h={34} />
+                    <Stack direction="row" spacing={0.5} sx={{ minWidth: 0, flexWrap: 'wrap' }}>
+                      {[...l.versions].sort((x, y) => x.version - y.version).map((x) => (
+                        <Tooltip key={x.drawingId} title={`${byId(x.drawingId)?.name ?? 'Drawing'} · version ${x.version} · ${fmtDay(x.uploadedAt)}`}>
+                          <Chip size="small" label={`v${x.version}`} color={x === v ? 'primary' : 'default'} variant={x === v ? 'filled' : 'outlined'} sx={{ height: 24, fontWeight: 600 }}
+                            onDelete={() => { if (window.confirm(`Withdraw version ${x.version}? It moves to "Not placed"; its walks are kept.`)) projectActions.withdrawVersion(p.id, l.id, x.drawingId) }} />
+                        </Tooltip>
+                      ))}
+                    </Stack>
+                    <Meta icon={<DirectionsWalkRoundedIcon />} label={`${ws.length} walk${ws.length === 1 ? '' : 's'}${last ? ` · last ${fmtDay(last)}` : ''}`} value={ws.length} />
+                    <Box sx={{ flex: 1 }} />
+                    <Stack className="acts" direction="row" sx={{ opacity: 0.35, transition: 'opacity 120ms' }}>
+                      <IconBtn label={v ? `Attach a new version (becomes v${v.version + 1})` : 'Attach the drawing for this level'} onClick={(e) => setMenu({ el: e.currentTarget, levelId: l.id })}><AttachFileRoundedIcon /></IconBtn>
+                      <IconBtn label={l.versions.length > 1 ? 'Compare two versions' : 'Compare needs two versions'} disabled={l.versions.length < 2} onClick={() => setCompare(l)}><CompareRoundedIcon /></IconBtn>
+                      <IconBtn label="Rename" onClick={() => { const n = ask('Level name', l.name); if (n) projectActions.renameLevel(p.id, l.id, n) }}><EditOutlinedIcon /></IconBtn>
+                      <IconBtn label="Delete level (its drawings move to Not placed; walks are kept)" onClick={() => { if (window.confirm(`Delete ${l.name}? Its drawings move to "Not placed"; walks are kept.`)) projectActions.deleteLevel(p.id, l.id) }}><DeleteOutlineRoundedIcon /></IconBtn>
+                    </Stack>
+                  </Stack>
+                )
+              })}
+            </Box>
+          )
+        })}
+      </Box>
+      <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)}>
+        <MenuItem onClick={() => { target.current = menu!.levelId; setMenu(null); fileRef.current?.click() }}><ListItemIcon><UploadFileRoundedIcon fontSize="small" /></ListItemIcon><ListItemText>Upload a drawing (PDF, PNG, JPG)</ListItemText></MenuItem>
+        {free.length > 0 && <Divider />}
+        {free.map((id) => (
+          <MenuItem key={id} onClick={() => { projectActions.addVersion(p.id, menu!.levelId, id); setMenu(null) }}>
+            <ListItemIcon><PictureAsPdfOutlinedIcon fontSize="small" /></ListItemIcon>
+            <ListItemText primary={byId(id)?.name ?? id} secondary={`${s.walks.filter((w) => w.drawingId === id).length} walks · already uploaded`} />
+          </MenuItem>
+        ))}
+      </Menu>
+      {p.unassigned.length > 0 && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>{p.unassigned.length} drawing{p.unassigned.length > 1 ? 's' : ''} not placed on a level yet: use the attach icon on a level.</Typography>
+      )}
       <CompareVersions level={compare} byId={byId} onClose={() => setCompare(null)} />
       <AddBuildingDialog open={addB} onClose={() => setAddB(false)} onAdd={(n, levels, outside) => { projectActions.addBuilding(p.id, n, levels, outside); setAddB(false) }} />
-    </Stack>
+    </TmCard>
   )
 }
 

@@ -60,9 +60,11 @@ export function useLocalFolder() {
 }
 
 /** Toolbar button: choose / re-open / rescan the local folder. */
-export function LocalFolderButton() {
+export function LocalFolderButton({ onlyWhenNeeded }: { onlyWhenNeeded?: boolean } = {}) {
   const s = useLocalFolder()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  // Viewer: show it only when a real video must be reconnected after a refresh (prototype only).
+  if (onlyWhenNeeded && !(s.waiting > 0 || s.needGrant)) return null
   if (!folderSupported()) return <IconBtn label="Local folder needs Chrome or Edge on a computer" disabled><FolderOffOutlinedIcon /></IconBtn>
   const choose = async () => { setAnchor(null); try { await pickFolder(); await rescan() } catch { /* cancelled */ } }
   // After a refresh Chrome asks once more before reading the folder / picked videos again.

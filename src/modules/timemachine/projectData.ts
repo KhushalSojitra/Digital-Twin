@@ -165,6 +165,23 @@ export const projectActions = {
   withdrawVersion(id: string, levelId: string, drawingId: string) {
     edit(id, (p) => ({ ...p, unassigned: [...p.unassigned, drawingId], buildings: p.buildings.map((b) => ({ ...b, levels: b.levels.map((l) => (l.id !== levelId ? l : { ...l, versions: l.versions.filter((v) => v.drawingId !== drawingId) })) })) }))
   },
+  renameBuilding(id: string, buildingId: string, name: string) { edit(id, (p) => ({ ...p, buildings: p.buildings.map((b) => (b.id === buildingId ? { ...b, name } : b)) })) },
+  /** Delete a building: its drawings move to "not placed" (walks are kept). */
+  deleteBuilding(id: string, buildingId: string) {
+    edit(id, (p) => {
+      const b = p.buildings.find((x) => x.id === buildingId)
+      const freed = b ? b.levels.flatMap((l) => l.versions.map((v) => v.drawingId)) : []
+      return { ...p, unassigned: [...new Set([...p.unassigned, ...freed])], buildings: p.buildings.filter((x) => x.id !== buildingId) }
+    })
+  },
+  renameLevel(id: string, levelId: string, name: string) { edit(id, (p) => ({ ...p, buildings: p.buildings.map((b) => ({ ...b, levels: b.levels.map((l) => (l.id === levelId ? { ...l, name } : l)) })) })) },
+  deleteLevel(id: string, levelId: string) {
+    edit(id, (p) => {
+      const freed = p.buildings.flatMap((b) => b.levels.filter((l) => l.id === levelId).flatMap((l) => l.versions.map((v) => v.drawingId)))
+      return { ...p, unassigned: [...new Set([...p.unassigned, ...freed])], buildings: p.buildings.map((b) => ({ ...b, levels: b.levels.filter((l) => l.id !== levelId) })) }
+    })
+  },
+  remove(id: string) { emit(state.filter((p) => p.id !== id)) },
   addMember(id: string, m: Omit<Member, 'id'>) { edit(id, (p) => ({ ...p, members: [...p.members, { ...m, id: uid('m') }] })) },
   removeMember(id: string, memberId: string) { edit(id, (p) => ({ ...p, members: p.members.filter((m) => m.id !== memberId) })) },
   reset() { emit(seed()) },

@@ -108,7 +108,7 @@ export function RecordingSearch() {
 
       {view === 'table' && results.length > 0 && (
         <Box sx={(t) => ({ borderRadius: '16px', border: `1px solid ${t.palette.divider}`, bgcolor: 'background.paper', overflow: 'auto' })}>
-          <Table size="small" stickyHeader>
+          <Table size="small" stickyHeader sx={{ '& td, & th': { whiteSpace: 'nowrap' } }}>
             <TableHead>
               <TableRow>
                 <TableCell sortDirection={asc ? 'asc' : 'desc'}><TableSortLabel active direction={asc ? 'asc' : 'desc'} onClick={() => setAsc(!asc)}>Date</TableSortLabel></TableCell>

@@ -1,0 +1,171 @@
+/**
+ * Projects layer (21–22 Dec 2026, Sir's call): company → projects → buildings / blocks → levels → drawing versions → walks.
+ * Demo store in the browser (localStorage), like walkData. Walks and drawings stay in walkData; this file says where they belong.
+ */
+import { useSyncExternalStore } from 'react'
+
+export type Phase = 'design' | 'construction' | 'handover' | 'maintenance'
+export const PHASES: { id: Phase; label: string }[] = [
+  { id: 'design', label: 'Design' },
+  { id: 'construction', label: 'Construction' },
+  { id: 'handover', label: 'Handover' },
+  { id: 'maintenance', label: 'Operations & maintenance' },
+]
+export type ProjectType = 'Office' | 'Hotel' | 'Hospital' | 'Residential' | 'Mall' | 'Villa' | 'Commercial'
+export type CompanyRole = 'Lead contractor' | 'Consultant' | 'Subcontractor' | 'Owner' | 'Facility manager'
+export type LevelKind = 'foundation' | 'basement' | 'floor' | 'roof' | 'external'
+
+/** One drawing version of a level. drawingId points to walkData's drawing (the picture + walks). */
+export interface DrawingVersion { drawingId: string; version: number; uploadedAt: string; note?: string }
+export interface Level { id: string; name: string; kind: LevelKind; versions: DrawingVersion[] }
+export interface Building { id: string; name: string; outside?: boolean; levels: Level[] }
+
+export type MemberRole = 'Admin' | 'Site setup' | 'Capture operator' | 'Reviewer' | 'Viewer' | 'External'
+export const MEMBER_ROLES: { id: MemberRole; can: string }[] = [
+  { id: 'Admin', can: 'Everything in this project, including access' },
+  { id: 'Site setup', can: 'Buildings, levels, drawings and versions' },
+  { id: 'Capture operator', can: 'Upload videos, run processing' },
+  { id: 'Reviewer', can: 'Check paths, add known points, publish' },
+  { id: 'Viewer', can: 'Walk through, compare, time-lapse' },
+  { id: 'External', can: 'Only the areas and dates shared' },
+]
+export interface Member { id: string; name: string; email: string; org: string; role: MemberRole; scope: string; until?: string }
+
+export interface Project {
+  id: string
+  name: string
+  city: string
+  country: string
+  type: ProjectType
+  role: CompanyRole
+  phase: Phase
+  start: string
+  end: string
+  /** Signature picture colours (placeholder for the uploaded signature photo). */
+  hue: number
+  photo?: string
+  buildings: Building[]
+  members: Member[]
+  /** Drawings uploaded to this project but not yet placed on a level. */
+  unassigned: string[]
+  archived?: boolean
+}
+
+const KEY = 'tm.projects.v1'
+const floors = (b: string, from: number, to: number, kind: LevelKind = 'floor'): Level[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => {
+    const n = from + i
+    const name = kind === 'basement' ? `Basement ${-n}` : n === 0 ? 'Ground floor' : `Floor ${n}`
+    return { id: `${b}-${kind}-${n}`, name, kind, versions: [] }
+  })
+
+function seed(): Project[] {
+  return [
+    {
+      id: 'p-villa', name: 'Villa A', city: 'Vadodara', country: 'India', type: 'Villa', role: 'Lead contractor', phase: 'construction',
+      start: '2026-06-01', end: '2027-05-31', hue: 152, unassigned: [],
+      buildings: [{ id: 'villa', name: 'Villa A', levels: [
+        { id: 'villa-g', name: 'Ground floor', kind: 'floor', versions: [{ drawingId: 'V1', version: 1, uploadedAt: '2026-06-02' }] },
+        { id: 'villa-1', name: 'First floor', kind: 'floor', versions: [{ drawingId: 'V2', version: 1, uploadedAt: '2026-06-02' }] },
+      ] }],
+      members: [
+        { id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' },
+        { id: 'm2', name: 'Site operator', email: 'operator@example.com', org: 'OomniEye', role: 'Capture operator', scope: 'Whole project' },
+        { id: 'm3', name: 'Tiling contractor', email: 'tiles@example.com', org: 'Contractor', role: 'External', scope: 'Villa A · Ground floor', until: '2027-01-31' },
+      ],
+    },
+    {
+      id: 'p-jaipur', name: 'Jaipur office', city: 'Jaipur', country: 'India', type: 'Office', role: 'Owner', phase: 'maintenance',
+      start: '2026-12-01', end: '2027-12-31', hue: 28, unassigned: [],
+      buildings: [{ id: 'jp', name: 'Office', levels: [{ id: 'jp-g', name: 'Ground floor', kind: 'floor', versions: [] }] }],
+      members: [{ id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' }],
+    },
+    {
+      id: 'p-hotel', name: 'Lakeview Hotel', city: 'Udaipur', country: 'India', type: 'Hotel', role: 'Lead contractor', phase: 'construction',
+      start: '2026-03-01', end: '2027-09-30', hue: 210, unassigned: [],
+      buildings: [
+        { id: 'hA', name: 'Tower A', levels: [...floors('hA', -2, -1, 'basement'), ...floors('hA', 0, 12)] },
+        { id: 'hB', name: 'Tower B', levels: [...floors('hB', -1, -1, 'basement'), ...floors('hB', 0, 8)] },
+        { id: 'hS', name: 'Sports complex', outside: true, levels: floors('hS', 0, 0) },
+      ],
+      members: [{ id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' }],
+    },
+    {
+      id: 'p-hospital', name: 'City Hospital', city: 'Pune', country: 'India', type: 'Hospital', role: 'Consultant', phase: 'design',
+      start: '2027-01-15', end: '2029-06-30', hue: 350, unassigned: [],
+      buildings: [{ id: 'hosp', name: 'Main block', levels: [...floors('hosp', -1, -1, 'basement'), ...floors('hosp', 0, 6)] }],
+      members: [{ id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' }],
+    },
+    {
+      id: 'p-river', name: 'Riverside Residences', city: 'Ahmedabad', country: 'India', type: 'Residential', role: 'Facility manager', phase: 'handover',
+      start: '2024-04-01', end: '2026-12-31', hue: 265, unassigned: [],
+      buildings: ['Wing A', 'Wing B', 'Wing C', 'Wing D'].map((n, i) => ({ id: `rw${i}`, name: n, levels: floors(`rw${i}`, 0, 14) })),
+      members: [{ id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' }],
+    },
+  ]
+}
+
+function load(): Project[] {
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (Array.isArray(v)) return v } catch { /* fresh */ }
+  return seed()
+}
+let state: Project[] = load()
+const subs = new Set<() => void>()
+function emit(next: Project[]) {
+  state = next
+  try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* full or blocked */ }
+  subs.forEach((f) => f())
+}
+export const useProjects = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => state)
+export const getProjects = () => state
+const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`
+const today = () => new Date().toISOString().slice(0, 10)
+const edit = (id: string, f: (p: Project) => Project) => emit(state.map((p) => (p.id === id ? f(p) : p)))
+
+/* ---------- reading */
+export const allLevels = (p: Project) => p.buildings.flatMap((b) => b.levels.map((l) => ({ b, l })))
+export const currentVersion = (l: Level) => l.versions.reduce<DrawingVersion | undefined>((m, v) => (!m || v.version > m.version ? v : m), undefined)
+/** Every drawing id that belongs to the project (all versions + not yet placed). */
+export const projectDrawingIds = (p: Project) => [...allLevels(p).flatMap(({ l }) => l.versions.map((v) => v.drawingId)), ...p.unassigned]
+/** Where a drawing sits: "Tower A · Floor 3 · v2". */
+export function drawingPlace(drawingId: string) {
+  for (const p of state) for (const b of p.buildings) for (const l of b.levels) {
+    const v = l.versions.find((x) => x.drawingId === drawingId)
+    if (v) return { project: p, building: b, level: l, version: v, label: `${p.buildings.length > 1 ? `${b.name} · ` : ''}${l.name} · v${v.version}` }
+  }
+  return null
+}
+export const projectOfDrawing = (drawingId: string) => state.find((p) => projectDrawingIds(p).includes(drawingId))
+
+/* ---------- changes */
+export const projectActions = {
+  create(p: Omit<Project, 'id' | 'buildings' | 'members' | 'unassigned' | 'hue'> & { buildings?: Building[] }) {
+    const id = uid('p-')
+    emit([{ ...p, id, hue: Math.floor(Math.random() * 360), buildings: p.buildings ?? [{ id: uid('b'), name: 'Main building', levels: [{ id: uid('l'), name: 'Ground floor', kind: 'floor', versions: [] }] }], members: [{ id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' }], unassigned: [] }, ...state])
+    return id
+  },
+  update(id: string, patch: Partial<Project>) { edit(id, (p) => ({ ...p, ...patch })) },
+  archive(id: string, archived: boolean) { edit(id, (p) => ({ ...p, archived })) },
+  addBuilding(id: string, name: string, levelNames: string[], outside = false) {
+    edit(id, (p) => ({ ...p, buildings: [...p.buildings, { id: uid('b'), name, outside, levels: levelNames.map((n) => ({ id: uid('l'), name: n, kind: /basement/i.test(n) ? 'basement' : /roof/i.test(n) ? 'roof' : /foundation/i.test(n) ? 'foundation' : 'floor', versions: [] })) }] }))
+  },
+  addLevel(id: string, buildingId: string, name: string, kind: LevelKind = 'floor') {
+    edit(id, (p) => ({ ...p, buildings: p.buildings.map((b) => (b.id === buildingId ? { ...b, levels: [...b.levels, { id: uid('l'), name, kind, versions: [] }] } : b)) }))
+  },
+  /** Put a drawing on a level as its next version (removes it from "not placed"). */
+  addVersion(id: string, levelId: string, drawingId: string, note?: string) {
+    edit(id, (p) => ({
+      ...p,
+      unassigned: p.unassigned.filter((d) => d !== drawingId),
+      buildings: p.buildings.map((b) => ({ ...b, levels: b.levels.map((l) => (l.id !== levelId ? l : { ...l, versions: [...l.versions.filter((v) => v.drawingId !== drawingId), { drawingId, version: (currentVersion(l)?.version ?? 0) + 1, uploadedAt: today(), note }] })) })),
+    }))
+  },
+  /** A drawing uploaded inside the project, not placed yet. */
+  addUnassigned(id: string, drawingId: string) { edit(id, (p) => ({ ...p, unassigned: [...new Set([...p.unassigned, drawingId])] })) },
+  withdrawVersion(id: string, levelId: string, drawingId: string) {
+    edit(id, (p) => ({ ...p, unassigned: [...p.unassigned, drawingId], buildings: p.buildings.map((b) => ({ ...b, levels: b.levels.map((l) => (l.id !== levelId ? l : { ...l, versions: l.versions.filter((v) => v.drawingId !== drawingId) })) })) }))
+  },
+  addMember(id: string, m: Omit<Member, 'id'>) { edit(id, (p) => ({ ...p, members: [...p.members, { ...m, id: uid('m') }] })) },
+  removeMember(id: string, memberId: string) { edit(id, (p) => ({ ...p, members: p.members.filter((m) => m.id !== memberId) })) },
+  reset() { emit(seed()) },
+}

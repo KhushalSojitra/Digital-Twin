@@ -182,7 +182,7 @@ function Scrubber({ t, setT, total, path, marks }: { t: number; setT: (t: number
 /* ================================================================== Setup: walks = task list */
 
 /** Small icon (+ optional number) whose meaning shows on hover. Replaces text chips. */
-function Meta({ icon, label, value, color }: { icon: ReactNode; label: string; value?: ReactNode; color?: string }) {
+export function Meta({ icon, label, value, color }: { icon: ReactNode; label: string; value?: ReactNode; color?: string }) {
   return (
     <Tooltip title={label}>
       <Stack direction="row" spacing={0.5} tabIndex={0} aria-label={label} sx={(t) => ({ alignItems: 'center', height: 26, px: 0.75, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: alpha(color ?? t.palette.text.primary, 0.1), color: color ?? 'text.secondary', '& svg': { fontSize: 16 } })}>
@@ -225,13 +225,15 @@ function StatusFilters({ counts, value, onChange, todo }: { counts: Record<'todo
 
 const countWalks = (ws: Walk[]) => ({ processing: ws.filter((w) => inFilter(w, 'processing')).length, review: ws.filter((w) => w.status === 'review').length, published: ws.filter((w) => w.status === 'published').length })
 
-export function WalksSetup() {
-  const s = useWalks()
+export function WalksSetup({ scope, onNewDrawing, title = 'Walks' }: { scope?: string[]; onNewDrawing?: (id: string) => void; title?: string } = {}) {
+  const all0 = useWalks()
+  // Inside a project: only its drawings, their walks, and videos not yet used.
+  const s = scope ? { ...all0, drawings: all0.drawings.filter((d) => scope.includes(d.id)), walks: all0.walks.filter((w) => scope.includes(w.drawingId)) } : all0
   const [screen, setScreen] = useState<{ kind: 'list' } | { kind: 'new'; files?: string[] } | { kind: 'review'; id: string }>({ kind: 'list' })
   const [filter, setFilter] = useState<WalkFilter>('all')
   const [closed, setClosed] = usePreference<string[]>('tm.walk.closedDrawings', [], (v) => Array.isArray(v))
   useLocalFolder()
-  if (screen.kind === 'new') return <NewWalkWizard preset={screen.files} onDone={() => setScreen({ kind: 'list' })} />
+  if (screen.kind === 'new') return <NewWalkWizard preset={screen.files} scope={scope} onNewDrawing={onNewDrawing} onDone={() => setScreen({ kind: 'list' })} />
   if (screen.kind === 'review') {
     const w = s.walks.find((x) => x.id === screen.id)
     if (w) return <ReviewWalk walk={w} onDone={() => setScreen({ kind: 'list' })} onReprocess={() => { walkActions.reprocess(w.id); void submitLocalJob(w.id); setScreen({ kind: 'list' }) }} />
@@ -246,7 +248,7 @@ export function WalksSetup() {
   const toggle = (id: string) => setClosed(closed.includes(id) ? closed.filter((x) => x !== id) : [...closed, id])
   return (
     <TmCard
-      title={<Titled title="Walks" info="Walks grouped by drawing (one drawing = one floor or area). Each group shows its own counts; click a drawing to fold it. The coloured counts filter the list: click one to show only those, click again to show all. A walk is one site visit (one or more videos)." />}
+      title={<Titled title={title} info="Walks grouped by drawing (one drawing = one floor or area). Each group shows its own counts; click a drawing to fold it. The coloured counts filter the list: click one to show only those, click again to show all. A walk is one site visit (one or more videos)." />}
       actions={
         <>
           <StatusFilters todo counts={all} value={filter} onChange={setFilter} />
@@ -355,8 +357,9 @@ function WalkRow({ w, onReview }: { w: Walk; onReview: () => void }) {
 type MarkMode = 'start' | 'dir' | 'end' | 'known'
 const CAL_COLOR = '#FF6D00'
 
-function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string[] }) {
-  const s = useWalks()
+function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => void; preset?: string[]; scope?: string[]; onNewDrawing?: (id: string) => void }) {
+  const all0 = useWalks()
+  const s = scope ? { ...all0, drawings: all0.drawings.filter((d) => scope.includes(d.id)) } : all0
   const [drawingId, setDrawingId] = useState(s.drawings[0]?.id ?? '')
   const [picked, setPicked] = useState<string[]>(preset ?? [])
   const [uploading, setUploading] = useState(false)
@@ -434,7 +437,7 @@ function NewWalkWizard({ onDone, preset }: { onDone: () => void; preset?: string
   }
   const uploadDrawing = async (f: File) => {
     setUploading(true)
-    try { const id = walkActions.addDrawing(f.name.replace(/\.[^.]+$/, ''), await fileToPicture(f)); setDrawingId(id); setCropId(id) } finally { setUploading(false) }
+    try { const id = walkActions.addDrawing(f.name.replace(/\.[^.]+$/, ''), await fileToPicture(f)); onNewDrawing?.(id); setDrawingId(id); setCropId(id) } finally { setUploading(false) }
   }
   // Crop (Khushal 21 Dec): offered right after upload, and any time from the toolbar. Walks on the drawing move with it.
   const [cropId, setCropId] = useState<string | null>(null)

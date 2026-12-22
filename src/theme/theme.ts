@@ -85,8 +85,6 @@ function defaultBrand(mode: PaletteMode): Brand {
   const dark = mode === 'dark'
   const c = themeColors(mode)
   return {
-    name: 'OominiEye',
-    tagline: 'Digital Twin Solutions',
     radius: TOKENS.radius,
     iconButton: TOKENS.control.iconButton,
     layout: { sidebar: 232, sidebarMini: 68, appBar: 56 },

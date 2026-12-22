@@ -48,7 +48,7 @@ export function HowItWorksTab() {
             <Stack key={h} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Box sx={(th) => ({ flex: 1, height: '100%', p: 1.5, borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(th.palette.background.paper, 0.7) })}>
                 <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{h}</Typography>
-                <Typography variant="body2" color="text.secondary">{b}</Typography>
+                <Typography variant="body2" color="textSecondary">{b}</Typography>
               </Box>
               {i < steps.length - 1 && <ArrowForwardRoundedIcon sx={{ color: 'text.secondary', display: { xs: 'none', md: 'block' } }} />}
             </Stack>
@@ -113,9 +113,9 @@ export function CamerasTab() {
                 const on = !!s.recording[c.id]
                 return (
                   <TableRow key={c.id} hover>
-                    <TableCell><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{c.id} · {c.name}</Typography><Typography variant="caption" color="text.secondary">{c.site}</Typography></TableCell>
+                    <TableCell><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{c.id} · {c.name}</Typography><Typography variant="caption" color="textSecondary">{c.site}</Typography></TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>rtsp://{c.ip}/360</TableCell>
-                    <TableCell>{c.northOffset}° <Typography component="span" variant="caption" color="text.secondary">(set once)</Typography></TableCell>
+                    <TableCell>{c.northOffset}° <Typography component="span" variant="caption" color="textSecondary">(set once)</Typography></TableCell>
                     <TableCell>{rows.length}</TableCell>
                     <TableCell>{t(rows.at(-1)?.at ?? '—')}</TableCell>
                     <TableCell>{on ? <StatusChip label={`Recording every ${INTERVAL_MINUTES} min`} color={S.danger} /> : <NeutralChip label="Stopped" />}</TableCell>
@@ -185,7 +185,7 @@ export function TimelineTab() {
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <RecordingDatePicker value={date} onChange={setDate} days={days} />
         <StatusChip label={`${nav.camId} · ${nav.cam.name} · ${clips.length} clips this day`} color={S.success} dot={false} />
-        <Typography variant="caption" color="text.secondary">Move around the premise with the camera markers in the view or on the map. The time stays the same when you move.</Typography>
+        <Typography variant="caption" color="textSecondary">Move around the premise with the camera markers in the view or on the map. The time stays the same when you move.</Typography>
       </Stack>
       <Box sx={{ position: 'relative' }}>
         {current ? (
@@ -237,7 +237,7 @@ export function FixedTimeLapseTab() {
     <Stack spacing={1.5}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <StatusChip label={`${nav.camId} · ${nav.cam.name} · one frame per day · ${list.length} days`} color={S.info} dot={false} />
-        <Typography variant="caption" color="text.secondary">Turn or zoom while it plays: every day keeps that view (567). Move to another camera and the date stays.</Typography>
+        <Typography variant="caption" color="textSecondary">Turn or zoom while it plays: every day keeps that view (567). Move to another camera and the date stays.</Typography>
       </Stack>
       <Box sx={{ position: 'relative' }}>
         {cap ? (
@@ -285,7 +285,7 @@ export function FixedCompareTab() {
   const listDays = list.map((c) => c.at.slice(0, 10))
   const pick = (value: string, set: (v: string) => void, label: string) => (
     <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <Typography variant="caption" color="textSecondary">{label}</Typography>
       <RecordingDatePicker title={label} value={list.find((c) => c.id === value)!.at.slice(0, 10)} days={listDays} onChange={(d) => set(list.find((c) => c.at.startsWith(d))!.id)} />
     </Stack>
   )
@@ -350,7 +350,7 @@ export function FixedPatrolTab() {
   if (open) return <PatrolPlayer patrol={open} onBack={() => setOpen(null)} />
   return (
     <TmCard
-      title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><span>Patrol list</span><Typography variant="caption" color="text.secondary">{shown.length} of {patrols.length} patrols</Typography></Stack>}
+      title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><span>Patrol list</span><Typography variant="caption" color="textSecondary">{shown.length} of {patrols.length} patrols</Typography></Stack>}
       actions={<Seg label="Period" value={range} onChange={setRange} options={[{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: 'all', label: 'All' }]} />}
       bodySx={{ p: 0 }}
     >
@@ -457,7 +457,7 @@ export function PatrolRouteCard() {
       </Box>
       <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
         {route.map((id, n) => <NeutralChip key={id} label={`${n + 1}. ${id}`} />)}
-        {route.length > 0 && <Typography variant="caption" color="text.secondary">→ back to {route[0]}</Typography>}
+        {route.length > 0 && <Typography variant="caption" color="textSecondary">→ back to {route[0]}</Typography>}
       </Stack>
       <Note>{draft ? `Click the cameras on the map in patrol order (${draft.length} of ${TM_CAMERAS.length}). It saves when every camera is in the route.` : 'Auto route starts at C1 and always goes to the nearest camera not yet visited, then closes the loop. Every daily patrol uses this route.'}</Note>
     </TmCard>

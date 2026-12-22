@@ -236,7 +236,7 @@ export function SiteSetup() {
                 <TextField label="MediaMTX server address" size="small" placeholder="rtsp://server:8554/cam1" value={c.mediamtx ?? ''} onChange={(e) => tmActions.updateCamera(c.id, { mediamtx: e.target.value })} />
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <IconBtn label="Test connection" disabled={!c.rtsp || !c.mediamtx || tested[c.id] === 'testing'} onClick={() => test(c.id)}><WifiTetheringRoundedIcon /></IconBtn>
-                  {tested[c.id] === 'ok' ? <StatusChip label="Streaming" color={S.success} /> : tested[c.id] === 'testing' ? <NeutralChip label="Testing…" /> : <Typography variant="caption" color="text.secondary">Not tested</Typography>}
+                  {tested[c.id] === 'ok' ? <StatusChip label="Streaming" color={S.success} /> : tested[c.id] === 'testing' ? <NeutralChip label="Testing…" /> : <Typography variant="caption" color="textSecondary">Not tested</Typography>}
                 </Stack>
               </Titled>
               <Titled title="Position" info="Where the camera is on the drawing, and which way its front points (blue arrow). Set once at installation.">
@@ -275,7 +275,7 @@ export function SiteSetup() {
                   </Stack>
                 )}
                 {c.rec?.type === 'manual' && <Button variant="outlined" color="error" startIcon={<FiberManualRecordRoundedIcon />} onClick={() => tmActions.captureNow(c.id)} sx={{ alignSelf: 'flex-start' }}>Record now</Button>}
-                {c.rec?.type === 'continuous' && <Typography variant="caption" color="text.secondary">Needs the most storage. How long recordings are kept: to be decided.</Typography>}
+                {c.rec?.type === 'continuous' && <Typography variant="caption" color="textSecondary">Needs the most storage. How long recordings are kept: to be decided.</Typography>}
               </Titled>
             </Stack>
           )}
@@ -296,7 +296,7 @@ export function PatrolSetup() {
       title={<Titled title={`Patrols (${s.patrols.length})`} info="A patrol is one camera stepping through saved views (e.g. Gate, Crane, Store). Because the camera never moves, a saved view shows the same spot on every date. Note: Sir's videos use 'patrol' for several cameras; to confirm." />}
       actions={<Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setEdit('new')}>New patrol</Button>}
     >
-      {s.patrols.length === 0 && <Typography color="text.secondary">No patrols yet. Press New patrol.</Typography>}
+      {s.patrols.length === 0 && <Typography color="textSecondary">No patrols yet. Press New patrol.</Typography>}
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gridAutoRows: '1fr', gap: 1.5 }}>
         {s.patrols.map((p) => (
           <Box key={p.id} sx={(t) => ({ border: 1, borderColor: 'divider', borderRadius: `${TOKENS.radius.lg}px`, p: 1.25, bgcolor: alpha(t.palette.background.paper, 0.6), height: 230, overflow: 'hidden', display: 'flex', flexDirection: 'column' })}>
@@ -571,7 +571,7 @@ function TourWizard({ id, onDone }: { id?: string; onDone: () => void }) {
                     <IconBtn label="Move down" disabled={i === route.length - 1} onClick={() => move(i, 1)}><ArrowDownwardRoundedIcon fontSize="small" /></IconBtn>
                   </Stack>
                 ))}
-                {!clicking && route.length > 1 && <Typography variant="caption" color="text.secondary">then back to {route[0]}</Typography>}
+                {!clicking && route.length > 1 && <Typography variant="caption" color="textSecondary">then back to {route[0]}</Typography>}
               </Stack>
             </Stack>
           ),
@@ -597,7 +597,7 @@ function TourWizard({ id, onDone }: { id?: string; onDone: () => void }) {
                     const n = presetsFor(s, x).length
                     return <Chip key={x} size="small" icon={n ? <CheckCircleRoundedIcon /> : <ThreeSixtyRoundedIcon />} color={n ? 'success' : 'default'} label={n ? `${x}: ${n} saved views` : `${x}: full turn`} />
                   })}
-                  {withViews.length === 0 && <Typography variant="caption" color="text.secondary">No camera on this route has saved views yet. Add them under Patrols.</Typography>}
+                  {withViews.length === 0 && <Typography variant="caption" color="textSecondary">No camera on this route has saved views yet. Add them under Patrols.</Typography>}
                 </Stack>
               )}
             </Stack>
@@ -636,31 +636,31 @@ export function HighlightsSetup() {
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
           <Box sx={(t) => ({ px: 2, py: 1, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.primary.main, 0.08), textAlign: 'center' })}>
             <Typography variant="h5">14 h</Typography>
-            <Typography variant="caption" color="text.secondary">one day</Typography>
+            <Typography variant="caption" color="textSecondary">one day</Typography>
           </Box>
           <MovieFilterOutlinedIcon color="action" />
           <Box sx={(t) => ({ px: 2, py: 1, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.primary.main, 0.16), textAlign: 'center' })}>
             <Typography variant="h5">{h.daySeconds} s</Typography>
-            <Typography variant="caption" color="text.secondary">highlight</Typography>
+            <Typography variant="caption" color="textSecondary">highlight</Typography>
           </Box>
         </Stack>
         <Slider aria-label="Highlight length for one day" value={h.daySeconds} min={10} max={180} step={5} onChange={(_, v) => tmActions.setHighlight({ ...h, daySeconds: v as number })} />
-        <Typography variant="caption" color="text.secondary">About {Math.round((dayMinutes * 60) / h.daySeconds)}× faster than real time</Typography>
+        <Typography variant="caption" color="textSecondary">About {Math.round((dayMinutes * 60) / h.daySeconds)}× faster than real time</Typography>
       </TmCard>
       <TmCard sx={{ flex: '1 1 380px' }} title={<Titled title="Date range → highlight" info="For a range of days (e.g. a month), the highlight shows one picture per day. Set how long each day stays on screen." />}>
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
           <Box sx={(t) => ({ px: 2, py: 1, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.primary.main, 0.08), textAlign: 'center' })}>
             <Typography variant="h5">30 days</Typography>
-            <Typography variant="caption" color="text.secondary">example</Typography>
+            <Typography variant="caption" color="textSecondary">example</Typography>
           </Box>
           <MovieFilterOutlinedIcon color="action" />
           <Box sx={(t) => ({ px: 2, py: 1, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.primary.main, 0.16), textAlign: 'center' })}>
             <Typography variant="h5">{Math.round(30 * h.rangeSecondsPerDay)} s</Typography>
-            <Typography variant="caption" color="text.secondary">highlight</Typography>
+            <Typography variant="caption" color="textSecondary">highlight</Typography>
           </Box>
         </Stack>
         <Slider aria-label="Seconds per day" value={h.rangeSecondsPerDay} min={0.5} max={5} step={0.5} marks onChange={(_, v) => tmActions.setHighlight({ ...h, rangeSecondsPerDay: v as number })} />
-        <Typography variant="caption" color="text.secondary">{h.rangeSecondsPerDay} s per day</Typography>
+        <Typography variant="caption" color="textSecondary">{h.rangeSecondsPerDay} s per day</Typography>
       </TmCard>
     </Stack>
   )

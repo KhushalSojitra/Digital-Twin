@@ -217,13 +217,13 @@ export function CompareScreen() {
         <Stack direction="row" spacing={2} useFlexGap sx={(t) => ({ alignItems: 'center', flexWrap: 'wrap', p: 1, borderRadius: `${TOKENS.radius.md}px`, bgcolor: alpha(t.palette.primary.main, 0.06) })}>
           {dates.slice(1).map((_, k) => (
             <Stack key={k} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Typography variant="caption" color="text.secondary">Turn {label(k + 1)}</Typography>
+              <Typography variant="caption" color="textSecondary">Turn {label(k + 1)}</Typography>
               <Slider size="small" aria-label={`Turn ${label(k + 1)}`} min={-30} max={30} step={0.5} value={offsets[k + 1]} onChange={(_, v) => setOffsets((o) => o.map((x, j) => (j === k + 1 ? (v as number) : x)))} sx={{ width: 130 }} />
               <Typography variant="caption" sx={{ width: 40 }}>{offsets[k + 1]}°</Typography>
             </Stack>
           ))}
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Typography variant="caption" color="text.secondary">Fine zoom</Typography>
+            <Typography variant="caption" color="textSecondary">Fine zoom</Typography>
             <Slider size="small" aria-label="Fine zoom" min={FOV_RANGE[0]} max={FOV_RANGE[1]} step={0.1} value={main.fov} onChange={(_, v) => { setMain((m) => ({ ...m, fov: v as number })); setOwn((o) => o.map((x) => ({ ...x, fov: v as number }))) }} sx={{ width: 160 }} />
             <Typography variant="caption" sx={{ width: 44 }}>{main.fov.toFixed(1)}°</Typography>
           </Stack>
@@ -453,7 +453,7 @@ export function PatrolPlayScreen() {
   useEffect(() => { if (p && nav.camId !== p.cameraId) nav.setCamId(p.cameraId) }, [p, nav])
   const steps: Step[] = useMemo(() => (p ? p.presets.map((v) => ({ cam: p.cameraId, view: v })) : []), [p])
   const seq = useSequence(steps, nav, auto && playing, 8)
-  if (!p) return <TmCard title="Patrol"><Typography color="text.secondary">No patrols yet. Create one in Time Machine Setup → Patrols.</Typography></TmCard>
+  if (!p) return <TmCard title="Patrol"><Typography color="textSecondary">No patrols yet. Create one in Time Machine Setup → Patrols.</Typography></TmCard>
   const { clip, nearest } = clipAt(s, p.cameraId, `${day}T${time}`)
   const cur = clip ?? nearest
   const start = () => {
@@ -516,7 +516,7 @@ export function TourPlayScreen() {
     })
   }, [tour, covered, s])
   const seq = useSequence(steps, nav, auto && playing, tour?.turnSeconds ?? 8)
-  if (!tour) return <TmCard title="Tour"><Typography color="text.secondary">No tours yet. Create one in Time Machine Setup → Tours.</Typography></TmCard>
+  if (!tour) return <TmCard title="Tour"><Typography color="textSecondary">No tours yet. Create one in Time Machine Setup → Tours.</Typography></TmCard>
   const r = clipAt(s, nav.camId, at)
   const cur = r.clip ?? r.nearest
   const st = steps[seq.i]
@@ -573,7 +573,7 @@ export function HistoryScreen() {
   return (
     <TmCard title={<Titled title={`Inspection history (${s.runs.length})`} info="Every patrol or tour that was played: which recording time it showed and which cameras had no recording. This is the inspection record." />} bodySx={{ p: 0 }}>
       {s.runs.length === 0 ? (
-        <Box sx={{ p: 3 }}><Typography color="text.secondary">Nothing played yet. Play a patrol or a tour and it appears here.</Typography></Box>
+        <Box sx={{ p: 3 }}><Typography color="textSecondary">Nothing played yet. Play a patrol or a tour and it appears here.</Typography></Box>
       ) : (
         <Table size="small">
           <TableHead><TableRow>{['Played', 'Type', 'Name', 'Recording shown', 'Mode', 'Cameras', 'No recording'].map((h) => <TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead>

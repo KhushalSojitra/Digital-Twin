@@ -39,7 +39,9 @@ export default function App() {
               <TicketQueryProvider>
                 <BrowserRouter>
                   <Routes>
-                    <Route path="/login" element={<LoginPage />} />
+                    <Route element={<ThemeScope />}>
+                      <Route path="/login" element={<LoginPage />} />
+                    </Route>
                     <Route element={<RequireAuth />}>
                       <Route element={<ThemeScope />}>
                       <Route element={<AppShell />}>

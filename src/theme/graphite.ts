@@ -108,8 +108,6 @@ export function signatureGradient(hue: number) {
 function graphiteBrand(mode: PaletteMode): Brand {
   const c = themeColors(mode)
   return {
-    name: T.appName,
-    tagline: T.appTagline,
     radius: TOKENS.radius,
     iconButton: TOKENS.control.iconButton,
     layout: TOKENS.layout,

@@ -104,7 +104,7 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
       </Stack>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
         {shown.map((p) => <ProjectCard key={p.id} p={p} onOpen={() => onOpen(p.id)} />)}
-        {!shown.length && <Typography color="text.secondary" sx={{ py: 6, textAlign: 'center', gridColumn: '1 / -1' }}>No projects here.</Typography>}
+        {!shown.length && <Typography color="textSecondary" sx={{ py: 6, textAlign: 'center', gridColumn: '1 / -1' }}>No projects here.</Typography>}
       </Box>
       <NewProjectDialog open={newOpen} onClose={() => setNewOpen(false)} onCreated={(id) => { setNewOpen(false); onOpen(id) }} />
     </Stack>
@@ -178,7 +178,7 @@ function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose
           <TextField type="number" label="Floors per building" value={f.floors} onChange={set('floors')} />
           <TextField type="number" label="Basements" value={f.basements} onChange={set('basements')} />
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>Buildings and levels can be renamed, added or imported later; outside blocks (sports complex, parking) too.</Typography>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.5 }}>Buildings and levels can be renamed, added or imported later; outside blocks (sports complex, parking) too.</Typography>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
@@ -224,7 +224,7 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
   const p = useProjects().find((x) => x.id === id)
   const photoRef = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState(false)
-  if (!p) return <TmCard title="Project"><Typography color="text.secondary">This project no longer exists.</Typography><Button onClick={onBack} sx={{ mt: 1 }}>Back to projects</Button></TmCard>
+  if (!p) return <TmCard title="Project"><Typography color="textSecondary">This project no longer exists.</Typography><Button onClick={onBack} sx={{ mt: 1 }}>Back to projects</Button></TmCard>
   return (
     <Stack spacing={1.5}>
       <Box sx={{ position: 'relative' }}>
@@ -279,7 +279,7 @@ function Stat({ icon, label, value, sub, color }: { icon: ReactNode; label: stri
     <Box sx={(t) => ({ p: 2, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode) })}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', color: (t) => (color ? readable(color, t.palette.mode) : 'text.secondary'), '& svg': { fontSize: 18 } }}>{icon}<Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium }}>{label}</Typography></Stack>
       <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: TOKENS.size.title1, fontWeight: TOKENS.weight.display, mt: 0.5, color: (t) => (color ? readable(color, t.palette.mode) : 'text.primary') }}>{value}</Typography>
-      {sub && <Typography variant="caption" color="text.secondary">{sub}</Typography>}
+      {sub && <Typography variant="caption" color="textSecondary">{sub}</Typography>}
     </Box>
   )
 }
@@ -346,7 +346,7 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
         <Stack direction="row" spacing={1} sx={row()}>
           <WorkspacesOutlinedIcon color="primary" />
           <Typography variant="body1" sx={{ fontWeight: TOKENS.weight.medium }}>{p.name}</Typography>
-          <Typography variant="caption" color="text.secondary">{p.buildings.length} building{p.buildings.length === 1 ? '' : 's'} · {allLevels(p).length} levels</Typography>
+          <Typography variant="caption" color="textSecondary">{p.buildings.length} building{p.buildings.length === 1 ? '' : 's'} · {allLevels(p).length} levels</Typography>
         </Stack>
         {p.buildings.map((b, bi) => {
           const isOpen = !closed.includes(b.id)
@@ -417,7 +417,7 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
         ))}
       </Menu>
       {p.unassigned.length > 0 && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>{p.unassigned.length} drawing{p.unassigned.length > 1 ? 's' : ''} not placed on a level yet: use the attach icon on a level.</Typography>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>{p.unassigned.length} drawing{p.unassigned.length > 1 ? 's' : ''} not placed on a level yet: use the attach icon on a level.</Typography>
       )}
       <CompareVersions level={compare} byId={byId} onClose={() => setCompare(null)} />
       <AddBuildingDialog open={addB} onClose={() => setAddB(false)} onAdd={(n, levels, outside) => { projectActions.addBuilding(p.id, n, levels, outside); setAddB(false) }} />
@@ -465,7 +465,7 @@ function CompareVersions({ level, byId, onClose }: { level: Level | null; byId: 
                 <Chip size="small" label={`v${B?.version}`} sx={{ position: 'absolute', top: 8, right: 8 }} />
               </Box>
             )}
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Drag across the drawing to swipe between versions. Automatic marking of walls added and removed comes with vector drawings (DWG / vector PDF).</Typography>
+            <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>Drag across the drawing to swipe between versions. Automatic marking of walls added and removed comes with vector drawings (DWG / vector PDF).</Typography>
           </Box>
         </>
       )}
@@ -511,10 +511,10 @@ function Team({ p }: { p: Project }) {
               <Box sx={(t) => ({ width: 36, height: 36, borderRadius: '50%', display: 'grid', placeItems: 'center', fontWeight: TOKENS.weight.medium, bgcolor: alpha(t.palette.primary.main, 0.12), color: 'primary.main' })}>{m.name.split(' ').map((x) => x[0]).slice(0, 2).join('')}</Box>
               <Box sx={{ minWidth: 220 }}>
                 <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{m.name}</Typography>
-                <Typography variant="caption" color="text.secondary">{m.email} · {m.org}</Typography>
+                <Typography variant="caption" color="textSecondary">{m.email} · {m.org}</Typography>
               </Box>
               <Tooltip title={MEMBER_ROLES.find((r) => r.id === m.role)?.can ?? ''}><Chip size="small" label={m.role} color={m.role === 'External' ? 'warning' : 'default'} sx={{ fontWeight: TOKENS.weight.medium }} /></Tooltip>
-              <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>{m.scope}{m.until ? ` · until ${fmtDay(m.until)}` : ''}</Typography>
+              <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>{m.scope}{m.until ? ` · until ${fmtDay(m.until)}` : ''}</Typography>
               <IconBtn label="Remove access" disabled={m.role === 'Admin' && p.members.filter((x) => x.role === 'Admin').length === 1} onClick={() => projectActions.removeMember(p.id, m.id)}><DeleteOutlineRoundedIcon /></IconBtn>
             </Stack>
           ))}
@@ -525,7 +525,7 @@ function Team({ p }: { p: Project }) {
           {MEMBER_ROLES.map((r) => (
             <Box key={r.id} sx={(t) => ({ p: 1.5, borderRadius: `${TOKENS.radius.lg}px`, border: `1px solid ${t.palette.divider}` })}>
               <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{r.id}</Typography>
-              <Typography variant="caption" color="text.secondary">{r.can}</Typography>
+              <Typography variant="caption" color="textSecondary">{r.can}</Typography>
             </Box>
           ))}
         </Box>

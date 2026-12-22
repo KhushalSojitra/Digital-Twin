@@ -65,7 +65,7 @@ export function Seg<T extends string>({ value, onChange, options, label }: { val
 /** Small caption paragraph. */
 export function Note({ children }: { children: ReactNode }) {
   return (
-    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+    <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
       {children}
     </Typography>
   )

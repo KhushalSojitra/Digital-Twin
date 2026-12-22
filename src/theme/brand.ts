@@ -1,9 +1,12 @@
 import type { PaletteMode } from '@mui/material/styles'
 
+import file from './graphite.theme.json'
+
+/** The product (Khushal, 22 Dec 2026: Crystal Ball replaces OominiEye). OominiEye stays as the company in the footer. */
+export const PRODUCT = { name: file.snap.appName, tagline: file.snap.appTagline }
+
 /** What the shared shell and cards need to know about the look they are drawn in. Every theme carries one as `theme.brand`. */
 export interface Brand {
-  name: string
-  tagline: string
   radius: { md: number; lg: number }
   iconButton: number
   layout: { sidebar: number; sidebarMini: number; appBar: number }

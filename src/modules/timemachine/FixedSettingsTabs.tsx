@@ -55,7 +55,7 @@ export function FixedTab() {
           <ControlBar>
             <ToolIcon label="Previous clip" onClick={() => setMinute(snap(minute - interval))}><SkipPreviousRoundedIcon /></ToolIcon>
             <ToolIcon label="Next clip" onClick={() => setMinute(snap(minute + interval))}><SkipNextRoundedIcon /></ToolIcon>
-            <Typography variant="caption" color="text.secondary">Scrub the timeline below; it snaps to the nearest clip.</Typography>
+            <Typography variant="caption" color="textSecondary">Scrub the timeline below; it snaps to the nearest clip.</Typography>
           </ControlBar>
         </TmCard>
         <TmCard title="Cameras on this drawing" sx={{ flex: '1 1 300px', maxWidth: 380 }}>
@@ -74,7 +74,7 @@ export function FixedTab() {
           <Box key={c.id} sx={{ py: 0.5 }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
               <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, width: 36 }}>{c.id}</Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{c.name}</Typography>
+              <Typography variant="caption" color="textSecondary" sx={{ flex: 1 }}>{c.name}</Typography>
               {c.id === 'C2' ? <StatusChip label="2 h gap · 12:00–14:00" color={S.danger} /> : <StatusChip label={`${clips(c.id).length} clips`} color={S.success} />}
             </Stack>
             <Box
@@ -95,7 +95,7 @@ export function FixedTab() {
           </Box>
         ))}
         <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
-          {[7, 9, 11, 13, 15, 17, 19].map((h) => <Typography key={h} variant="caption" color="text.secondary">{hhmm(h * 60)}</Typography>)}
+          {[7, 9, 11, 13, 15, 17, 19].map((h) => <Typography key={h} variant="caption" color="textSecondary">{hhmm(h * 60)}</Typography>)}
         </Stack>
         <Slider aria-label="Time of day" min={START} max={END} step={interval} value={minute} onChange={(_, v) => setMinute(snap(v as number))} valueLabelDisplay="auto" valueLabelFormat={hhmm} />
         <Note>Phase 2 idea: an activity line under each bar showing how much the picture changed, to find "when did this happen" quickly. Light and rain can trigger it, so it only points; a person decides.</Note>
@@ -161,7 +161,7 @@ export function SettingsTab() {
     <Stack spacing={2.5}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Seg label="Settings level" value={level} onChange={setLevel} options={[{ value: 'global', label: 'Global' }, { value: 'menu', label: 'Left menu' }, { value: 'page', label: 'Page' }, { value: 'card', label: 'Card' }]} />
-        <Typography variant="caption" color="text.secondary">Nothing is hard-coded (969). Your own value always wins over the default and is saved to your account (49a).</Typography>
+        <Typography variant="caption" color="textSecondary">Nothing is hard-coded (969). Your own value always wins over the default and is saved to your account (49a).</Typography>
       </Stack>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0,1fr))' }, gap: 2.5, alignItems: 'start' }}>
         {GROUPS.map((g) => (

@@ -32,14 +32,14 @@ export function AiButton({ where, suggestions }: { where: string; suggestions: s
           <Box sx={{ width: 32, height: 32, borderRadius: `${TOKENS.radius.lg}px`, display: 'grid', placeItems: 'center', color: 'primary.contrastText', bgcolor: 'primary.main' }}><AutoAwesomeRoundedIcon fontSize="small" /></Box>
           <Box sx={{ flex: 1 }}>
             <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium, lineHeight: 1.2 }}>Ask Time Machine</Typography>
-            <Typography variant="caption" color="text.secondary">{where}</Typography>
+            <Typography variant="caption" color="textSecondary">{where}</Typography>
           </Box>
           <IconButton aria-label="Close" sx={closeButtonSx} onClick={() => setOpen(false)}><CloseRoundedIcon /></IconButton>
         </Stack>
         <Box sx={{ flex: 1, overflow: 'auto', px: 2, py: 1 }}>
           {chat.length === 0 && (
             <Stack spacing={1}>
-              <Typography variant="body2" color="text.secondary">Ask in plain words. For example:</Typography>
+              <Typography variant="body2" color="textSecondary">Ask in plain words. For example:</Typography>
               {suggestions.map((s) => <Chip key={s} label={s} onClick={() => ask(s)} variant="outlined" sx={{ justifyContent: 'flex-start', height: 'auto', py: 0.75, '& .MuiChip-label': { whiteSpace: 'normal' } }} />)}
             </Stack>
           )}

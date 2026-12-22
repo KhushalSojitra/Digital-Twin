@@ -14,13 +14,19 @@ import { useProjects } from './projectData'
 import { RecordingSearch } from './RecordingSearch'
 import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined'
 
-function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, children }: { title: string; icon: ReactElement; kind?: string; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; settings: 'processing' | 'viewing'; children: ReactNode }) {
+/** The feature's own line; the product's line is in the header. */
+const TAGLINE = 'Step back into any day on site'
+
+function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, tagline, children }: { title: string; tagline?: string; icon: ReactElement; kind?: string; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; settings: 'processing' | 'viewing'; children: ReactNode }) {
   const current = tabs.find((t) => t.value === tab) ?? tabs[0]
   const [settingsOpen, setSettingsOpen] = useState(false)
   return (
     <Box sx={{ height: '100%', overflow: 'auto', px: { xs: 1.5, md: 2.5 }, py: { xs: 1, md: 1.5 } }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-        <PageHeader icon={icon} trail={[title, current.label]} pageIcon={current.icon} />
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', minWidth: 0 }}>
+          <PageHeader icon={icon} trail={[title, current.label]} pageIcon={current.icon} />
+          {tagline && <Typography color="textSecondary" noWrap sx={{ display: { xs: 'none', md: 'block' } }}>{tagline}</Typography>}
+        </Stack>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Tooltip title="Settings">
             <IconButton aria-label="Settings" onClick={() => setSettingsOpen(true)}><SettingsOutlinedIcon /></IconButton>
@@ -53,7 +59,7 @@ const isViewTab = (v: ViewTab) => VIEW_TABS.some((t) => t.value === v)
 export default function TimeMachine() {
   const [tab, setTab] = usePreference<ViewTab>('tm.walk.view.tab2', 'walkthrough', isViewTab)
   return (
-    <Shell title="Time Machine" icon={<HistoryRoundedIcon />} kind="Monitoring" settings="viewing" tabs={VIEW_TABS} tab={tab} setTab={setTab}>
+    <Shell title="Time Machine" tagline={TAGLINE} icon={<HistoryRoundedIcon />} kind="Monitoring" settings="viewing" tabs={VIEW_TABS} tab={tab} setTab={setTab}>
       {tab === 'walkthrough' && <RecordingSearch />}
     </Shell>
   )

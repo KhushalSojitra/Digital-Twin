@@ -28,7 +28,9 @@ import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded'
 import ArrowForwardIosRoundedIcon from '@mui/icons-material/ArrowForwardIosRounded'
 import { useAuth } from '../auth/AuthContext'
 import { DEMO_ACCOUNTS } from '../auth/users'
-import { Wordmark } from '../components/Logo'
+import { TOKENS, cardShadow } from '../theme/graphite'
+import { PRODUCT } from '../theme/brand'
+import { LogoMark, Wordmark } from '../components/Logo'
 import { useThemeMode } from '../theme/ThemeModeContext'
 import { initials } from '../utils/format'
 
@@ -71,19 +73,9 @@ export default function LoginPage() {
   }
 
   return (
-    <Box
-      sx={(t) => ({
-        minHeight: '100%',
-        display: 'grid',
-        placeItems: 'center',
-        p: 2,
-        position: 'relative',
-        background:
-          t.palette.mode === 'dark'
-            ? 'radial-gradient(1200px 600px at 10% -10%, rgba(10,132,255,0.22), transparent 60%), radial-gradient(900px 500px at 110% 110%, rgba(94,92,230,0.22), transparent 60%), #0B0D12'
-            : 'radial-gradient(1200px 600px at 10% -10%, rgba(0,122,255,0.16), transparent 60%), radial-gradient(900px 500px at 110% 110%, rgba(94,92,230,0.14), transparent 60%), #F2F2F7',
-      })}
-    >
+    <Box sx={{ minHeight: '100%', display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, color: 'text.primary' }}>
+      <BrandPanel />
+      <Box sx={{ display: 'grid', placeItems: 'center', p: 2, pb: 6, position: 'relative', bgcolor: 'background.default' }}>
       <Tooltip title={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
         <IconButton onClick={toggleMode} sx={{ position: 'absolute', top: 16, right: 16 }}>
           {mode === 'dark' ? <LightModeRoundedIcon /> : <DarkModeRoundedIcon />}
@@ -96,29 +88,27 @@ export default function LoginPage() {
           width: '100%',
           maxWidth: 420,
           p: { xs: 3, sm: 4 },
-          borderRadius: '24px',
-          border: `1px solid ${t.palette.divider}`,
-          backdropFilter: 'saturate(180%) blur(24px)',
-          backgroundColor: t.palette.mode === 'dark' ? 'rgba(22,26,34,0.78)' : 'rgba(255,255,255,0.78)',
-          boxShadow: t.palette.mode === 'dark' ? '0 30px 80px rgba(0,0,0,0.55)' : '0 30px 80px rgba(28,28,30,0.14)',
+          borderRadius: `${TOKENS.radius.lg}px`,
+          boxShadow: cardShadow(t.palette.mode),
         })}
       >
         <Stack spacing={3}>
           <Stack spacing={2} sx={{ alignItems: 'center', textAlign: 'center' }}>
-            <Wordmark />
+            {/* The brand is on the left panel; on a small screen that panel is hidden. */}
+            <Box sx={{ display: { md: 'none' } }}><Wordmark /></Box>
             <Box>
               <Typography variant="h5">{addingAccount ? 'Add another account' : 'Sign in'}</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                 {addingAccount
                   ? 'Sign in with a second set of credentials. You can switch between accounts at any time.'
-                  : 'Use your OominiEye operator credentials to access the command center.'}
+                  : `Use your ${PRODUCT.name} account.`}
               </Typography>
             </Box>
           </Stack>
 
           {sessions.length > 0 && !addingAccount && (
             <>
-              <List disablePadding sx={{ borderRadius: '14px', overflow: 'hidden', bgcolor: 'action.hover' }}>
+              <List disablePadding sx={{ borderRadius: `${TOKENS.radius.md}px`, overflow: 'hidden', bgcolor: 'action.hover' }}>
                 {sessions.map((s) => (
                   <ListItemButton
                     key={s.user.id}
@@ -139,7 +129,7 @@ export default function LoginPage() {
                 ))}
               </List>
               <Divider>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                   or sign in with another account
                 </Typography>
               </Divider>
@@ -193,7 +183,7 @@ export default function LoginPage() {
                 }}
               />
               {error && (
-                <Alert severity="error" variant="filled" sx={{ borderRadius: '12px' }}>
+                <Alert severity="error" variant="filled" sx={{ borderRadius: `${TOKENS.radius.md}px` }}>
                   {error}
                 </Alert>
               )}
@@ -209,8 +199,8 @@ export default function LoginPage() {
           </Box>
 
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-              Demo accounts — tap to fill username
+            <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 1 }}>
+              Demo accounts: tap to fill username
             </Typography>
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               {DEMO_ACCOUNTS.map((a) => (
@@ -229,11 +219,32 @@ export default function LoginPage() {
 
       <Typography
         variant="caption"
-        color="text.secondary"
+        color="textSecondary"
         sx={{ position: 'absolute', bottom: 12, left: 0, right: 0, textAlign: 'center' }}
       >
         © 2026 OominiEye. All rights reserved.
       </Typography>
+      </Box>
+    </Box>
+  )
+}
+
+/** Left half of the split sign-in: brand colour with a floor plan and a walked path. */
+function BrandPanel() {
+  const { overlay, data, font, weight, size } = TOKENS
+  return (
+    <Box sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', justifyContent: 'space-between', p: 6, bgcolor: TOKENS.light.primary, color: overlay.text }}>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+        <LogoMark size={36} />
+        <Typography sx={{ fontFamily: font.heading, fontSize: size.title2, fontWeight: weight.display }}>{PRODUCT.name}</Typography>
+      </Stack>
+      <Box component="svg" viewBox="0 0 480 300" aria-hidden sx={{ width: '100%', maxWidth: 560, alignSelf: 'center' }} fill="none">
+        <path d="M20 20H460V280H20ZM180 20V110M180 150V280M320 20V70M320 110V190M180 190H270M310 190H460M320 230V280" stroke={overlay.line} strokeWidth={3} />
+        <path d="M70 250V130H250V90H390V150H290V240H400" stroke={overlay.text} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 11" />
+        <circle cx={70} cy={250} r={8} fill={data.start} stroke={overlay.text} strokeWidth={3} />
+        <circle cx={400} cy={240} r={9} fill={data.path} stroke={overlay.text} strokeWidth={3} />
+      </Box>
+      <Typography sx={{ fontFamily: font.heading, fontSize: size.title1, fontWeight: weight.display }}>{PRODUCT.tagline}</Typography>
     </Box>
   )
 }

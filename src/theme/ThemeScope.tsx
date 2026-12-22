@@ -5,15 +5,17 @@ import { ThemeModeContext, useThemeMode } from './ThemeModeContext'
 import { DEFAULT_MODE, buildGraphite } from './graphite'
 import { buildTheme } from './theme'
 
+const GRAPHITE_PAGES = ['/login', '/time-machine']
 const KEY = 'oomnieye.theme.timemachine'
 
 /**
- * Time Machine screens (with the header and menu around them) use Graphite; every other screen keeps the
- * app's own theme. Time Machine remembers its own light / dark choice. To use Graphite everywhere, drop the path test.
+ * Sign-in and the Time Machine screens (with the header and menu around them) use Graphite; every other screen keeps the
+ * app's own theme. They remember their own light / dark choice. To use Graphite everywhere, drop the page list.
  */
 export default function ThemeScope() {
   const app = useThemeMode()
-  const scoped = useLocation().pathname.startsWith('/time-machine')
+  const { pathname } = useLocation()
+  const scoped = GRAPHITE_PAGES.some((p) => pathname.startsWith(p))
   const [own, setOwn] = useState<PaletteMode>(() => {
     const v = localStorage.getItem(KEY)
     return v === 'light' || v === 'dark' ? v : DEFAULT_MODE

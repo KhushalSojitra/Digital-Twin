@@ -292,7 +292,7 @@ export default function TicketingIntegrations() {
       <Dialog open={Boolean(pendingDelete)} onClose={() => setPendingDelete(null)} maxWidth="xs" fullWidth>
         <DialogTitle>Delete integration</DialogTitle>
         <DialogContent>
-          <Typography variant="body2">Delete {pendingDelete?.name}? Existing tickets stay in OominiEye.</Typography>
+          <Typography variant="body2">Delete {pendingDelete?.name}? Existing tickets stay in Crystal Ball.</Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setPendingDelete(null)}>Cancel</Button>

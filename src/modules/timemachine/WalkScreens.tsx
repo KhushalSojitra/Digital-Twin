@@ -266,7 +266,7 @@ export function WalksSetup({ scope, onNewDrawing, title = 'Walks' }: { scope?: s
     >
       {filter === 'todo' ? (
         <Stack spacing={0.5}>
-          {todoFiles.length === 0 && <Typography color="text.secondary" sx={{ p: 2 }}>—</Typography>}
+          {todoFiles.length === 0 && <Typography color="textSecondary" sx={{ p: 2 }}>—</Typography>}
           {todoFiles.map((f) => (
             <Stack key={f.id} direction="row" spacing={1.5} sx={(t) => ({ alignItems: 'center', p: 1.25, minHeight: 56, borderRadius: `${TOKENS.radius.md}px`, '&:hover': { bgcolor: alpha(t.palette.primary.main, 0.04) } })}>
               <Box sx={{ width: 36, height: 36, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: alpha(S.info, 0.15), color: S.info }}><VideoFileOutlinedIcon fontSize="small" /></Box>
@@ -280,7 +280,7 @@ export function WalksSetup({ scope, onNewDrawing, title = 'Walks' }: { scope?: s
         </Stack>
       ) : (
         <Stack spacing={1}>
-          {groups.length === 0 && <Typography color="text.secondary" sx={{ p: 2 }}>No walks yet. Press +.</Typography>}
+          {groups.length === 0 && <Typography color="textSecondary" sx={{ p: 2 }}>No walks yet. Press +.</Typography>}
           {groups.map(({ d, walks }) => {
             const open = !closed.includes(d.id)
             const shown = walks.filter((w) => inFilter(w, filter))
@@ -518,7 +518,7 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
                 <IconBtn label="Video folder settings" onClick={() => setFolderOpen(true)}><SettingsOutlinedIcon /></IconBtn>
                 <VideoFolderDialog key={String(folderOpen)} open={folderOpen} onClose={() => setFolderOpen(false)} />
               </Stack>
-              {listed.length === 0 && <Typography color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>—</Typography>}
+              {listed.length === 0 && <Typography color="textSecondary" sx={{ p: 2, textAlign: 'center' }}>—</Typography>}
               {listed.map(({ f, st }) => {
                 const on = picked.includes(f.id)
                 const oldWalk = f.walkId ? s.walks.find((w) => w.id === f.walkId) : undefined
@@ -740,7 +740,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
               <WarningAmberRoundedIcon sx={{ color: issue.to - issue.from > 8 ? S.danger : S.warning }} />
               <Typography variant="subtitle2">{fmtSec(issue.from)}–{fmtSec(issue.to)} · {issue.to - issue.from + 1} s</Typography>
             </Stack>
-            <Typography variant="body2" color="text.secondary">Position not sure here ({roomAt(issue.mid.x, issue.mid.y, drawing)?.name ?? 'between rooms'}): few details in the video, e.g. a dark stretch.</Typography>
+            <Typography variant="body2" color="textSecondary">Position not sure here ({roomAt(issue.mid.x, issue.mid.y, drawing)?.name ?? 'between rooms'}): few details in the video, e.g. a dark stretch.</Typography>
             <Stack direction="row" spacing={1}>
               <Button size="small" variant="outlined" startIcon={<PlayArrowRoundedIcon />} onClick={() => { setT(issue.mid.t); setPop(null) }}>Go there</Button>
               <Button size="small" variant="contained" color="info" startIcon={<AddLocationAltOutlinedIcon />} onClick={() => { setT(issue.mid.t); setAdding(true); setPop(null) }}>Add known point</Button>
@@ -795,7 +795,7 @@ function PhotoDialog({ walk, id, path, drawing, onClose, onGo }: { walk: Walk; i
             <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium }}>{fmtSec(ph.t)} · {roomAt(q.x, q.y, drawing)?.name ?? '—'}</Typography>
             <InfoTip label="About: still photo">Taken with the camera remote while the walker stood still. A separate, sharper file than the video (72 MP). Use it for detail.</InfoTip>
             <Box sx={{ flex: 1 }} />
-            <Tooltip title={ph.name}><Typography variant="caption" color="text.secondary" noWrap sx={{ maxWidth: 260 }}>{ph.name}</Typography></Tooltip>
+            <Tooltip title={ph.name}><Typography variant="caption" color="textSecondary" noWrap sx={{ maxWidth: 260 }}>{ph.name}</Typography></Tooltip>
             <IconBtn label="Go to this moment in the walk" onClick={() => { onGo(ph.t); onClose() }}><PlayArrowRoundedIcon /></IconBtn>
             <IconBtn label="Close" onClick={onClose}><CloseRoundedIcon /></IconBtn>
           </Stack>
@@ -921,7 +921,7 @@ export function WalkthroughScreen({ scope, initialWalk, onBack }: { scope?: stri
   const live1 = useLocalPicture(walkFiles(walk), pk?.t ?? 0, walk?.frames?.[pk?.i ?? 0], walk?.id)
   const mq = other && pk ? matchAt(pk, path2, radius).q : undefined
   const live2 = useLocalPicture(walkFiles(other ?? undefined), mq?.t ?? 0, other?.frames?.[mq?.i ?? 0], other?.id)
-  if (!walk) return <TmCard title="Walkthrough"><Typography color="text.secondary">No published walks yet. Process and publish one in Time Machine Setup → Walks.</Typography></TmCard>
+  if (!walk) return <TmCard title="Walkthrough"><Typography color="textSecondary">No published walks yet. Process and publish one in Time Machine Setup → Walks.</Typography></TmCard>
   const drawing = s.drawings.find((d) => d.id === walk.drawingId) ?? s.drawings[0]
   const p = path[k]
   const truth = atSecond(p.t)
@@ -1120,17 +1120,17 @@ function WalkSummaryCard({ path, drawing, onClose }: { path: PathPoint[]; drawin
         ].map(([v, l]) => (
           <Box key={l} sx={(t) => ({ p: 1, borderRadius: `${TOKENS.radius.sm}px`, bgcolor: alpha(t.palette.primary.main, 0.06) })}>
             <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium, lineHeight: 1.1 }}>{v}</Typography>
-            <Typography variant="caption" color="text.secondary">{l}</Typography>
+            <Typography variant="caption" color="textSecondary">{l}</Typography>
           </Box>
         ))}
       </Box>
       {w.missed.length > 0 && (
         <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', mb: 1, alignItems: 'center' }}>
-          <Typography variant="caption" color="text.secondary">Not entered:</Typography>
+          <Typography variant="caption" color="textSecondary">Not entered:</Typography>
           {w.missed.map((m) => <Chip key={m} size="small" label={m} sx={{ bgcolor: alpha(S.danger, 0.12) }} />)}
         </Stack>
       )}
-      <Typography variant="caption" color="text.secondary">Time in each area</Typography>
+      <Typography variant="caption" color="textSecondary">Time in each area</Typography>
       <Stack spacing={0.5} sx={{ mt: 0.5 }}>
         {w.rooms.map((r) => (
           <Stack key={r.name} direction="row" spacing={1} sx={{ alignItems: 'center' }}>

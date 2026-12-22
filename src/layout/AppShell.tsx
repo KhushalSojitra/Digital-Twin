@@ -34,6 +34,7 @@ import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import { useAuth } from '../auth/AuthContext'
 import { useThemeMode } from '../theme/ThemeModeContext'
+import { PRODUCT } from '../theme/brand'
 import { LogoMark } from '../components/Logo'
 import CameraDropdown from './CameraDropdown'
 import { MODULES } from './modules'
@@ -180,9 +181,9 @@ export default function AppShell() {
           >
             <LogoMark size={26} />
             <Box sx={{ lineHeight: 1, textAlign: 'center' }}>
-              <Typography sx={{ fontSize: 20, fontWeight: 500, lineHeight: 1.1, color: '#FFFFFF' }}>{brand.name}</Typography>
+              <Typography sx={{ fontSize: 20, fontWeight: 500, lineHeight: 1.1, color: '#FFFFFF' }}>{PRODUCT.name}</Typography>
               <Typography sx={{ fontSize: 13, fontWeight: 300, letterSpacing: 0.4, color: 'rgba(255,255,255,0.86)' }}>
-                {brand.tagline}
+                {PRODUCT.tagline}
               </Typography>
             </Box>
           </Box>

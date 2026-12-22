@@ -71,7 +71,7 @@ export function OptionCard({ icon, title, text, selected, onClick, badge }: { ic
     >
       <Box sx={(t) => ({ width: 44, height: 44, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: selected ? t.palette.primary.main : alpha(t.palette.primary.main, 0.1), color: selected ? 'primary.contrastText' : 'primary.main', mb: 1.25, '& svg': { fontSize: 26 } })}>{icon}</Box>
       <Typography variant="subtitle2" sx={{ fontWeight: TOKENS.weight.medium }}>{title}</Typography>
-      {text && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>{text}</Typography>}
+      {text && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>{text}</Typography>}
       {badge && <Box sx={{ position: 'absolute', top: 10, right: 10, px: 1, borderRadius: `${TOKENS.radius.pill}px`, bgcolor: alpha(S.success, 0.15), color: (t) => readable(S.success, t.palette.mode), fontSize: TOKENS.size.caption, fontWeight: TOKENS.weight.medium }}>{badge}</Box>}
       {selected && <CheckRoundedIcon sx={{ position: 'absolute', bottom: 10, right: 10, color: 'primary.main' }} />}
     </Box>

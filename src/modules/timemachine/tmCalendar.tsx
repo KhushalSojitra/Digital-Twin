@@ -60,12 +60,12 @@ export function CalendarPopover({ anchor, onClose, value, days, onPick, title }:
           <IconButton size="small" aria-label="Previous month" onClick={() => shift(-1)}><ChevronLeftRoundedIcon /></IconButton>
           <Box sx={{ flex: 1, textAlign: 'center' }}>
             <Typography variant="subtitle2">{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Typography>
-            <Typography variant="caption" color="text.secondary">{inMonth} recorded {inMonth === 1 ? 'day' : 'days'}</Typography>
+            <Typography variant="caption" color="textSecondary">{inMonth} recorded {inMonth === 1 ? 'day' : 'days'}</Typography>
           </Box>
           <IconButton size="small" aria-label="Next month" onClick={() => shift(1)}><ChevronRightRoundedIcon /></IconButton>
         </Stack>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 0.5, textAlign: 'center' }}>
-          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, n) => <Typography key={n} variant="caption" color="text.secondary">{d}</Typography>)}
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, n) => <Typography key={n} variant="caption" color="textSecondary">{d}</Typography>)}
           {Array.from({ length: lead }, (_, n) => <span key={`b${n}`} />)}
           {Array.from({ length: count }, (_, n) => {
             const k = key(month.y, month.m, n + 1)
@@ -100,7 +100,7 @@ export function CalendarPopover({ anchor, onClose, value, days, onPick, title }:
         </Box>
         <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center' }}>
           <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: S.success }} />
-          <Typography variant="caption" color="text.secondary">Recorded · grey days have no recordings</Typography>
+          <Typography variant="caption" color="textSecondary">Recorded · grey days have no recordings</Typography>
         </Stack>
       </Popover>
   )

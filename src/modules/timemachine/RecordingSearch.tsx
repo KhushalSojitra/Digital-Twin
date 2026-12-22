@@ -98,7 +98,7 @@ export function RecordingSearch() {
         </TextField>
         <IconBtn label="Clear filters" onClick={() => { setPid('all'); setLid('all'); setCam('all'); setFrom(''); setTo('') }}><RestartAltRoundedIcon /></IconBtn>
         <Box sx={{ flex: 1 }} />
-        <Typography variant="body2" color="text.secondary">{results.length} walk{results.length === 1 ? '' : 's'} on {allDays} day{allDays === 1 ? '' : 's'}</Typography>
+        <Typography variant="body2" color="textSecondary">{results.length} walk{results.length === 1 ? '' : 's'} on {allDays} day{allDays === 1 ? '' : 's'}</Typography>
         <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => { if (v) { setView(v); setPerPage(v === 'grid' ? 12 : 25); setPage(0) } }}>
           <ToggleButton value="grid" aria-label="Cards"><Tooltip title="Cards"><GridViewRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
           <ToggleButton value="table" aria-label="Table"><Tooltip title="Table"><TableRowsRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
@@ -147,7 +147,7 @@ export function RecordingSearch() {
       )}
       {view === 'grid' && days.map((d) => (
         <Box key={d}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1, fontWeight: TOKENS.weight.medium }}>{fmtDay(d)}</Typography>
+          <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 1, fontWeight: TOKENS.weight.medium }}>{fmtDay(d)}</Typography>
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
             {shown.filter((w) => w.at.startsWith(d)).map((w) => {
               const pl = placeOf.get(w.drawingId)
@@ -165,7 +165,7 @@ export function RecordingSearch() {
                   </Box>
                   <Box sx={{ p: 1.25 }}>
                     <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }} noWrap>{pl?.p.name ?? 'No project'}</Typography>
-                    <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{pl?.l ? `${pl.b ? `${pl.b} · ` : ''}${pl.l.name}` : s.drawings.find((x) => x.id === w.drawingId)?.name ?? ''}</Typography>
+                    <Typography variant="caption" color="textSecondary" noWrap sx={{ display: 'block' }}>{pl?.l ? `${pl.b ? `${pl.b} · ` : ''}${pl.l.name}` : s.drawings.find((x) => x.id === w.drawingId)?.name ?? ''}</Typography>
                     <Stack direction="row" spacing={0.75} sx={{ mt: 1, flexWrap: 'wrap', rowGap: 0.5 }}>
                       <Meta icon={<VideocamOutlinedIcon />} label={cameraName(camOf(w))} value={cameraName(camOf(w))} />
                       {pl?.l && <Meta icon={<LayersOutlinedIcon />} label={`Drawing version ${pl.l.versions.find((v) => v.drawingId === w.drawingId)?.version ?? 1}`} value={`v${pl.l.versions.find((v) => v.drawingId === w.drawingId)?.version ?? 1}`} />}
@@ -186,7 +186,7 @@ export function RecordingSearch() {
       )}
       {!results.length && (
         <Tooltip title="Only published walks are listed; walks waiting for review are in Time Machine Setup">
-          <Typography color="text.secondary" sx={{ py: 8, textAlign: 'center' }}>No walks match these filters.</Typography>
+          <Typography color="textSecondary" sx={{ py: 8, textAlign: 'center' }}>No walks match these filters.</Typography>
         </Tooltip>
       )}
     </Stack>

@@ -60,6 +60,7 @@ import { usePreference } from '../../state/PreferencesContext'
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
+import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import { fileUrl } from './localFolder'
 import { CropDialog, cropImage, fitOf } from './cropDrawing'
@@ -855,11 +856,14 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
   )
 }
 
-export function WalkthroughScreen() {
+/** Link to one view: walk, second and direction (Sir: share a spot in a meeting). */
+const linkParams = () => { try { return new URLSearchParams(window.location.search) } catch { return new URLSearchParams() } }
+
+export function WalkthroughScreen({ scope }: { scope?: string[] } = {}) {
   const s = useWalks()
   useLocalFolder()
-  const published = useMemo(() => s.walks.filter((w) => w.status === 'published').sort((a, b) => a.at.localeCompare(b.at)), [s.walks])
-  const [wid, setWid] = useState(published.at(-1)?.id ?? '')
+  const published = useMemo(() => s.walks.filter((w) => w.status === 'published' && (!scope || scope.includes(w.drawingId))).sort((a, b) => a.at.localeCompare(b.at)), [s.walks, scope])
+  const [wid, setWid] = useState(() => { const q = linkParams().get('walk'); return q && published.some((w) => w.id === q) ? q : published.at(-1)?.id ?? '' })
   const walk = published.find((w) => w.id === wid) ?? published.at(-1)
   // Dates and compare stay on the same drawing (one floor); other floors are picked in the side panel.
   const sameDrawing = useMemo(() => published.filter((w) => w.drawingId === walk?.drawingId), [published, walk?.drawingId])
@@ -873,9 +877,9 @@ export function WalkthroughScreen() {
   const layers = useWalkLayers(walk, other?.id).filter((l) => published.some((w) => w.id === l.id))
   const path2 = useMemo(() => (other ? walkPath(other) : []), [other])
   const [radius] = useTmSetting('walk.radiusM', 0.5)
-  const [i, setI] = useState(0)
-  // Start looking the way the walker went.
-  const [view, setView] = useState<View>(() => ({ yaw: published.at(-1)?.local ? 180 : (published.at(-1) && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
+  const [i, setI] = useState(() => Number(linkParams().get('i')) || 0)
+  // Start looking the way the walker went (or the direction a shared link gives).
+  const [view, setView] = useState<View>(() => linkParams().get('yaw') ? { yaw: Number(linkParams().get('yaw')), pitch: Number(linkParams().get('pitch') ?? -12), fov: 75 } : ({ yaw: published.at(-1)?.local ? 180 : (published.at(-1) && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
   const [view2, setView2] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
   const [locked, setLocked] = useState(true)
   const [playing, setPlaying] = useState(false)
@@ -886,6 +890,7 @@ export function WalkthroughScreen() {
   const [showSummary, setShowSummary] = useState(false)
   const [measuring, setMeasuring] = useState(false)
   const [photo, setPhoto] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const [arrowSize] = useTmSetting('walk.arrowSize', 54)
   const [arrowOpacity] = useTmSetting('walk.arrowOpacity', 80)
   // Time-lapse (Sir, video 10): every walk on this drawing with a view within the same-spot radius of here.
@@ -955,6 +960,10 @@ export function WalkthroughScreen() {
         <Titled title="" info={`Street View on the drawing. Drag the picture to look around: the cone on the map turns with you. Arrows or a dot on the map move you. Press + to compare with another day (green dates have a walk): its path is drawn in blue and its view opens next to yours wherever it passed within ${radius} m of you. Elsewhere it stays hidden.`} />
         <Box sx={{ flex: 1 }} />
         {s.walks.some((w) => w.local) && <LocalFolderButton />}
+        <IconBtn label={copied ? 'Link copied: it opens this spot, date and direction' : 'Copy a link to this exact view (spot, date, direction)'} active={copied} onClick={() => {
+          const u = `${window.location.origin}${window.location.pathname}?walk=${walk.id}&i=${k}&yaw=${Math.round(view.yaw)}&pitch=${Math.round(view.pitch)}`
+          void navigator.clipboard?.writeText(u).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2500) })
+        }}><LinkRoundedIcon /></IconBtn>
         <IconBtn label="Time-lapse: this spot on every date" active={lapse} onClick={startLapse}><TimelapseRoundedIcon /></IconBtn>
         <IconBtn label="Walk summary: how much was walked and covered" active={showSummary} onClick={() => setShowSummary((x) => !x)}><InsightsRoundedIcon /></IconBtn>
         <IconBtn label={walk.calib ? 'Measure length and area (calibrated)' : 'Measure length and area (not calibrated: rough)'} active={measuring} onClick={() => { setMeasuring((x) => !x); setPlaying(false) }}><StraightenRoundedIcon /></IconBtn>

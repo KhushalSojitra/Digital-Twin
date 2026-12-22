@@ -88,7 +88,7 @@ function PhaseChip({ phase }: { phase: Phase }) {
 }
 
 /* ---------- ask in plain words (UI now; on-premises language model later) */
-function AskBar({ hint }: { hint: string }) {
+export function AskBar({ hint }: { hint: string }) {
   const [q, setQ] = useState('')
   const [asked, setAsked] = useState<string | null>(null)
   return (

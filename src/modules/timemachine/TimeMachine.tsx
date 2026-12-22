@@ -9,8 +9,10 @@ import type { ReactElement, ReactNode } from 'react'
 import { IconTabs, PageHeader, type IconTabItem } from '../../components/ui/figma'
 import { usePreference } from '../../state/PreferencesContext'
 import { WalkSettings, WalkthroughScreen } from './WalkScreens'
-import { ProjectPage, ProjectsHome, type PTab } from './ProjectScreens'
-import { useProjects } from './projectData'
+import { AskBar, ProjectPage, ProjectsHome, type PTab } from './ProjectScreens'
+import { allLevels, projectDrawingIds, useProjects } from './projectData'
+import { useWalks } from './walkData'
+import { MenuItem, TextField } from '@mui/material'
 import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined'
 
 function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, children }: { title: string; icon: ReactElement; kind?: string; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; settings: 'processing' | 'viewing'; children: ReactNode }) {
@@ -53,8 +55,37 @@ export default function TimeMachine() {
   const [tab, setTab] = usePreference<ViewTab>('tm.walk.view.tab2', 'walkthrough', isViewTab)
   return (
     <Shell title="Time Machine" icon={<HistoryRoundedIcon />} kind="Monitoring" settings="viewing" tabs={VIEW_TABS} tab={tab} setTab={setTab}>
-      {tab === 'walkthrough' && <WalkthroughScreen />}
+      {tab === 'walkthrough' && <ScopedWalkthrough />}
     </Shell>
+  )
+}
+
+/** Pick project → level, then walk through. Only projects and levels with published walks are offered. */
+function ScopedWalkthrough() {
+  const projects = useProjects()
+  const s = useWalks()
+  const pub = s.walks.filter((w) => w.status === 'published')
+  const withWalks = projects.filter((p) => pub.some((w) => projectDrawingIds(p).includes(w.drawingId)))
+  const [pid, setPid] = usePreference<string>('tm.view.project', '', (v) => typeof v === 'string')
+  const [lid, setLid] = usePreference<string>('tm.view.level', 'all', (v) => typeof v === 'string')
+  const p = withWalks.find((x) => x.id === pid) ?? withWalks[0]
+  const levels = p ? allLevels(p).filter(({ l }) => pub.some((w) => l.versions.some((v) => v.drawingId === w.drawingId))) : []
+  const lvl = levels.find(({ l }) => l.id === lid)
+  const scope = p ? (lvl ? lvl.l.versions.map((v) => v.drawingId) : projectDrawingIds(p)) : undefined
+  return (
+    <Stack spacing={1.5}>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+        <TextField select size="small" label="Project" value={p?.id ?? ''} onChange={(e) => { setPid(e.target.value); setLid('all') }} sx={{ minWidth: 220 }}>
+          {withWalks.map((x) => <MenuItem key={x.id} value={x.id}>{x.name} · {x.city}</MenuItem>)}
+        </TextField>
+        <TextField select size="small" label="Level" value={lvl ? lvl.l.id : 'all'} onChange={(e) => setLid(e.target.value)} sx={{ minWidth: 220 }}>
+          <MenuItem value="all">All levels</MenuItem>
+          {levels.map(({ b, l }) => <MenuItem key={l.id} value={l.id}>{p && p.buildings.length > 1 ? `${b.name} · ` : ''}{l.name}</MenuItem>)}
+        </TextField>
+        <Box sx={{ flex: 1 }}><AskBar hint="Ask: show this floor on 10 December and compare with two days before" /></Box>
+      </Stack>
+      {p ? <WalkthroughScreen key={`${p.id}-${lvl?.l.id ?? 'all'}`} scope={scope} /> : <WalkthroughScreen />}
+    </Stack>
   )
 }
 

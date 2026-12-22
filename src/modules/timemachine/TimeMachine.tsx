@@ -15,7 +15,7 @@ import { RecordingSearch } from './RecordingSearch'
 import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined'
 
 /** The feature's own line; the product's line is in the header. */
-const TAGLINE = 'Step back into any day on site'
+const TAGLINE = 'Every day of your site, one click away'
 
 function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, tagline, children }: { title: string; tagline?: string; icon: ReactElement; kind?: string; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; settings: 'processing' | 'viewing'; children: ReactNode }) {
   const current = tabs.find((t) => t.value === tab) ?? tabs[0]

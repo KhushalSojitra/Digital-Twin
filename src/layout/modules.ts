@@ -7,6 +7,9 @@ import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 
+/** The first page after sign-in (Khushal, 22 Dec 2026). */
+export const HOME = '/time-machine-setup'
+
 export interface ModuleDef {
   id: string
   label: string

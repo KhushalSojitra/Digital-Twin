@@ -1,23 +1,10 @@
-import { useId } from 'react'
 import { Box, Typography } from '@mui/material'
 import { PRODUCT } from '../theme/brand'
 
+/** The Crystal Ball emblem, cut out of the supplied logo picture. */
 export function LogoMark({ size = 36 }: { size?: number }) {
-  // Own id per logo: with a shared one, a hidden logo on the page made the visible one disappear.
-  const id = useId()
-  return (
-    <Box component="svg" viewBox="0 0 64 64" sx={{ width: size, height: size, display: 'block', flexShrink: 0 }} aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#5AC8FA" />
-          <stop offset="1" stopColor="#0A84FF" />
-        </linearGradient>
-      </defs>
-      <path d="M32 6 L54 18 L54 46 L32 58 L10 46 L10 18 Z" fill="none" stroke={`url(#${id})`} strokeWidth="4" strokeLinejoin="round" />
-      <path d="M14 32 C20 22 44 22 50 32 C44 42 20 42 14 32 Z" fill="none" stroke={`url(#${id})`} strokeWidth="3.5" />
-      <circle cx="32" cy="32" r="6" fill={`url(#${id})`} />
-    </Box>
-  )
+  const src = `${import.meta.env.BASE_URL}${size > 48 ? 'crystal-ball.webp' : 'crystal-ball-96.webp'}`
+  return <Box component="img" src={src} alt="" sx={{ width: size, height: size, display: 'block', flexShrink: 0 }} />
 }
 
 export function Wordmark({ compact = false }: { compact?: boolean }) {

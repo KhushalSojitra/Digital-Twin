@@ -79,6 +79,8 @@ export const TOKENS = {
     line: 'rgba(255,255,255,0.50)',
     text: '#FFFFFF',
     ok: '#A5D6A7',
+    info: '#81D4FA',
+    danger: '#EF9A9A',
     caution: '#FFCC80',
   },
 }

@@ -102,7 +102,7 @@ import {
 
 const S = TOKENS.status
 const SPLIT_H = 'max(380px, calc(100vh - 360px))'
-const VIEW_H = 'max(460px, calc(100vh - 215px))'
+const VIEW_H = 'max(400px, calc(100vh - 272px))'
 const REVIEW_H = 'max(420px, calc(100vh - 265px))'
 
 const STATUS: Record<WalkStatus, { label: string; color: string; icon: React.ReactElement }> = {

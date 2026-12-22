@@ -84,14 +84,14 @@ function ProgressHome() {
                 <>
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.75 }}>
                     <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: TOKENS.size.title1, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>done</Typography>
-                    {pr.behind.length > 0 ? <Tag color={S.warning}>{pr.behind.length} behind plan</Tag> : pr.planned !== null && pr.done > 0 && pr.done < 100 ? <Tag color={S.success}>On plan</Tag> : null}
+                    <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>done</Typography>
+                    {pr.behind.length > 0 ? <Tag color={S.warning}>{`${pr.behind.length} job${pr.behind.length === 1 ? '' : 's'} behind plan`}</Tag> : pr.planned !== null && pr.done > 0 && pr.done < 100 ? <Tag color={S.success}>On plan</Tag> : null}
                   </Stack>
                   <ProgressBar done={pr.done} planned={pr.planned} />
                   <Typography variant="body2" noWrap sx={{ mt: 1 }}>{pr.done === 100 ? 'All tracked work done' : pr.now.length ? `Now: ${pr.now.map(tradeLabel).join(', ')}` : pr.asOf ? 'Nothing in progress' : 'Work not started'}</Typography>
                   <Typography variant="caption" sx={{ color: (t) => (pr.asOf && ago(pr.asOf) > STALE && pr.done < 100 ? readable(S.warning, t.palette.mode) : 'text.secondary') }}>{pr.asOf ? `Last seen ${fmtDay(pr.asOf)}` : 'Not walked yet'}</Typography>
                 </>
-              ) : <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>Work is not tracked here yet.</Typography>}
+              ) : <Typography variant="body2" color="textSecondary" sx={{ py: 1 }}>Work is not tracked here yet.</Typography>}
             </Box>
           </Box>
         ))}
@@ -113,7 +113,7 @@ function ProjectProgress({ p }: { p: Project }) {
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <IconBtn label="All projects" onClick={() => goTo({ tab: 'progress' })}><ArrowBackRoundedIcon /></IconBtn>
         <Typography variant="h6">{p.name}</Typography>
-        <Typography variant="body2" color="text.secondary">{p.city}</Typography>
+        <Typography variant="body2" color="textSecondary">{p.city}</Typography>
         <Box sx={{ flex: 1 }} />
         <AiButton where={p.name} project={p.id} suggestions={['When did the electrical work start and finish?', 'What is behind plan?', 'What changed in the last two weeks?', 'Proof of tiling on the ground floor']} />
       </Stack>
@@ -128,8 +128,8 @@ function ProjectProgress({ p }: { p: Project }) {
             <Stack direction="row" spacing={3} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
               <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: 40, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
               <Box sx={{ flex: 1, minWidth: 220 }}><ProgressBar done={pr.done} planned={pr.planned} h={12} /></Box>
-              <Typography variant="body2" color="text.secondary">{[pr.planned !== null && `Plan today: ${pr.planned}%`, pr.asOf && `Last seen ${fmtDay(pr.asOf)}`].filter(Boolean).join(' · ')}</Typography>
-              {pr.behind.length > 0 && <Tag color={S.warning}>{pr.behind.length} behind plan</Tag>}
+              <Typography variant="body2" color="textSecondary">{[pr.planned !== null && `Plan today: ${pr.planned}%`, pr.asOf && `Last seen ${fmtDay(pr.asOf)}`].filter(Boolean).join(' · ')}</Typography>
+              {pr.behind.length > 0 && <Tag color={S.warning}>{`${pr.behind.length} job${pr.behind.length === 1 ? '' : 's'} behind plan`}</Tag>}
             </Stack>
           </TmCard>
           {suggested.length > 0 && (
@@ -140,7 +140,7 @@ function ProjectProgress({ p }: { p: Project }) {
                     <Box component="img" src={sightingPicture(it, s)} alt="" sx={{ width: 88, height: 55, objectFit: 'cover', borderRadius: `${TOKENS.radius.sm}px` }} />
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Typography variant="body2">{tradeLabel(it.trade)} {STAGE_LABEL[s.stage].toLowerCase()} in {s.room}, {itemPlace(it).level}?</Typography>
-                      <Typography variant="caption" color="text.secondary">{fmtDay(s.date)}{s.note ? ` · ${s.note}` : ''}</Typography>
+                      <Typography variant="caption" color="textSecondary">{fmtDay(s.date)}{s.note ? ` · ${s.note}` : ''}</Typography>
                     </Box>
                     <IconBtn label="Yes, count it" onClick={() => workActions.confirm(it.id, s.id)}><CheckRoundedIcon /></IconBtn>
                     <IconBtn label="No, remove it" onClick={() => workActions.removeSighting(it.id, s.id)}><CloseRoundedIcon /></IconBtn>
@@ -198,7 +198,7 @@ function SightingCard({ it, s, title, onClick, foot }: { it: WorkItem; s: Sighti
       <Box component={onClick ? 'button' : 'div'} onClick={onClick} sx={{ all: 'unset', display: 'block', cursor: onClick ? 'pointer' : 'default', width: '100%' }}>
         <Box component="img" src={sightingPicture(it, s)} alt={`${tradeLabel(it.trade)}, ${s.room}, ${STAGE_LABEL[s.stage]}`} sx={{ width: '100%', aspectRatio: '8 / 5', objectFit: 'cover', borderRadius: `${TOKENS.radius.lg}px`, display: 'block' }} />
         <Typography variant="body2" sx={{ mt: 0.5, fontWeight: TOKENS.weight.medium }}>{title}</Typography>
-        <Typography variant="caption" color="text.secondary">{fmtDay(s.date)} · {STAGE_LABEL[s.stage]}</Typography>
+        <Typography variant="caption" color="textSecondary">{fmtDay(s.date)} · {STAGE_LABEL[s.stage]}</Typography>
       </Box>
       {foot}
     </Box>
@@ -221,13 +221,13 @@ const walkExists = (id?: string) => !!id && getWalkState().walks.some((w) => w.i
 
 function Evidence({ it }: { it: WorkItem }) {
   const gs = groups(it)
-  if (!gs.length) return <Typography variant="body2" color="text.secondary">Never seen on a walk. Open a walk and use "Mark work seen here".</Typography>
+  if (!gs.length) return <Typography variant="body2" color="textSecondary">Never seen on a walk. Open a walk and use "Mark work seen here".</Typography>
   return (
     <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
       {gs.map(({ key, s, rooms }) => (
         <SightingCard key={key} it={it} s={s} title={roomsText(it, rooms)} foot={
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{s.note}</Typography>
+            <Typography variant="caption" color="textSecondary" sx={{ flex: 1 }}>{s.note}</Typography>
             <IconBtn label={walkExists(s.walkId) ? 'Open this spot in the walk' : 'The walk of this date is not in the demo'} disabled={!walkExists(s.walkId)} onClick={() => goTo({ tab: 'walkthrough', walk: { id: s.walkId!, i: s.i, yaw: s.yaw } })}><DirectionsWalkRoundedIcon /></IconBtn>
           </Stack>
         } />
@@ -276,7 +276,7 @@ export function WorkDialog() {
           <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box sx={{ flex: 1 }}>
               <Typography variant="h6">{tradeLabel(it.trade)} · {pl.level}</Typography>
-              <Typography variant="body2" color="text.secondary">{[pl.project, it.contractor || 'No contractor set', it.plannedStart && `planned ${fmtDay(it.plannedStart)} to ${fmtDay(it.plannedEnd)}`].filter(Boolean).join(' · ')}</Typography>
+              <Typography variant="body2" color="textSecondary">{[pl.project, it.contractor || 'No contractor set', it.plannedStart && `planned ${fmtDay(it.plannedStart)} to ${fmtDay(it.plannedEnd)}`].filter(Boolean).join(' · ')}</Typography>
             </Box>
             {isBehind(it) && <Tag color={S.warning}>Behind plan</Tag>}
             <IconBtn label="Contractor and planned dates" active={edit} onClick={() => setEdit(!edit)}><EditOutlinedIcon /></IconBtn>
@@ -364,7 +364,7 @@ function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
         <IconBtn label="All proof" onClick={() => goTo({ tab: 'proof' })}><ArrowBackRoundedIcon /></IconBtn>
         <Box sx={{ flex: 1, minWidth: 220 }}>
           <Typography variant="h6">{c.title}</Typography>
-          <Typography variant="body2" color="text.secondary">{[pl.project, pl.level, it.contractor, `raised by ${c.raisedBy} on ${fmtDay(c.date)}`].filter(Boolean).join(' · ')}</Typography>
+          <Typography variant="body2" color="textSecondary">{[pl.project, pl.level, it.contractor, `raised by ${c.raisedBy} on ${fmtDay(c.date)}`].filter(Boolean).join(' · ')}</Typography>
         </Box>
         <IconBtn label={copied ? 'Link copied' : 'Copy link (people with access can open it)'} active={copied} onClick={copy}><LinkRoundedIcon /></IconBtn>
         <IconBtn label="Delete this proof (the pictures stay)" onClick={async () => { if (await askConfirm('Delete this proof?', 'The pictures and the work record stay. Only this page and its decision are removed.', 'Delete')) { workActions.removeClaim(c.id); goTo({ tab: 'proof' }) } }}><DeleteOutlineRoundedIcon /></IconBtn>
@@ -386,7 +386,7 @@ function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
       <TmCard title="What this record cannot show">
         <Typography variant="body2">{gap ? `The longest time without a walk was ${gap.days} days, ${fmtDay(gap.from)} to ${fmtDay(gap.to)}. ` : ''}{all.length ? `Work after ${fmtDay(all.at(-1)!.date)} is not in the record. ` : ''}Pictures show that work was there, not that it was done well.</Typography>
         <Tooltip title="Made from the pictures, dates and decision. If anyone changes the evidence, this code changes. It does not prove the camera's clock was right.">
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, wordBreak: 'break-all' }}>Evidence fingerprint: {code}</Typography>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1, wordBreak: 'break-all' }}>Evidence fingerprint: {code}</Typography>
         </Tooltip>
       </TmCard>
       <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Decision</Typography><InfoTip label="About: decision">A person decides, never the system. The decision and the note go into the saved file.</InfoTip></Stack>}>

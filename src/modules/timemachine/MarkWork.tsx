@@ -43,7 +43,7 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src }: 
           {!place ? <Typography variant="body2">This drawing is not on a level yet. Attach it to a level in Time Machine Setup, then mark work.</Typography> : (
             <Stack spacing={2}>
               {thumb && <Box component="img" src={thumb} alt="The view being marked" sx={{ width: '100%', borderRadius: `${TOKENS.radius.lg}px`, display: 'block' }} />}
-              <Typography variant="body2" color="text.secondary">{place.project.name} · {place.level.name} · {fmtDay(date)}</Typography>
+              <Typography variant="body2" color="textSecondary">{place.project.name} · {place.level.name} · {fmtDay(date)}</Typography>
               <TextField select label="Work" value={trade} onChange={(e) => setTrade(e.target.value as TradeId)}>{TRADES.map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
               <TextField select label="Room" value={at} onChange={(e) => setWhere(e.target.value)}>{rooms.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}</TextField>
               <ToggleButtonGroup exclusive fullWidth size="small" value={stage} onChange={(_, v) => v && setStage(v)}>{(['none', 'active', 'done'] as Stage[]).map((x) => <ToggleButton key={x} value={x}>{STAGE_LABEL[x]}</ToggleButton>)}</ToggleButtonGroup>

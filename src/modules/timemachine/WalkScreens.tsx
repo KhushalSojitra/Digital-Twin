@@ -39,7 +39,7 @@ import StraightenRoundedIcon from '@mui/icons-material/StraightenRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { GLASS } from './tmPremise'
 import { IconBtn, Titled, Wizard } from './tmWizard'
-import { fileToPicture } from './SetupScreens'
+import { baseName, readDrawings, sheetPicture, sheetsOf, type Sheet } from './drawingFiles'
 import { COMPARE_COLOR, MapLegend, WalkMap } from './WalkMap'
 import { CalendarPopover, RecordingDatePicker } from './tmCalendar'
 import TimelapseRoundedIcon from '@mui/icons-material/TimelapseRounded'
@@ -441,7 +441,15 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
   }
   const uploadDrawing = async (f: File) => {
     setUploading(true)
-    try { const id = walkActions.addDrawing(f.name.replace(/\.[^.]+$/, ''), await fileToPicture(f)); onNewDrawing?.(id); setDrawingId(id); setCropId(id) } finally { setUploading(false) }
+    try {
+      // Every page and plan of the file becomes a drawing in the list; the first is selected.
+      const sheets: Sheet[] = []
+      await readDrawings([f], (x) => sheets.push(...sheetsOf(x).filter((y) => y.plan)), () => undefined)
+      const ids: string[] = []
+      for (const x of sheets) { const id = await walkActions.saveDrawing(x.title ?? (x.page > 1 ? `${baseName(f)}, page ${x.page}` : baseName(f)), await sheetPicture(x)); onNewDrawing?.(id); ids.push(id) }
+      if (ids[0]) setDrawingId(ids[0])
+      if (ids.length === 1 && !sheets[0].box) setCropId(ids[0])
+    } finally { setUploading(false) }
   }
   // Crop (Khushal 21 Dec): offered right after upload, and any time from the toolbar. Walks on the drawing move with it.
   const [cropId, setCropId] = useState<string | null>(null)

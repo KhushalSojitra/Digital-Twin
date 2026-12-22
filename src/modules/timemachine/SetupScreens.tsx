@@ -72,9 +72,9 @@ export function presetsFor(s: State, cameraId: string): TmPreset[] {
 const SITE_H = 'max(480px, calc(100vh - 250px))'
 
 /** Turns an uploaded file into a picture we can draw cameras on: images are scaled down, PDFs show page 1. */
-export async function fileToPicture(file: File): Promise<string> {
+export async function fileToPicture(file: File, long = 2000): Promise<string> {
   const toCanvas = (w: number, h: number) => {
-    const k = Math.min(1, 2000 / Math.max(w, h))
+    const k = Math.min(1, long / Math.max(w, h))
     const c = document.createElement('canvas')
     c.width = Math.round(w * k)
     c.height = Math.round(h * k)

@@ -310,7 +310,7 @@ export function WalkMap({
             </g>
           )}
         </g>
-        {!view3d && (
+        {!view3d && !drawing.src && (
           <g transform={`translate(${vb.x + vb.w * 0.96} ${vb.y + vb.h * 0.1}) scale(${vb.w / 1000})`} fill={ink} fillOpacity={0.7}>
             <path d="M0 -24 L9 8 L0 2 L-9 8 Z" />
             <text y={28} textAnchor="middle" fontSize={18} fontWeight={TOKENS.weight.medium}>N</text>

@@ -19,11 +19,16 @@ import { AiButton } from './aiAssistant'
 import { Signature } from './projectLook'
 import { useProjects, type Project } from './projectData'
 import { getWalkState } from './walkData'
+import { SitePhotos } from './SitePhotos'
+import { IconTabs, type IconTabItem } from '../../components/ui/figma'
+import DonutLargeRoundedIcon from '@mui/icons-material/DonutLargeRounded'
+import TableRowsRoundedIcon from '@mui/icons-material/TableRowsRounded'
+import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined'
 import { closeItem, goTo, openItem, useNav } from './workNav'
 import { fingerprint, saveProof, sightingPicture } from './proofFile'
 import {
-  counted, finding, fmtDay, isBehind, itemPlace, itemShare, itemStage, longestGap, projectProgress, roomSightings, roomState, STAGE_LABEL, today, TRADES, tradeLabel,
-  useWork, VERDICT_LABEL, workActions, type Claim, type Sighting, type Stage, type Verdict, type WorkItem,
+  counted, finding, fmtDay, isBehind, itemPlace, itemShare, itemStage, levelProgress, longestGap, projectProgress, roomSightings, roomState, STAGE_LABEL, today, TRADES, tradeLabel,
+  useWork, VERDICT_LABEL, workActions, type Claim, type LevelProgress, type Sighting, type Stage, type Verdict, type WorkItem,
 } from './workData'
 
 const S = TOKENS.status
@@ -100,13 +105,69 @@ function ProgressHome() {
   )
 }
 
-/** One project: trades across, levels down. A cell opens the timeline of that work. */
+type ProgressView = 'work' | 'levels' | 'photos'
+const PROGRESS_TABS: IconTabItem<ProgressView>[] = [
+  { value: 'work', label: 'Work so far', icon: <DonutLargeRoundedIcon /> },
+  { value: 'levels', label: 'By level', icon: <TableRowsRoundedIcon /> },
+  { value: 'photos', label: 'Seen on site', icon: <PhotoLibraryOutlinedIcon /> },
+]
+
+const FLOOR_TEXT: Record<Stage, string> = { done: 'Completed', active: 'In progress', none: 'Not started' }
+/** Which floors are finished, which are not, and what is left on each. */
+function Floors({ p, items }: { p: Project; items: WorkItem[] }) {
+  const [only, setOnly] = useState<Stage | null>(null)
+  const every = levelProgress(p, items)
+  const rows = every.filter((r) => r.its.length)
+  const missing = every.length - rows.length
+  const shown = rows.filter((r) => !only || r.stage === only)
+  const row = (r: LevelProgress) => (
+    <TableRow key={r.l.id}>
+      <TableCell sx={{ fontWeight: TOKENS.weight.medium, whiteSpace: 'nowrap' }}>{p.buildings.length > 1 ? `${r.b.name} · ` : ''}{r.l.name}</TableCell>
+      <TableCell><Tag color={STAGE_COLOR[r.stage]}>{FLOOR_TEXT[r.stage]}</Tag></TableCell>
+      <TableCell sx={{ minWidth: 140 }}><Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Box sx={{ flex: 1 }}><ProgressBar done={r.done} planned={null} /></Box><Typography variant="body2" sx={{ width: 40, textAlign: 'right' }}>{r.done}%</Typography></Stack></TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.its.length - r.left.length} of {r.its.length}</TableCell>
+      <TableCell>
+        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          {r.left.length ? r.left.map((i) => (
+            <Tooltip key={i.id} title={`${STAGE_LABEL[itemStage(i)]}${isBehind(i) ? ', behind plan' : ''}. Click for pictures and dates`}>
+              <Chip size="small" clickable onClick={() => openItem(i.id)} label={tradeLabel(i.trade)} icon={isBehind(i) ? <WarningAmberRoundedIcon /> : undefined} variant={itemStage(i) === 'active' ? 'filled' : 'outlined'} sx={{ height: 24, '& .MuiChip-icon': { color: S.warning, fontSize: 16 } }} />
+            </Tooltip>
+          )) : <Typography variant="body2" color="textSecondary">Nothing left</Typography>}
+        </Stack>
+      </TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.plannedEnd ? fmtDay(r.plannedEnd) : '—'}</TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.asOf ? fmtDay(r.asOf) : 'Never'}</TableCell>
+    </TableRow>
+  )
+  return (
+    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Floors</Typography><InfoTip label="About: floors">A floor is completed when every tracked trade on it was seen done on a walk. Under "Left", a filled chip is in progress, an outlined one is not started, and the warning mark means behind plan.</InfoTip></Stack>}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        {([null, 'done', 'active', 'none'] as const).map((k) => <Chip key={k ?? 'all'} label={`${k ? FLOOR_TEXT[k] : 'All'} · ${k ? rows.filter((r) => r.stage === k).length : rows.length}`} aria-pressed={only === k} onClick={() => setOnly(k)} color={only === k ? 'primary' : 'default'} variant={only === k ? 'filled' : 'outlined'} />)}
+      </Stack>
+      {shown.length ? (
+        <Box sx={{ overflow: 'auto', maxHeight: 'max(360px, calc(100vh - 480px))' }}>
+          <Table size="small" stickyHeader>
+            <TableHead><TableRow><TableCell>Level</TableCell><TableCell>Status</TableCell><TableCell>Done</TableCell><TableCell>Trades done</TableCell><TableCell>Left</TableCell><TableCell>Planned finish</TableCell><TableCell>Last seen</TableCell></TableRow></TableHead>
+            <TableBody>{shown.map(row)}</TableBody>
+          </Table>
+        </Box>
+      ) : <Typography variant="body2" color="textSecondary">{only === 'done' ? 'No floor is completed yet.' : 'No floors here.'}</Typography>}
+      {missing > 0 && (
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Typography variant="body2" color="textSecondary">{missing === 1 ? '1 level was added later and is not tracked yet.' : `${missing} levels were added later and are not tracked yet.`}</Typography>
+          <Button size="small" onClick={() => workActions.startPlan(p)}>Track {missing === 1 ? 'it' : 'them'}</Button>
+        </Stack>
+      )}
+    </TmCard>
+  )
+}
+
+/** One project, in three tabs. By level: trades across, levels down; a cell opens the timeline of that work. */
 function ProjectProgress({ p }: { p: Project }) {
   const w = useWork()
   const pr = projectProgress(p.id, w.items)
   const at = (levelId: string, trade: string) => pr.items.find((i) => i.levelId === levelId && i.trade === trade)
-  const since = new Date(new Date(today()).getTime() - STALE * 864e5).toISOString().slice(0, 10)
-  const fresh = pr.items.flatMap((it) => { const s = counted(it).filter((x) => x.stage !== 'none' && x.date >= since).at(-1); return s ? [{ it, s }] : [] }).sort((a, b) => b.s.date.localeCompare(a.s.date)).slice(0, 6)
+  const view = useNav().view ?? 'work'
   const suggested = pr.items.flatMap((it) => it.sightings.filter((s) => s.suggested).map((s) => ({ it, s })))
   return (
     <Stack spacing={2}>
@@ -124,6 +185,8 @@ function ProjectProgress({ p }: { p: Project }) {
         </TmCard>
       ) : (
         <>
+          <IconTabs value={view} onChange={(v) => goTo({ tab: 'progress', project: p.id, view: v })} items={PROGRESS_TABS} />
+          {view === 'work' && <>
           <TmCard title="Work so far">
             <Stack direction="row" spacing={3} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
               <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: 40, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
@@ -149,8 +212,10 @@ function ProjectProgress({ p }: { p: Project }) {
               </Stack>
             </TmCard>
           )}
-          <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">By level</Typography><InfoTip label="About: by level">Click a cell for the pictures, start and finish of that work. A warning mark means it is behind plan.</InfoTip></Stack>}>
-            <Box sx={{ overflow: 'auto', maxHeight: 520 }}>
+          <Floors p={p} items={pr.items} />
+          </>}
+          {view === 'levels' && <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">By level</Typography><InfoTip label="About: by level">Click a cell for the pictures, start and finish of that work. A warning mark means it is behind plan.</InfoTip></Stack>}>
+            <Box sx={{ overflow: 'auto', maxHeight: 'max(360px, calc(100vh - 380px))' }}>
               <Table size="small" stickyHeader sx={{ '& td, & th': { whiteSpace: 'nowrap', px: 0.75 } }}>
                 <TableHead><TableRow><TableCell>Level</TableCell>{TRADES.map((t) => <TableCell key={t.id}>{t.label}</TableCell>)}</TableRow></TableHead>
                 <TableBody>
@@ -178,14 +243,8 @@ function ProjectProgress({ p }: { p: Project }) {
                 </TableBody>
               </Table>
             </Box>
-          </TmCard>
-          {fresh.length > 0 && (
-            <TmCard title="Seen in the last two weeks">
-              <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))' }}>
-                {fresh.map(({ it, s }) => <SightingCard key={it.id} it={it} s={s} title={`${tradeLabel(it.trade)} · ${itemPlace(it).level}`} onClick={() => openItem(it.id)} />)}
-              </Box>
-            </TmCard>
-          )}
+          </TmCard>}
+          {view === 'photos' && <SitePhotos p={p} items={pr.items} />}
         </>
       )}
     </Stack>

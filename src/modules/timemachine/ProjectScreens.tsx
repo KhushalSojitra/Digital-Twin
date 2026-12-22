@@ -38,14 +38,17 @@ import InfoTip from '../tickets/InfoTip'
 import { IconBtn } from './tmWizard'
 import { TmCard } from './tmUi'
 import { fileToPicture } from './SetupScreens'
+import { AddLevelDialog, DrawingFiles, ImportHost, importDrawings } from './DrawingImport'
+import { DrawingViewer } from './DrawingViewer'
+import { DRAWING_TYPES } from './drawingFiles'
 import { Signature } from './projectLook'
 import { ProgressBar } from './WorkScreens'
 import { projectProgress, useWork, workActions } from './workData'
 import { Meta, WalksSetup } from './WalkScreens'
 import { useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
 import {
-  allLevels, currentVersion, getProjects, MEMBER_ROLES, PHASES, projectActions, projectDrawingIds, useProjects,
-  type Building, type CompanyRole, type Level, type MemberRole, type Phase, type Project, type ProjectType,
+  allLevels, currentVersion, getProjects, kindOf, MEMBER_ROLES, PHASES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
+  type Building, type CompanyRole, type Level, type MemberRole, type Phase, type Project, type ProjectType, type SheetKind,
 } from './projectData'
 
 const S = TOKENS.status
@@ -151,15 +154,21 @@ const TYPES: ProjectType[] = ['Office', 'Hotel', 'Hospital', 'Residential', 'Mal
 const ROLES: CompanyRole[] = ['Lead contractor', 'Consultant', 'Subcontractor', 'Owner', 'Facility manager']
 function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
   const [f, setF] = useState({ name: '', city: '', country: 'India', type: 'Hotel' as ProjectType, role: 'Lead contractor' as CompanyRole, phase: 'construction' as Phase, start: new Date().toISOString().slice(0, 10), end: '', buildings: '1', floors: '5', basements: '0' })
+  const [files, setFiles] = useState<File[]>([])
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const create = () => {
     const nb = Math.max(1, Number(f.buildings) || 1), nf = Math.max(1, Number(f.floors) || 1), nbase = Math.max(0, Number(f.basements) || 0)
+    const tag = Date.now().toString(36)
     const levels = (bi: number) => [
-      ...Array.from({ length: nbase }, (_, i) => ({ id: `b${bi}-base-${i}`, name: `Basement ${nbase - i}`, kind: 'basement' as const, versions: [] })),
-      ...Array.from({ length: nf }, (_, i) => ({ id: `b${bi}-f-${i}`, name: i === 0 ? 'Ground floor' : `Floor ${i}`, kind: 'floor' as const, versions: [] })),
+      ...Array.from({ length: nbase }, (_, i) => ({ id: `${tag}-b${bi}-base-${i}`, name: `Basement ${nbase - i}`, kind: 'basement' as const, versions: [] })),
+      ...Array.from({ length: nf }, (_, i) => ({ id: `${tag}-b${bi}-f-${i}`, name: i === 0 ? 'Ground floor' : `Floor ${i}`, kind: 'floor' as const, versions: [] })),
     ]
-    const buildings: Building[] = Array.from({ length: nb }, (_, i) => ({ id: `b${i}-${Date.now()}`, name: nb > 1 ? `Building ${String.fromCharCode(65 + i)}` : 'Main building', levels: levels(i) }))
-    onCreated(projectActions.create({ name: f.name.trim(), city: f.city.trim(), country: f.country, type: f.type, role: f.role, phase: f.phase, start: f.start, end: f.end, buildings }))
+    const buildings: Building[] = Array.from({ length: nb }, (_, i) => ({ id: `${tag}-b${i}`, name: nb > 1 ? `Building ${String.fromCharCode(65 + i)}` : 'Main building', levels: levels(i) }))
+    const id = projectActions.create({ name: f.name.trim(), city: f.city.trim(), country: f.country, type: f.type, role: f.role, phase: f.phase, start: f.start, end: f.end, buildings })
+    // The project page opens next and goes on with these files.
+    importDrawings({ projectId: id, files })
+    setFiles([])
+    onCreated(id)
   }
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
@@ -171,14 +180,14 @@ function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose
           <TextField select label="Type" value={f.type} onChange={set('type')}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
           <TextField select label="Our role" value={f.role} onChange={set('role')}>{ROLES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
           <TextField select label="Phase" value={f.phase} onChange={set('phase')}>{PHASES.map((x) => <MenuItem key={x.id} value={x.id}>{x.label}</MenuItem>)}</TextField>
-          <Box />
           <TextField type="date" label="Start" value={f.start} onChange={set('start')} slotProps={{ inputLabel: { shrink: true } }} />
           <TextField type="date" label="Planned end" value={f.end} onChange={set('end')} slotProps={{ inputLabel: { shrink: true } }} />
           <TextField type="number" label="Buildings" value={f.buildings} onChange={set('buildings')} />
           <TextField type="number" label="Floors per building" value={f.floors} onChange={set('floors')} />
           <TextField type="number" label="Basements" value={f.basements} onChange={set('basements')} />
+          <Box sx={{ gridColumn: '1 / -1' }}><DrawingFiles label="Add drawings" files={files} onFiles={setFiles} /></Box>
         </Box>
-        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.5 }}>Buildings and levels can be renamed, added or imported later; outside blocks (sports complex, parking) too.</Typography>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.5 }}>Floors found in the drawings are placed on these levels, and missing levels are added. You check them first. Everything can be changed later.</Typography>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
@@ -243,7 +252,7 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
             <Tooltip title="Change signature photo"><IconButton aria-label="Change signature photo" onClick={() => photoRef.current?.click()} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><AddPhotoAlternateOutlinedIcon /></IconButton></Tooltip>
             <Tooltip title={p.archived ? 'Bring back to active projects' : 'Archive project (stays searchable)'}><IconButton aria-label="Archive" onClick={() => projectActions.archive(p.id, !p.archived)} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}>{p.archived ? <UnarchiveOutlinedIcon /> : <ArchiveOutlinedIcon />}</IconButton></Tooltip>
           </Stack>
-          <input ref={photoRef} hidden type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) projectActions.update(p.id, { photo: await fileToPicture(f) }) }} />
+          <input ref={photoRef} hidden type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) projectActions.update(p.id, { photo: await fileToPicture(f, 900) }) }} />
         </Stack>
       </Box>
       <IconTabs value={tab} onChange={setTab} items={PTABS} />
@@ -251,6 +260,7 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
       {tab === 'walks' && <WalksSetup scope={projectDrawingIds(p)} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} title={`Walks · ${p.name}`} />}
       {tab === 'team' && <Team p={p} />}
       <AskHost />
+      <ImportHost p={p} />
       <EditProjectDialog p={editing ? p : null} onClose={() => setEditing(false)} />
     </Stack>
   )
@@ -324,25 +334,25 @@ function Indent({ depth, last }: { depth: number; last: boolean }) {
 function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
   const s = useWalks()
   const [closed, setClosed] = useState<string[]>([])
-  const [compare, setCompare] = useState<Level | null>(null)
+  const [compare, setCompare] = useState<{ l: Level; kind: SheetKind } | null>(null)
+  const [viewing, setViewing] = useState<string | null>(null)
   const [addB, setAddB] = useState(false)
+  const [addL, setAddL] = useState<string | null>(null)
+  const [over, setOver] = useState(false)
   const [menu, setMenu] = useState<{ el: HTMLElement; levelId: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const target = useRef<string | null>(null)
   const byId = (id: string) => s.drawings.find((d) => d.id === id)
   // Drawings that can be attached: not placed in this project, or in no project at all (uploaded before projects existed).
   const free = [...p.unassigned, ...s.drawings.filter((d) => !getProjects().some((x) => projectDrawingIds(x).includes(d.id))).map((d) => d.id)]
-  const onFile = async (f: File) => {
-    const id = walkActions.addDrawing(f.name.replace(/\.[^.]+$/, ''), await fileToPicture(f))
-    if (target.current) projectActions.addVersion(p.id, target.current, id)
-  }
-  const kindOf = (n: string) => (/basement/i.test(n) ? 'basement' : /roof/i.test(n) ? 'roof' : /foundation/i.test(n) ? 'foundation' : /external|outside|parking/i.test(n) ? 'external' : 'floor') as Level['kind']
+  const pick = (levelId: string | null) => { target.current = levelId; fileRef.current?.click() }
   const row = (sx?: object) => ({ alignItems: 'center', minHeight: 52, pr: 1, ...sx })
   return (
     <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Site</Typography><InfoTip label="About: site">The project as a tree: buildings and outside blocks, then their levels. Each level carries its drawing with every version; walks stay on the version they were processed on. A level not walked for {STALE_DAYS} days during construction is marked.</InfoTip></Stack>}
-      actions={<IconBtn label="Add a building or outside block" onClick={() => setAddB(true)}><AddRoundedIcon /></IconBtn>}>
-      <input ref={fileRef} hidden type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onFile(f) }} />
-      <Box>
+      actions={<><Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => pick(null)}>Add drawings</Button><IconBtn label="Add a building or outside block" onClick={() => setAddB(true)}><AddRoundedIcon /></IconBtn></>}>
+      <input ref={fileRef} hidden multiple type="file" accept={DRAWING_TYPES} aria-label="Drawings for this project" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; importDrawings({ projectId: p.id, files, levelId: target.current ?? undefined }) }} />
+      <Box onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)} onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); importDrawings({ projectId: p.id, files: [...e.dataTransfer.files] }) }}
+        sx={{ borderRadius: `${TOKENS.radius.lg}px`, outline: over ? '2px dashed' : 'none', outlineColor: 'primary.main', outlineOffset: 4 }}>
         <Stack direction="row" spacing={1} sx={row()}>
           <WorkspacesOutlinedIcon color="primary" />
           <Typography variant="body1" sx={{ fontWeight: TOKENS.weight.medium }}>{p.name}</Typography>
@@ -362,7 +372,7 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
                 <Meta icon={<LayersOutlinedIcon />} label={`${placed} of ${b.levels.length} levels have a drawing`} value={`${placed}/${b.levels.length}`} />
                 <Box sx={{ flex: 1 }} />
                 <Stack className="acts" direction="row" sx={{ opacity: 0.7, transition: 'opacity 120ms' }}>
-                  <IconBtn label="Add a level" onClick={async () => { const n = await askText(`Add a level to ${b.name}`, 'Level name (Floor 13, Roof, Basement 3)', '', 'Add level'); if (n) projectActions.addLevel(p.id, b.id, n, kindOf(n)) }}><AddRoundedIcon /></IconBtn>
+                  <IconBtn label="Add a level" onClick={() => setAddL(b.id)}><AddRoundedIcon /></IconBtn>
                   <IconBtn label="Rename" onClick={async () => { const n = await askText('Rename building', 'Building name', b.name); if (n) projectActions.renameBuilding(p.id, b.id, n) }}><EditOutlinedIcon /></IconBtn>
                   <IconBtn label="Delete building (its drawings move to Not placed; walks are kept)" onClick={async () => { if (await askConfirm(`Delete ${b.name}?`, `Its ${b.levels.length} levels go too. Drawings move to "Not placed"; walks are kept.`, 'Delete building')) projectActions.deleteBuilding(p.id, b.id) }}><DeleteOutlineRoundedIcon /></IconBtn>
                 </Stack>
@@ -370,6 +380,7 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
               {isOpen && [...b.levels].reverse().map((l, li, arr) => {
                 const v = currentVersion(l)
                 const ws = walksOfLevel(l, walks)
+                const two = sheetKindsOf(l).find((k) => versionsOf(l, k).length > 1)
                 const last = ws[0]?.at
                 const state = !v ? 'nodrawing' : !last ? 'never' : daysSince(last) > STALE_DAYS && p.phase === 'construction' ? 'stale' : 'ok'
                 const icon = { nodrawing: <RemoveCircleOutlineRoundedIcon sx={{ color: 'text.disabled' }} fontSize="small" />, never: <WarningAmberRoundedIcon sx={{ color: S.warning }} fontSize="small" />, stale: <WarningAmberRoundedIcon sx={{ color: S.warning }} fontSize="small" />, ok: <CheckCircleRoundedIcon sx={{ color: S.success }} fontSize="small" /> }[state]
@@ -382,20 +393,26 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
                     </Box>
                     <Tooltip title={tip}><Box sx={{ display: 'flex' }}>{icon}</Box></Tooltip>
                     <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, minWidth: 150 }}>{l.name}</Typography>
-                    <DrawingThumb d={v ? byId(v.drawingId) : undefined} h={34} />
+                    {(() => {
+                      const open = v ?? l.versions.at(-1)
+                      return <Tooltip title={open ? 'Open drawing' : 'Add a drawing'}><Box component="button" aria-label={open ? `Open the drawing of ${l.name}` : `Add a drawing to ${l.name}`} onClick={() => (open ? setViewing(open.drawingId) : pick(l.id))} sx={{ all: 'unset', display: 'flex', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, '&:hover, &:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}><DrawingThumb d={open ? byId(open.drawingId) : undefined} h={34} /></Box></Tooltip>
+                    })()}
                     <Stack direction="row" spacing={0.5} sx={{ minWidth: 0, flexWrap: 'wrap' }}>
-                      {[...l.versions].sort((x, y) => x.version - y.version).map((x) => (
-                        <Tooltip key={x.drawingId} title={`${byId(x.drawingId)?.name ?? 'Drawing'} · version ${x.version} · ${fmtDay(x.uploadedAt)}`}>
-                          <Chip size="small" label={`v${x.version}`} color={x === v ? 'primary' : 'default'} variant={x === v ? 'filled' : 'outlined'} sx={{ height: 24, fontWeight: TOKENS.weight.medium }}
-                            onDelete={async () => { if (await askConfirm(`Withdraw version ${x.version}?`, 'It moves to "Not placed"; its walks are kept.', 'Withdraw')) projectActions.withdrawVersion(p.id, l.id, x.drawingId) }} />
-                        </Tooltip>
-                      ))}
+                      {sheetKindsOf(l).flatMap((k) => versionsOf(l, k)).map((x) => {
+                        const now = currentVersion(l, kindOf(x)) === x
+                        return (
+                          <Tooltip key={x.drawingId} title={`Open ${byId(x.drawingId)?.name ?? 'drawing'} · ${kindOf(x)} · version ${x.version} · ${fmtDay(x.uploadedAt)}`}>
+                            <Chip size="small" label={`${x.sheet ? `${x.sheet} ` : ''}v${x.version}`} color={now ? 'primary' : 'default'} variant={now && !x.sheet ? 'filled' : 'outlined'} sx={{ height: 24, fontWeight: TOKENS.weight.medium }} onClick={() => setViewing(x.drawingId)}
+                              onDelete={async () => { if (await askConfirm(`Withdraw version ${x.version}?`, 'It moves to "Not placed"; its walks are kept.', 'Withdraw')) projectActions.withdrawVersion(p.id, l.id, x.drawingId) }} />
+                          </Tooltip>
+                        )
+                      })}
                     </Stack>
                     <Meta icon={<DirectionsWalkRoundedIcon />} label={`${ws.length} walk${ws.length === 1 ? '' : 's'}${last ? ` · last ${fmtDay(last)}` : ''}`} value={ws.length} />
                     <Box sx={{ flex: 1 }} />
                     <Stack className="acts" direction="row" sx={{ opacity: 0.7, transition: 'opacity 120ms' }}>
-                      <IconBtn label={v ? `Attach a new version (becomes v${v.version + 1})` : 'Attach the drawing for this level'} onClick={(e) => setMenu({ el: e.currentTarget, levelId: l.id })}><AttachFileRoundedIcon /></IconBtn>
-                      <IconBtn label={l.versions.length > 1 ? 'Compare two versions' : 'Compare needs two versions'} disabled={l.versions.length < 2} onClick={() => setCompare(l)}><CompareRoundedIcon /></IconBtn>
+                      <IconBtn label={v ? 'Add drawings: a new version, or another type such as electrical' : 'Add drawings to this level'} onClick={(e) => (free.length ? setMenu({ el: e.currentTarget, levelId: l.id }) : pick(l.id))}><AttachFileRoundedIcon /></IconBtn>
+                      <IconBtn label={two ? 'Compare two versions' : 'Compare needs two versions'} disabled={!two} onClick={() => two && setCompare({ l, kind: two })}><CompareRoundedIcon /></IconBtn>
                       <IconBtn label="Rename" onClick={async () => { const n = await askText('Rename level', 'Level name', l.name); if (n) projectActions.renameLevel(p.id, l.id, n) }}><EditOutlinedIcon /></IconBtn>
                       <IconBtn label="Delete level (its drawings move to Not placed; walks are kept)" onClick={async () => { if (await askConfirm(`Delete ${l.name}?`, 'Its drawings move to "Not placed"; walks are kept.', 'Delete level')) projectActions.deleteLevel(p.id, l.id) }}><DeleteOutlineRoundedIcon /></IconBtn>
                     </Stack>
@@ -407,7 +424,7 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
         })}
       </Box>
       <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)}>
-        <MenuItem onClick={() => { target.current = menu!.levelId; setMenu(null); fileRef.current?.click() }}><ListItemIcon><UploadFileRoundedIcon fontSize="small" /></ListItemIcon><ListItemText>Upload a drawing (PDF, PNG, JPG)</ListItemText></MenuItem>
+        <MenuItem onClick={() => { const id = menu!.levelId; setMenu(null); pick(id) }}><ListItemIcon><UploadFileRoundedIcon fontSize="small" /></ListItemIcon><ListItemText>Upload drawings (PDF, PNG, JPG)</ListItemText></MenuItem>
         {free.length > 0 && <Divider />}
         {free.map((id) => (
           <MenuItem key={id} onClick={() => { projectActions.addVersion(p.id, menu!.levelId, id); setMenu(null) }}>
@@ -417,17 +434,32 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
         ))}
       </Menu>
       {p.unassigned.length > 0 && (
-        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>{p.unassigned.length} drawing{p.unassigned.length > 1 ? 's' : ''} not placed on a level yet: use the attach icon on a level.</Typography>
+        <Box sx={{ mt: 1 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>Not placed yet</Typography><InfoTip label="About: not placed">These drawings belong to the project but not to a level. Click one to look at it, then use the clip icon on a level to place it.</InfoTip></Stack>
+          <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+            {p.unassigned.map((id) => (
+              <Stack key={id} spacing={0.25} sx={{ width: 128 }}>
+                <Box component="button" aria-label={`Open ${byId(id)?.name ?? 'drawing'}`} onClick={() => setViewing(id)} sx={{ all: 'unset', display: 'flex', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, '&:hover, &:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}><DrawingThumb d={byId(id)} h={80} /></Box>
+                <Stack direction="row" sx={{ alignItems: 'center' }}>
+                  <Typography variant="caption" noWrap sx={{ flex: 1 }}>{byId(id)?.name ?? id}</Typography>
+                  {!s.walks.some((w) => w.drawingId === id) && <IconBtn label="Delete this drawing" onClick={async () => { if (await askConfirm('Delete this drawing?', `${byId(id)?.name ?? 'It'} is removed for good. No walk uses it.`, 'Delete drawing')) { projectActions.removeUnassigned(p.id, id); walkActions.removeDrawing(id) } }}><DeleteOutlineRoundedIcon /></IconBtn>}
+                </Stack>
+              </Stack>
+            ))}
+          </Stack>
+        </Box>
       )}
-      <CompareVersions level={compare} byId={byId} onClose={() => setCompare(null)} />
-      <AddBuildingDialog open={addB} onClose={() => setAddB(false)} onAdd={(n, levels, outside) => { projectActions.addBuilding(p.id, n, levels, outside); setAddB(false) }} />
+      <DrawingViewer p={p} id={viewing} onOpen={setViewing} onCompare={(l, kind) => setCompare({ l, kind })} />
+      <AddLevelDialog p={p} buildingId={addL} onClose={() => setAddL(null)} />
+      <CompareVersions level={compare?.l ?? null} kind={compare?.kind ?? 'Floor plan'} byId={byId} onClose={() => setCompare(null)} />
+      <AddBuildingDialog open={addB} onClose={() => setAddB(false)} onAdd={(n, levels, outside, files) => { const buildingId = projectActions.addBuilding(p.id, n, levels, outside); importDrawings({ projectId: p.id, files, buildingId }); setAddB(false) }} />
     </TmCard>
   )
 }
 
 /** Two versions of a level: side by side, or one over the other with a slider (walls added / removed show as the slider moves). */
-function CompareVersions({ level, byId, onClose }: { level: Level | null; byId: (id: string) => WalkDrawing | undefined; onClose: () => void }) {
-  const vs = level ? [...level.versions].sort((a, b) => a.version - b.version) : []
+function CompareVersions({ level, kind, byId, onClose }: { level: Level | null; kind: SheetKind; byId: (id: string) => WalkDrawing | undefined; onClose: () => void }) {
+  const vs = level ? versionsOf(level, kind) : []
   const [a, setA] = useState(0)
   const [b, setB] = useState(1)
   const [mode, setMode] = useState<'side' | 'swipe'>('swipe')
@@ -440,7 +472,7 @@ function CompareVersions({ level, byId, onClose }: { level: Level | null; byId: 
         <>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 2, pt: 1.5 }}>
             <CompareRoundedIcon />
-            <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium, flex: 1 }}>{level.name}: compare versions</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: TOKENS.weight.medium, flex: 1 }}>{level.name}{kind === 'Floor plan' ? '' : `, ${kind.toLowerCase()}`}: compare versions</Typography>
             <TextField select size="small" value={a} onChange={(e) => setA(Number(e.target.value))}>{vs.map((v, i) => <MenuItem key={v.drawingId} value={i}>v{v.version}</MenuItem>)}</TextField>
             <Typography variant="body2">with</Typography>
             <TextField select size="small" value={b} onChange={(e) => setB(Number(e.target.value))}>{vs.map((v, i) => <MenuItem key={v.drawingId} value={i}>v{v.version}</MenuItem>)}</TextField>
@@ -473,11 +505,12 @@ function CompareVersions({ level, byId, onClose }: { level: Level | null; byId: 
   )
 }
 
-function AddBuildingDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (name: string, levels: string[], outside: boolean) => void }) {
+function AddBuildingDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (name: string, levels: string[], outside: boolean, files: File[]) => void }) {
   const [name, setName] = useState('')
   const [floors, setFloors] = useState('5')
   const [base, setBase] = useState('0')
   const [outside, setOutside] = useState(false)
+  const [files, setFiles] = useState<File[]>([])
   const levels = () => [...Array.from({ length: Number(base) || 0 }, (_, i) => `Basement ${(Number(base) || 0) - i}`), ...Array.from({ length: Math.max(1, Number(floors) || 1) }, (_, i) => (i === 0 ? 'Ground floor' : `Floor ${i}`))]
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
@@ -490,9 +523,10 @@ function AddBuildingDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
             <TextField type="number" label="Basements" value={base} onChange={(e) => setBase(e.target.value)} />
           </Stack>
           <Chip label={outside ? 'Outside block' : 'Main building'} onClick={() => setOutside(!outside)} variant="outlined" sx={{ alignSelf: 'flex-start' }} />
+          <DrawingFiles label="Add drawings" files={files} onFiles={setFiles} />
         </Stack>
       </DialogContent>
-      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!name.trim()} onClick={() => onAdd(name.trim(), levels(), outside)}>Add</Button></DialogActions>
+      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!name.trim()} onClick={() => { onAdd(name.trim(), levels(), outside, files); setName(''); setFiles([]) }}>Add</Button></DialogActions>
     </Dialog>
   )
 }

@@ -1,3 +1,4 @@
+import { dropPicture, getPicture, putPicture } from './drawingStore'
 import { useSyncExternalStore } from 'react'
 
 /**
@@ -16,7 +17,7 @@ export const UNITS_PER_M = 40 // drawing units per metre (1000 × 600 units = 25
 
 export interface Room { name: string; x: number; y: number; w: number; h: number; outdoor?: boolean }
 export interface Door { x1: number; y1: number; x2: number; y2: number }
-export interface WalkDrawing { id: string; name: string; src?: string; rooms?: Room[]; doors?: Door[] }
+export interface WalkDrawing { id: string; name: string; /** Picture of an uploaded drawing. */ src?: string; /** The picture is in the browser's database, not in this record. */ stored?: boolean; rooms?: Room[]; doors?: Door[] }
 
 const VILLA_ROOMS: Room[] = [
   { name: 'Garden', x: 40, y: 40, w: 220, h: 520, outdoor: true },
@@ -247,10 +248,23 @@ function load(): State {
 
 let state: State = load()
 
+/** Save a drawing's picture; from then on the record only points to it. */
+const keep = (id: string, src: string) =>
+  putPicture(id, src).then(() => emit({ ...state, drawings: state.drawings.map((d) => (d.id === id ? { ...d, stored: true } : d)) }))
+// On opening: fetch stored pictures, and move pictures saved the old way (inside the record).
+if (typeof indexedDB !== 'undefined') {
+  queueMicrotask(() => {
+    for (const d of state.drawings) {
+      if (d.src?.startsWith('data:') && !d.stored) void keep(d.id, d.src).catch(() => undefined)
+      else if (d.stored && !d.src) void getPicture(d.id).then((src) => { if (src) emit({ ...state, drawings: state.drawings.map((x) => (x.id === d.id ? { ...x, src } : x)) }) }).catch(() => undefined)
+    }
+  })
+}
+
 function emit(next: State) {
   state = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(state))
+    localStorage.setItem(KEY, JSON.stringify({ ...state, drawings: state.drawings.map((d) => (d.stored ? { ...d, src: undefined } : d)) }))
   } catch {
     /* an uploaded drawing may be too big to keep; it stays for this visit */
   }
@@ -306,9 +320,23 @@ if (typeof window !== 'undefined' && state.walks.some((w) => w.status === 'queue
 
 export const walkActions = {
   addDrawing(name: string, src: string) {
-    const id = `D${Date.now().toString(36)}`
+    const id = `D${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
     emit({ ...state, drawings: [...state.drawings, { id, name, src }] })
+    void keep(id, src).catch(() => undefined)
     return id
+  },
+  /** Add a drawing and wait until it is really saved. Fails (and adds nothing) when the browser has no room. */
+  async saveDrawing(name: string, src: string) {
+    const id = `D${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+    await putPicture(id, src)
+    emit({ ...state, drawings: [...state.drawings, { id, name, src, stored: true }] })
+    return id
+  },
+  /** Delete a drawing that no walk uses. */
+  removeDrawing(id: string) {
+    if (state.walks.some((w) => w.drawingId === id)) return
+    emit({ ...state, drawings: state.drawings.filter((d) => d.id !== id) })
+    void dropPicture(id).catch(() => undefined)
   },
   /** Manual transfer: a file the user picked on their computer. Date-time and camera come from the file name when possible. */
   addManualFile(name: string, sizeMB: number) {
@@ -325,13 +353,14 @@ export const walkActions = {
     const mvo = <T extends { x: number; y: number }>(p?: T) => (p ? mv(p) : p)
     emit({
       ...state,
-      drawings: state.drawings.map((d) => (d.id === id ? { ...d, src } : d)),
+      drawings: state.drawings.map((d) => (d.id === id ? { ...d, src, stored: false } : d)),
       walks: state.walks.map((w) => (w.drawingId !== id ? w : {
         ...w, base: w.base.map(mv), start: mvo(w.start), end: mvo(w.end), known: w.known?.map(mv), pins: w.pins.map(mv),
         photos: w.photos?.map((ph) => (ph.x !== undefined && ph.y !== undefined ? { ...ph, ...map(ph.x, ph.y) } : ph)),
         calib: w.calib ? { ...w.calib, drawing: w.calib.drawing.map(mv) as typeof w.calib.drawing } : w.calib,
       })),
     })
+    void keep(id, src).catch(() => undefined)
   },
   updateFile(id: string, patch: Partial<VideoFile>) {
     emit({ ...state, files: state.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) })

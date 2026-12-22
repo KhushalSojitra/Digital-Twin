@@ -10,7 +10,7 @@
  * after a person confirms it. No language model decides anything here.
  */
 import { useSyncExternalStore } from 'react'
-import { allLevels, getProjects, type Project } from './projectData'
+import { allLevels, currentVersion, getProjects, type Project } from './projectData'
 import { getWalkState, roomAt, walkPath } from './walkData'
 
 export type TradeId = 'structure' | 'brick' | 'electrical' | 'plumbing' | 'plaster' | 'tiling' | 'painting' | 'doors'
@@ -176,7 +176,7 @@ const editItem = (id: string, f: (i: WorkItem) => WorkItem) => emit({ ...state, 
 /** Rooms a level's work covers: the indoor rooms of its current drawing, else the level as a whole. */
 function roomsOf(levelId: string, p: Project) {
   const l = allLevels(p).find((x) => x.l.id === levelId)?.l
-  const v = [...(l?.versions ?? [])].sort((a, b) => b.version - a.version)[0]
+  const v = l && currentVersion(l)
   const names = getWalkState().drawings.find((d) => d.id === v?.drawingId)?.rooms?.filter((r) => !r.outdoor).map((r) => r.name)
   return names?.length ? names : [WHOLE]
 }
@@ -261,6 +261,24 @@ export function projectProgress(projectId: string, items = state.items): Progres
     asOf: its.map(lastSeen).filter((x): x is string => !!x).sort().at(-1),
   }
 }
+/** One level: how far all its tracked work is, and what is left. */
+export function levelProgress(p: Project, items: WorkItem[]) {
+  return p.buildings.flatMap((b) => [...b.levels].reverse().map((l) => {
+    const its = TRADES.flatMap((t) => items.filter((i) => i.levelId === l.id && i.trade === t.id))
+    const left = its.filter((i) => itemStage(i) !== 'done')
+    const share = its.length ? its.reduce((n, i) => n + itemShare(i), 0) / its.length : 0
+    const stage: Stage = its.length && !left.length ? 'done' : share > 0 ? 'active' : 'none'
+    return {
+      b, l, its, left, stage,
+      // Never rounds up to 100% while work is left.
+      done: stage === 'done' ? 100 : Math.min(99, Math.round(share * 100)),
+      behind: its.filter((i) => isBehind(i)).length,
+      asOf: its.map(lastSeen).filter((x): x is string => !!x).sort().at(-1),
+      plannedEnd: its.length && its.every((i) => i.plannedEnd) ? its.map((i) => i.plannedEnd!).sort().at(-1) : undefined,
+    }
+  }))
+}
+export type LevelProgress = ReturnType<typeof levelProgress>[number]
 export function itemPlace(it: WorkItem) {
   const p = getProjects().find((x) => x.id === it.projectId)
   const hit = p && allLevels(p).find(({ l }) => l.id === it.levelId)

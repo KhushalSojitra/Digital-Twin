@@ -41,7 +41,7 @@ function AskBox({ ask }: { ask: Ask }) {
     <Dialog open onClose={() => close(null)} maxWidth="xs" fullWidth slotProps={{ transition: { onEntered: focus } }}>
       <DialogTitle>{ask.title}</DialogTitle>
       <DialogContent>
-        {ask.text && <Typography color="text.secondary">{ask.text}</Typography>}
+        {ask.text && <Typography color="textSecondary">{ask.text}</Typography>}
         {typed && <TextField inputRef={input} fullWidth label={ask.label} value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } }} sx={{ mt: 1 }} />}
       </DialogContent>
       <DialogActions>

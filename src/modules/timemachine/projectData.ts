@@ -3,6 +3,7 @@
  * Demo store in the browser (localStorage), like walkData. Walks and drawings stay in walkData; this file says where they belong.
  */
 import { useSyncExternalStore } from 'react'
+import { levelKind, levelRank } from './levelNames'
 
 export type Phase = 'design' | 'construction' | 'handover' | 'maintenance'
 export const PHASES: { id: Phase; label: string }[] = [
@@ -15,8 +16,11 @@ export type ProjectType = 'Office' | 'Hotel' | 'Hospital' | 'Residential' | 'Mal
 export type CompanyRole = 'Lead contractor' | 'Consultant' | 'Subcontractor' | 'Owner' | 'Facility manager'
 export type LevelKind = 'foundation' | 'basement' | 'floor' | 'roof' | 'external'
 
+/** What a drawing shows. Walks are placed on the floor plan; the others are kept beside it, each with its own versions. */
+export const SHEET_KINDS = ['Floor plan', 'Electrical', 'Plumbing', 'HVAC', 'Fire safety', 'Structure', 'Ceiling', 'Other'] as const
+export type SheetKind = (typeof SHEET_KINDS)[number]
 /** One drawing version of a level. drawingId points to walkData's drawing (the picture + walks). */
-export interface DrawingVersion { drawingId: string; version: number; uploadedAt: string; note?: string }
+export interface DrawingVersion { drawingId: string; version: number; uploadedAt: string; note?: string; /** Missing = floor plan. */ sheet?: SheetKind }
 export interface Level { id: string; name: string; kind: LevelKind; versions: DrawingVersion[] }
 export interface Building { id: string; name: string; outside?: boolean; levels: Level[] }
 
@@ -124,14 +128,18 @@ const edit = (id: string, f: (p: Project) => Project) => emit(state.map((p) => (
 
 /* ---------- reading */
 export const allLevels = (p: Project) => p.buildings.flatMap((b) => b.levels.map((l) => ({ b, l })))
-export const currentVersion = (l: Level) => l.versions.reduce<DrawingVersion | undefined>((m, v) => (!m || v.version > m.version ? v : m), undefined)
+export const kindOf = (v: DrawingVersion): SheetKind => v.sheet ?? 'Floor plan'
+export const versionsOf = (l: Level, kind: SheetKind = 'Floor plan') => l.versions.filter((v) => kindOf(v) === kind).sort((a, b) => a.version - b.version)
+export const sheetKindsOf = (l: Level) => SHEET_KINDS.filter((k) => l.versions.some((v) => kindOf(v) === k))
+/** The latest version of the level's floor plan, or of another kind of drawing. */
+export const currentVersion = (l: Level, kind: SheetKind = 'Floor plan') => versionsOf(l, kind).reduce<DrawingVersion | undefined>((m, v) => (!m || v.version > m.version ? v : m), undefined)
 /** Every drawing id that belongs to the project (all versions + not yet placed). */
 export const projectDrawingIds = (p: Project) => [...allLevels(p).flatMap(({ l }) => l.versions.map((v) => v.drawingId)), ...p.unassigned]
 /** Where a drawing sits: "Tower A · Floor 3 · v2". */
 export function drawingPlace(drawingId: string) {
   for (const p of state) for (const b of p.buildings) for (const l of b.levels) {
     const v = l.versions.find((x) => x.drawingId === drawingId)
-    if (v) return { project: p, building: b, level: l, version: v, label: `${p.buildings.length > 1 ? `${b.name} · ` : ''}${l.name} · v${v.version}` }
+    if (v) return { project: p, building: b, level: l, version: v, label: `${p.buildings.length > 1 ? `${b.name} · ` : ''}${l.name} · ${v.sheet ? `${v.sheet} ` : ''}v${v.version}` }
   }
   return null
 }
@@ -147,21 +155,32 @@ export const projectActions = {
   update(id: string, patch: Partial<Project>) { edit(id, (p) => ({ ...p, ...patch })) },
   archive(id: string, archived: boolean) { edit(id, (p) => ({ ...p, archived })) },
   addBuilding(id: string, name: string, levelNames: string[], outside = false) {
-    edit(id, (p) => ({ ...p, buildings: [...p.buildings, { id: uid('b'), name, outside, levels: levelNames.map((n) => ({ id: uid('l'), name: n, kind: /basement/i.test(n) ? 'basement' : /roof/i.test(n) ? 'roof' : /foundation/i.test(n) ? 'foundation' : 'floor', versions: [] })) }] }))
+    const bid = uid('b')
+    edit(id, (p) => ({ ...p, buildings: [...p.buildings, { id: bid, name, outside, levels: levelNames.map((n) => ({ id: uid('l'), name: n, kind: levelKind(n), versions: [] })) }] }))
+    return bid
   },
-  addLevel(id: string, buildingId: string, name: string, kind: LevelKind = 'floor') {
-    edit(id, (p) => ({ ...p, buildings: p.buildings.map((b) => (b.id === buildingId ? { ...b, levels: [...b.levels, { id: uid('l'), name, kind, versions: [] }] } : b)) }))
+  /** Add a level at its height in the building ("Floor 3" goes above "Floor 2"); a name that says nothing goes on top. */
+  addLevel(id: string, buildingId: string, name: string) {
+    const level: Level = { id: uid('l'), name, kind: levelKind(name), versions: [] }
+    const at = levelRank(name)
+    edit(id, (p) => ({ ...p, buildings: p.buildings.map((b) => {
+      if (b.id !== buildingId) return b
+      const i = at === undefined ? -1 : b.levels.findIndex((l) => (levelRank(l.name) ?? -Infinity) > at)
+      return { ...b, levels: i < 0 ? [...b.levels, level] : [...b.levels.slice(0, i), level, ...b.levels.slice(i)] }
+    }) }))
+    return level.id
   },
   /** Put a drawing on a level as its next version (removes it from "not placed"). */
-  addVersion(id: string, levelId: string, drawingId: string, note?: string) {
+  addVersion(id: string, levelId: string, drawingId: string, sheet: SheetKind = 'Floor plan') {
     edit(id, (p) => ({
       ...p,
       unassigned: p.unassigned.filter((d) => d !== drawingId),
-      buildings: p.buildings.map((b) => ({ ...b, levels: b.levels.map((l) => (l.id !== levelId ? l : { ...l, versions: [...l.versions.filter((v) => v.drawingId !== drawingId), { drawingId, version: (currentVersion(l)?.version ?? 0) + 1, uploadedAt: today(), note }] })) })),
+      buildings: p.buildings.map((b) => ({ ...b, levels: b.levels.map((l) => (l.id !== levelId ? l : { ...l, versions: [...l.versions.filter((v) => v.drawingId !== drawingId), { drawingId, version: (currentVersion(l, sheet)?.version ?? 0) + 1, uploadedAt: today(), sheet: sheet === 'Floor plan' ? undefined : sheet }] })) })),
     }))
   },
   /** A drawing uploaded inside the project, not placed yet. */
   addUnassigned(id: string, drawingId: string) { edit(id, (p) => ({ ...p, unassigned: [...new Set([...p.unassigned, drawingId])] })) },
+  removeUnassigned(id: string, drawingId: string) { edit(id, (p) => ({ ...p, unassigned: p.unassigned.filter((d) => d !== drawingId) })) },
   withdrawVersion(id: string, levelId: string, drawingId: string) {
     edit(id, (p) => ({ ...p, unassigned: [...p.unassigned, drawingId], buildings: p.buildings.map((b) => ({ ...b, levels: b.levels.map((l) => (l.id !== levelId ? l : { ...l, versions: l.versions.filter((v) => v.drawingId !== drawingId) })) })) }))
   },

@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react'
-import { alpha, Box, Chip, ListSubheader, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { useEffect, useMemo, useState } from 'react'
+import { alpha, Box, Chip, ListSubheader, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TableSortLabel, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
+import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded'
+import TableRowsRoundedIcon from '@mui/icons-material/TableRowsRounded'
 import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
@@ -33,6 +35,12 @@ export function RecordingSearch() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [open, setOpen] = useState<string | null>(null)
+  // Thousands of walks per site (Sir): table or cards, both paged.
+  const [view, setView] = usePreference<'grid' | 'table'>('tm.find.view', 'grid', (v) => v === 'grid' || v === 'table')
+  const [perPage, setPerPage] = usePreference<number>('tm.find.perPage', 12, (v) => typeof v === 'number')
+  const [page, setPage] = useState(0)
+  const [asc, setAsc] = useState(false)
+  useEffect(() => setPage(0), [pid, lid, cam, from, to])
 
   const pub = useMemo(() => s.walks.filter((w) => w.status === 'published'), [s.walks])
   const placeOf = useMemo(() => {
@@ -53,8 +61,12 @@ export function RecordingSearch() {
     .filter((w) => !level || level.versions.some((v) => v.drawingId === w.drawingId))
     .filter((w) => cam === 'all' || camOf(w) === cam)
     .filter((w) => (!from || w.at.slice(0, 10) >= from) && (!to || w.at.slice(0, 10) <= to))
-    .sort((a, b) => b.at.localeCompare(a.at))
-  const days = [...new Set(results.map((w) => w.at.slice(0, 10)))]
+    .sort((a, b) => (asc ? a.at.localeCompare(b.at) : b.at.localeCompare(a.at)))
+  const pages = Math.max(1, Math.ceil(results.length / perPage))
+  const pg = Math.min(page, pages - 1)
+  const shown = results.slice(pg * perPage, pg * perPage + perPage)
+  const days = [...new Set(shown.map((w) => w.at.slice(0, 10)))]
+  const allDays = new Set(results.map((w) => w.at.slice(0, 10))).size
 
   const opened = open ? pub.find((w) => w.id === open) : undefined
   if (opened) {
@@ -86,15 +98,58 @@ export function RecordingSearch() {
         </TextField>
         <IconBtn label="Clear filters" onClick={() => { setPid('all'); setLid('all'); setCam('all'); setFrom(''); setTo('') }}><RestartAltRoundedIcon /></IconBtn>
         <Box sx={{ flex: 1 }} />
-        <Typography variant="body2" color="text.secondary">{results.length} walk{results.length === 1 ? '' : 's'} on {days.length} day{days.length === 1 ? '' : 's'}</Typography>
+        <Typography variant="body2" color="text.secondary">{results.length} walk{results.length === 1 ? '' : 's'} on {allDays} day{allDays === 1 ? '' : 's'}</Typography>
+        <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => { if (v) { setView(v); setPerPage(v === 'grid' ? 12 : 25); setPage(0) } }}>
+          <ToggleButton value="grid" aria-label="Cards"><Tooltip title="Cards"><GridViewRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
+          <ToggleButton value="table" aria-label="Table"><Tooltip title="Table"><TableRowsRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
+        </ToggleButtonGroup>
         <AiButton where="Find walks" suggestions={['Show the basement walk of 15 August in Lakeview Hotel, Tower A', 'Walks on the ground floor of Villa A last week', 'All walks by Helmet camera 2 this month']} />
       </Stack>
 
-      {days.map((d) => (
+      {view === 'table' && results.length > 0 && (
+        <Box sx={(t) => ({ borderRadius: '16px', border: `1px solid ${t.palette.divider}`, bgcolor: 'background.paper', overflow: 'auto' })}>
+          <Table size="small" stickyHeader>
+            <TableHead>
+              <TableRow>
+                <TableCell sortDirection={asc ? 'asc' : 'desc'}><TableSortLabel active direction={asc ? 'asc' : 'desc'} onClick={() => setAsc(!asc)}>Date</TableSortLabel></TableCell>
+                <TableCell>Time</TableCell>
+                <TableCell>Project</TableCell>
+                <TableCell>Building · level</TableCell>
+                <TableCell>Camera</TableCell>
+                <TableCell align="right">Length</TableCell>
+                <TableCell align="center">Drawing</TableCell>
+                <TableCell align="center">Photos</TableCell>
+                <TableCell align="center">Unsure</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {shown.map((w) => {
+                const pl = placeOf.get(w.drawingId)
+                const path = walkPath(w)
+                const unsure = flaggedStretches(path).length
+                return (
+                  <TableRow key={w.id} hover onClick={() => setOpen(w.id)} sx={{ cursor: 'pointer' }}>
+                    <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{fmtDay(w.at.slice(0, 10))}</TableCell>
+                    <TableCell>{fmtTime(w.at)}</TableCell>
+                    <TableCell>{pl?.p.name ?? '—'}</TableCell>
+                    <TableCell>{pl?.l ? `${pl.b ? `${pl.b} · ` : ''}${pl.l.name}` : s.drawings.find((x) => x.id === w.drawingId)?.name ?? '—'}</TableCell>
+                    <TableCell>{cameraName(camOf(w))}</TableCell>
+                    <TableCell align="right">{mmss(path.at(-1)?.t ?? 0)}</TableCell>
+                    <TableCell align="center">{pl?.l ? `v${pl.l.versions.find((v) => v.drawingId === w.drawingId)?.version ?? 1}` : '—'}</TableCell>
+                    <TableCell align="center">{w.photos?.length || '—'}</TableCell>
+                    <TableCell align="center" sx={{ color: unsure ? S.warning : 'text.secondary', fontWeight: unsure ? 700 : 400 }}>{unsure || '—'}</TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </Box>
+      )}
+      {view === 'grid' && days.map((d) => (
         <Box key={d}>
           <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1, fontWeight: 700 }}>{fmtDay(d)}</Typography>
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
-            {results.filter((w) => w.at.startsWith(d)).map((w) => {
+            {shown.filter((w) => w.at.startsWith(d)).map((w) => {
               const pl = placeOf.get(w.drawingId)
               const path = walkPath(w)
               const secs = path.at(-1)?.t ?? 0
@@ -124,6 +179,11 @@ export function RecordingSearch() {
           </Box>
         </Box>
       ))}
+      {results.length > 0 && (
+        <TablePagination component="div" count={results.length} page={pg} onPageChange={(_, p) => setPage(p)} rowsPerPage={perPage}
+          rowsPerPageOptions={view === 'grid' ? [12, 24, 48] : [25, 50, 100]} onRowsPerPageChange={(e) => { setPerPage(Number(e.target.value)); setPage(0) }}
+          labelRowsPerPage={view === 'grid' ? 'Cards per page' : 'Rows per page'} />
+      )}
       {!results.length && (
         <Tooltip title="Only published walks are listed; walks waiting for review are in Time Machine Setup">
           <Typography color="text.secondary" sx={{ py: 8, textAlign: 'center' }}>No walks match these filters.</Typography>

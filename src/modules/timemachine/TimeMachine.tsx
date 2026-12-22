@@ -11,7 +11,7 @@ import { IconTabs, PageHeader, closeButtonSx, type IconTabItem } from '../../com
 import { usePreference } from '../../state/PreferencesContext'
 import { WalkSettings } from './WalkScreens'
 import { ProjectPage, ProjectsHome, type PTab } from './ProjectScreens'
-import { useProjects } from './projectData'
+import { getProjects, useProjects } from './projectData'
 import { RecordingSearch } from './RecordingSearch'
 import { ProgressScreen, ProofScreen, WorkDialog } from './WorkScreens'
 import { goTo, useNav } from './workNav'
@@ -84,7 +84,7 @@ export default function TimeMachine() {
 /** Time Machine Setup = the portfolio of projects; a project opens its own page (overview, drawings, walks, team, reports). */
 export function TimeMachineSetup() {
   const [openId, setOpenId] = usePreference<string>('tm.project.open', '', (v) => typeof v === 'string')
-  const [ptab, setPtab] = usePreference<PTab>('tm.project.tab', 'overview', (v) => ['overview', 'walks', 'team'].includes(v as string))
+  const [ptab, setPtab] = usePreference<PTab>('tm.project.tab', 'walks', (v) => ['overview', 'walks', 'team'].includes(v as string))
   const projects = useProjects()
   // A link followed from here (proof, a spot in a walk) belongs to the Time Machine page.
   const nav = useNav()
@@ -95,7 +95,7 @@ export function TimeMachineSetup() {
   const tabs: IconTabItem<'projects'>[] = [{ value: 'projects', label: p ? p.name : 'Projects', icon: <WorkspacesOutlinedIcon /> }]
   return (
     <Shell title={p ? 'Time Machine Setup · Projects' : 'Time Machine Setup'} icon={<SettingsSuggestRoundedIcon />} kind="Configuration" settings="processing" tabs={tabs} tab="projects" setTab={() => {}}>
-      {p ? <ProjectPage id={p.id} onBack={() => setOpenId('')} tab={ptab} setTab={setPtab} /> : <ProjectsHome onOpen={(id) => { setOpenId(id); setPtab('overview') }} />}
+      {p ? <ProjectPage id={p.id} onBack={() => setOpenId('')} tab={ptab} setTab={setPtab} /> : <ProjectsHome onOpen={(id) => { setOpenId(id); setPtab(getProjects().find((x) => x.id === id)?.buildings.some((b) => b.levels.some((l) => l.versions.length)) ? 'walks' : 'overview') }} />}
       <WorkDialog />
     </Shell>
   )

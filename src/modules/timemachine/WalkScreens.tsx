@@ -63,7 +63,8 @@ import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import { AiButton } from './aiAssistant'
 import { MarkWork } from './MarkWork'
-import { drawingPlace } from './projectData'
+import { ShareProof } from './ShareProof'
+import { currentVersion, drawingPlace, kindOf } from './projectData'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import { fileUrl } from './localFolder'
 import { CropDialog, cropImage, fitOf } from './cropDrawing'
@@ -229,11 +230,14 @@ function StatusFilters({ counts, value, onChange, todo }: { counts: Record<'todo
 
 const countWalks = (ws: Walk[]) => ({ processing: ws.filter((w) => inFilter(w, 'processing')).length, review: ws.filter((w) => w.status === 'review').length, published: ws.filter((w) => w.status === 'published').length })
 
-export function WalksSetup({ scope, onNewDrawing, title = 'Walks' }: { scope?: string[]; onNewDrawing?: (id: string) => void; title?: string } = {}) {
+export type WalkScreen = { kind: 'list' } | { kind: 'new'; files?: string[] } | { kind: 'review'; id: string }
+/** `ctl` lets the project page open a new walk from any of its tabs; its own button then replaces the one here. */
+export function WalksSetup({ scope, onNewDrawing, title = 'Walks', ctl }: { scope?: string[]; onNewDrawing?: (id: string) => void; title?: string; ctl?: [WalkScreen, (s: WalkScreen) => void] } = {}) {
   const all0 = useWalks()
   // Inside a project: only its drawings, their walks, and videos not yet used.
   const s = scope ? { ...all0, drawings: all0.drawings.filter((d) => scope.includes(d.id)), walks: all0.walks.filter((w) => scope.includes(w.drawingId)) } : all0
-  const [screen, setScreen] = useState<{ kind: 'list' } | { kind: 'new'; files?: string[] } | { kind: 'review'; id: string }>({ kind: 'list' })
+  const own = useState<WalkScreen>({ kind: 'list' })
+  const [screen, setScreen] = ctl ?? own
   const [filter, setFilter] = useState<WalkFilter>('all')
   const [closed, setClosed] = usePreference<string[]>('tm.walk.closedDrawings', [], (v) => Array.isArray(v))
   useLocalFolder()
@@ -259,9 +263,9 @@ export function WalksSetup({ scope, onNewDrawing, title = 'Walks' }: { scope?: s
           <Box sx={{ width: 8 }} />
           <LocalFolderButton />
           <IconBtn label="Reset demo data" onClick={walkActions.reset}><RestartAltRoundedIcon /></IconBtn>
-          <Tooltip title="New walk">
+          {!ctl && <Tooltip title="New walk">
             <IconButton aria-label="New walk" onClick={() => setScreen({ kind: 'new' })} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
-          </Tooltip>
+          </Tooltip>}
         </>
       }
       bodySx={{ p: 1 }}
@@ -282,7 +286,7 @@ export function WalksSetup({ scope, onNewDrawing, title = 'Walks' }: { scope?: s
         </Stack>
       ) : (
         <Stack spacing={1}>
-          {groups.length === 0 && <Typography color="textSecondary" sx={{ p: 2 }}>No walks yet. Press +.</Typography>}
+          {groups.length === 0 && <Typography color="textSecondary" sx={{ p: 2 }}>{ctl ? 'No walks yet. Press Add walk.' : 'No walks yet. Press +.'}</Typography>}
           {groups.map(({ d, walks }) => {
             const open = !closed.includes(d.id)
             const shown = walks.filter((w) => inFilter(w, filter))
@@ -364,7 +368,9 @@ const CAL_COLOR = TOKENS.data.calibration
 function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => void; preset?: string[]; scope?: string[]; onNewDrawing?: (id: string) => void }) {
   const all0 = useWalks()
   const s = scope ? { ...all0, drawings: all0.drawings.filter((d) => scope.includes(d.id)) } : all0
-  const [drawingId, setDrawingId] = useState(s.drawings[0]?.id ?? '')
+  // Walks go on the latest floor plan of a level; older versions and other types stay in the list, below.
+  const latest = (id: string) => { const x = drawingPlace(id); return !!x && kindOf(x.version) === 'Floor plan' && currentVersion(x.level) === x.version }
+  const [drawingId, setDrawingId] = useState((s.drawings.find((d) => latest(d.id)) ?? s.drawings[0])?.id ?? '')
   const [picked, setPicked] = useState<string[]>(preset ?? [])
   const [uploading, setUploading] = useState(false)
   const [t, setT] = useState(0)
@@ -486,13 +492,15 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
                     <IconBtn label={drawing?.src ? 'Crop this drawing (walks on it move with it)' : 'Only uploaded drawings can be cropped'} disabled={!drawing?.src} onClick={() => drawing && setCropId(drawing.id)}><CropRoundedIcon /></IconBtn>
                     <IconBtn label={uploading ? 'Reading the file…' : 'Upload a drawing (PDF, PNG, JPG)'} disabled={uploading} onClick={() => drawRef.current?.click()}>{uploading ? <HourglassTopRoundedIcon /> : <UploadFileRoundedIcon />}</IconBtn>
                   </Stack>
-                  {drawingsByUse.map(({ d, n, last }) => {
+                  {[...drawingsByUse].sort((x, y) => Number(latest(y.d.id)) - Number(latest(x.d.id))).map(({ d, n, last }) => {
                     const on = drawing?.id === d.id
+                    const at = drawingPlace(d.id)
+                    const old = !!at && kindOf(at.version) === 'Floor plan' && !latest(d.id)
                     return (
                       <Stack key={d.id} direction="row" component="button" type="button" aria-pressed={on} onClick={() => setDrawingId(d.id)} spacing={1.5}
                         sx={(t) => ({ flexShrink: 0, alignItems: 'center', p: 1.25, minHeight: 60, textAlign: 'left', font: 'inherit', color: 'text.primary', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, border: `2px solid ${on ? t.palette.primary.main : 'transparent'}`, bgcolor: on ? alpha(t.palette.primary.main, 0.08) : alpha(t.palette.text.primary, 0.04), '&:hover': { borderColor: t.palette.primary.main } })}>
                         <Box sx={(t) => ({ width: 36, height: 36, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: on ? t.palette.primary.main : alpha(t.palette.primary.main, 0.1), color: on ? 'primary.contrastText' : 'primary.main' })}><PictureAsPdfOutlinedIcon fontSize="small" /></Box>
-                        <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, flex: 1 }}>{d.name}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, flex: 1, minWidth: 0 }}>{at?.label ?? d.name}{old && <Box component="span" sx={{ color: 'text.secondary' }}> · older version</Box>}<Typography component="span" variant="caption" color="textSecondary" noWrap sx={{ display: 'block' }}>{at ? d.name : scope ? 'Not placed on a level yet' : ''}</Typography></Typography>
                         <Meta icon={<DirectionsWalkRoundedIcon />} label={n ? `${n} walk${n > 1 ? 's' : ''} · last ${fmtAt(last!).split(',')[0]}` : 'No walks yet'} value={n} />
                       </Stack>
                     )
@@ -870,7 +878,7 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
 /** Link to one view: walk, second and direction (Sir: share a spot in a meeting). */
 const linkParams = () => { try { return new URLSearchParams(window.location.search) } catch { return new URLSearchParams() } }
 
-export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack }: { scope?: string[]; initialWalk?: string; initialAt?: { i?: number; yaw?: number }; onBack?: () => void } = {}) {
+export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backLabel = 'Back to results' }: { scope?: string[]; initialWalk?: string; initialAt?: { i?: number; yaw?: number; lapse?: boolean }; onBack?: () => void; backLabel?: string } = {}) {
   const s = useWalks()
   useLocalFolder()
   const published = useMemo(() => s.walks.filter((w) => w.status === 'published' && (!scope || scope.includes(w.drawingId))).sort((a, b) => a.at.localeCompare(b.at)), [s.walks, scope])
@@ -905,11 +913,20 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack }: { s
   const [arrowSize] = useTmSetting('walk.arrowSize', 54)
   const [arrowOpacity] = useTmSetting('walk.arrowOpacity', 80)
   // Time-lapse (Sir, video 10): every walk on this drawing with a view within the same-spot radius of here.
-  const [lapse, setLapse] = useState(false)
+  const [lapse, setLapse] = useState(!!initialAt?.lapse)
   const [li, setLi] = useState(0)
-  const [lapsePlay, setLapsePlay] = useState(false)
+  const [lapsePlay, setLapsePlay] = useState(!!initialAt?.lapse)
   const [lapseSec] = useTmSetting('walk.lapseSeconds', 1)
   const allPaths = useMemo(() => new Map(published.map((w) => [w.id, walkPath(w)])), [published])
+  // Opened as a time-lapse: start at the spot that the most walks passed.
+  useEffect(() => {
+    if (!initialAt?.lapse || !walk) return
+    const others = published.filter((w) => w.drawingId === walk.drawingId).map((w) => allPaths.get(w.id) ?? [])
+    const step = Math.max(1, Math.floor(path.length / 40))
+    let best = 0, most = 0
+    for (let j = 0; j < path.length; j += step) { const n = others.filter((o) => matchAt(path[j], o, radius).q).length; if (n > most) { most = n; best = j } }
+    setI(best)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const k = Math.min(i, Math.max(0, path.length - 1))
   useEffect(() => {
     if (!playing) return
@@ -957,7 +974,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack }: { s
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        {onBack && <IconBtn label="Back to results" onClick={onBack}><ArrowBackRoundedIcon /></IconBtn>}
+        {onBack && <IconBtn label={backLabel} onClick={onBack}><ArrowBackRoundedIcon /></IconBtn>}
         <RecordingDatePicker title="Walk" value={walk.at.slice(0, 10)} days={days} onChange={(d) => { const w = walkOnDay(d); if (w) pickWalk(w) }} />
         {other && (
           <>
@@ -980,6 +997,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack }: { s
         <IconBtn label={walk.calib ? 'Measure length and area (calibrated)' : 'Measure length and area (not calibrated: rough)'} active={measuring} onClick={() => { setMeasuring((x) => !x); setPlaying(false) }}><StraightenRoundedIcon /></IconBtn>
         <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((x) => !x)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
         <MarkWork drawingId={walk.drawingId} walkId={walk.id} date={walk.at.slice(0, 10)} i={k} yaw={view.yaw} pitch={view.pitch} room={roomAt(path[k]?.x ?? 0, path[k]?.y ?? 0, drawing)?.name} src={live1 ?? pictureAt(path[k]?.x ?? 0, path[k]?.y ?? 0)} />
+        <ShareProof drawingId={walk.drawingId} walkId={walk.id} date={walk.at.slice(0, 10)} i={k} yaw={view.yaw} pitch={view.pitch} room={roomAt(path[k]?.x ?? 0, path[k]?.y ?? 0, drawing)?.name} src={live1 ?? pictureAt(path[k]?.x ?? 0, path[k]?.y ?? 0)} />
         <AiButton where={`Walkthrough · ${drawing.name}`} project={drawingPlace(walk.drawingId)?.project.id} suggestions={['When did the electrical work start and finish?', 'What changed in the last two weeks?', 'Proof of tiling on the ground floor']} />
       </Stack>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'stretch' }}>

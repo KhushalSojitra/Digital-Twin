@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { alpha, Box, Chip, ListSubheader, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TableSortLabel, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded'
@@ -33,6 +34,7 @@ export function RecordingSearch() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const nav = useNav()
+  const navigate = useNavigate()
   const [open, setOpen] = useState<string | null>(nav.walk?.id ?? null)
   useEffect(() => { if (nav.walk) setOpen(nav.walk.id) }, [nav.go, nav.walk])
   // Thousands of walks per site (Sir): table or cards, both paged.
@@ -72,7 +74,7 @@ export function RecordingSearch() {
   if (opened) {
     const pl = placeOf.get(opened.drawingId)
     const scope = pl?.l ? pl.l.versions.map((v) => v.drawingId) : [opened.drawingId]
-    return <WalkthroughScreen key={`${opened.id}-${nav.go}`} scope={scope} initialWalk={opened.id} initialAt={nav.walk?.id === opened.id ? nav.walk : undefined} onBack={() => { setOpen(null); goTo({ tab: 'walkthrough' }) }} />
+    return <WalkthroughScreen key={`${opened.id}-${nav.go}`} scope={scope} initialWalk={opened.id} initialAt={nav.walk?.id === opened.id ? nav.walk : undefined} onBack={() => { const setup = nav.fromSetup; setOpen(null); goTo({ tab: 'walkthrough' }); if (setup) navigate('/time-machine-setup') }} backLabel={nav.fromSetup ? 'Back to the project' : undefined} />
   }
 
   const sel = { size: 'small' as const, sx: { minWidth: 190 } }

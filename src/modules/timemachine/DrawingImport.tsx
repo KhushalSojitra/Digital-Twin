@@ -56,9 +56,13 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
   const more = useRef<HTMLInputElement>(null)
   const alive = useRef(0)
 
+  // Opened from one level: the drawings belong to that level, so there is no level to choose.
+  const fixed = p.buildings.flatMap((b) => b.levels.map((l): Target => ({ id: l.id, name: l.name, buildingId: b.id }))).find((t) => t.id === req.levelId)
+  // Two plans on one page would become two versions of the same floor, so the page stays whole unless one of its plans names this level.
+  const arrange = (x: PageRead): PageRead => (fixed && x.split && !x.parts.some((y) => y.levels.some((n) => levelKey(n) === levelKey(fixed.name))) ? { ...x, split: false } : x)
   const read = async (files: File[]) => {
     const run = alive.current
-    const failed = await readDrawings(files, (x) => setPages((all) => (all.some((y) => y.key === x.key) ? all : [...all, x])), setText, () => alive.current !== run)
+    const failed = await readDrawings(files, (x) => setPages((all) => (all.some((y) => y.key === x.key) ? all : [...all, arrange(x)])), setText, () => alive.current !== run)
     if (alive.current === run) { setText(''); setBad((b) => [...b, ...failed]) }
   }
   useEffect(() => { void read(req.files); return () => { alive.current++ } }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -67,18 +71,25 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
   const sheets = pages.flatMap(sheetsOf)
   const rows = useMemo(() => {
     const taken: { t: Target; kind: SheetKind }[] = []
+    // A whole set dropped on one level: when some sheets name this level, the sheets that name another one start unticked.
+    const named = !!fixed && sheets.some((x) => x.levels.some((n) => levelKey(n) === levelKey(fixed.name)))
     return sheets.map((s) => {
       const c = choice[s.key] ?? {}
       const kind = c.kind ?? s.kind
-      const skip = c.skip ?? !s.plan
+      const other = !!fixed && s.levels.length > 0 && !s.levels.some((n) => levelKey(n) === levelKey(fixed.name))
+      const skip = c.skip ?? (!s.plan || (named && other))
       const home = p.buildings.find((b) => p.buildings.length > 1 && `${s.title ?? ''} ${s.file.name}`.toLowerCase().includes(b.name.toLowerCase()))?.id ?? buildingId
       const read = s.levels.map((name): Target => options.find((o) => o.buildingId === home && levelKey(o.name) === levelKey(name)) ?? { name, buildingId: home })
       let auto = read, clash = false
-      if (sheets.length === 1 && req.levelId) auto = options.filter((o) => o.id === req.levelId)
+      if (fixed) auto = [fixed]
       else if (!c.targets) { auto = read.filter((t) => !taken.some((x) => x.kind === kind && same(x.t, t))); clash = auto.length < read.length }
       const targets = c.targets ?? auto
+      // The number this drawing will get on its level, counting the ones added above it in this list.
+      const one = targets.length === 1 ? targets[0] : undefined
+      const level = one?.id ? p.buildings.flatMap((b) => b.levels).find((l) => l.id === one.id) : undefined
+      const version = one ? (level ? currentVersion(level, kind)?.version ?? 0 : 0) + taken.filter((x) => x.kind === kind && same(x.t, one)).length + 1 : 0
       if (!skip) taken.push(...targets.map((t) => ({ t, kind })))
-      return { s, kind, skip, targets, clash, read }
+      return { s, kind, skip, targets, clash, read, other, version }
     })
   }, [sheets, choice, buildingId, p]) // eslint-disable-line react-hooks/exhaustive-deps
   const on = rows.filter((r) => !r.skip)
@@ -119,28 +130,31 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
   return (
     <Dialog open onClose={() => !saving && onClose()} maxWidth="lg" fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant="h6" sx={{ flex: 1 }}>Add drawings to {p.name}</Typography>
-        <InfoTip label="About: adding drawings">Each PDF page becomes a drawing. When a page holds several floor plans, it is cut into one drawing per plan. Levels are read from the title on the drawing, or from the file name. Scanned drawings have no readable title, so choose the level yourself. Everything is read on this computer.</InfoTip>
+        <Typography variant="h6" sx={{ flex: 1 }}>Add drawings to {fixed ? fixed.name : p.name}{fixed && <Typography component="span" variant="body2" color="textSecondary" sx={{ ml: 1.5 }}>{[p.name, p.buildings.length > 1 && bName(fixed.buildingId)].filter(Boolean).join(' · ')}</Typography>}</Typography>
+        <InfoTip label="About: adding drawings">Each PDF page becomes a drawing. When a page holds several floor plans, it is cut into one drawing per plan. {fixed ? `Everything here goes to ${fixed.name}. A second drawing of the same type becomes its next version; the older one is kept.` : 'Levels are read from the title on the drawing, or from the file name. Scanned drawings have no readable title, so choose the level yourself.'} Everything is read on this computer.</InfoTip>
         <IconBtn close label="Close without adding" disabled={!!saving} onClick={onClose}><CloseRoundedIcon /></IconBtn>
       </DialogTitle>
       {busy && <LinearProgress />}
       <DialogContent dividers sx={{ minHeight: 320 }}>
         <Stack spacing={1.5}>
-          {(busy || p.buildings.length > 1) && (
+          {(busy || (!fixed && p.buildings.length > 1)) && (
             <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-              {p.buildings.length > 1 && <TextField select size="small" label="Building" value={buildingId} onChange={(e) => setBuildingId(e.target.value)} sx={{ minWidth: 180 }}>{p.buildings.map((b) => <MenuItem key={b.id} value={b.id}>{b.name}</MenuItem>)}</TextField>}
+              {!fixed && p.buildings.length > 1 && <TextField select size="small" label="Building" value={buildingId} onChange={(e) => setBuildingId(e.target.value)} sx={{ minWidth: 180 }}>{p.buildings.map((b) => <MenuItem key={b.id} value={b.id}>{b.name}</MenuItem>)}</TextField>}
               <Typography variant="body2" color="textSecondary" role="status">{saving || text}</Typography>
             </Stack>
           )}
           {bad.length > 0 && <Typography variant="body2" sx={{ color: (t) => readable(TOKENS.status.danger, t.palette.mode) }}>Could not read {bad.join(', ')}. Use PDF, PNG or JPG; save DWG files as PDF first.</Typography>}
           {error && <Typography variant="body2" sx={{ color: (t) => readable(TOKENS.status.danger, t.palette.mode) }}>{error}</Typography>}
-          {rows.map(({ s, kind, skip, targets, clash, read: seen }) => {
+          {rows.map(({ s, kind, skip, targets, clash, read: seen, other, version }) => {
             const page = pages.find((x) => x.key === s.key || x.parts.some((y) => y.key === s.key))!
             const firstOfPage = !s.box || page.parts[0].key === s.key
-            const note = clash && !targets.length ? `Also reads as ${seen.map((x) => x.name).join(', ')}. Choose a level, or change the type.`
+            const next = version > 1 ? `Version ${version} of the ${kind.toLowerCase()}. Version ${version - 1} is kept.` : ''
+            const warn = fixed ? other : !targets.length
+            const note = fixed ? [other && `The drawing says ${seen.map((x) => x.name).join(', ')}, not ${fixed.name}.`, next].filter(Boolean).join(' ')
+              : clash && !targets.length ? `Also reads as ${seen.map((x) => x.name).join(', ')}. Choose a level, or change the type.`
               : !targets.length ? 'No level found. Choose one, or place it later.'
                 : seen.length && targets.length === 1 && !seen.some((x) => same(x, targets[0])) ? `The drawing says ${seen.map((x) => x.name).join(', ')}. Check the level.`
-                : targets.some((x) => x.id && currentVersion(p.buildings.flatMap((b) => b.levels).find((l) => l.id === x.id)!, kind)) ? 'Becomes the new version on this level.' : ''
+                : next || (targets.some((x) => x.id && currentVersion(p.buildings.flatMap((b) => b.levels).find((l) => l.id === x.id)!, kind)) ? 'Becomes the new version on these levels.' : '')
             return (
               <Stack key={s.key} direction="row" spacing={1.5} sx={(t) => ({ alignItems: 'center', p: 1, borderRadius: `${TOKENS.radius.lg}px`, border: `1px solid ${t.palette.divider}` })}>
                 <Checkbox checked={!skip} onChange={() => set(s.key, { skip: !skip })} slotProps={{ input: { 'aria-label': `Add ${s.title ?? s.file.name}` } }} />
@@ -151,15 +165,15 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
                     <Typography variant="caption" color="textSecondary" noWrap sx={{ display: 'block' }}>{s.file.name}{page.pages > 1 ? ` · page ${s.page}` : ''}{s.box ? ` · plan ${page.parts.findIndex((x) => x.key === s.key) + 1} of ${page.parts.length}` : ''}</Typography>
                   </Box>
                   <Stack direction="row" spacing={1}>
-                    <Autocomplete<Target, true, false, true> multiple freeSolo selectOnFocus handleHomeEndKeys size="small" sx={{ flex: 1, minWidth: 220 }} disabled={skip}
+                    {!fixed && <Autocomplete<Target, true, false, true> multiple freeSolo selectOnFocus handleHomeEndKeys size="small" sx={{ flex: 1, minWidth: 220 }} disabled={skip}
                       options={options} value={targets} groupBy={p.buildings.length > 1 ? (o) => bName(o.buildingId) : undefined}
                       getOptionLabel={(o) => (typeof o === 'string' ? o : o.name)} isOptionEqualToValue={(a, b) => typeof b !== 'string' && same(a, b)}
                       onChange={(_, v) => set(s.key, { targets: v.flatMap((x): Target[] => { if (typeof x !== 'string') return [x]; const name = x.trim(); return name ? [options.find((o) => o.buildingId === buildingId && levelKey(o.name) === levelKey(name)) ?? { name, buildingId }] : [] }) })}
                       renderValue={(v, get) => v.map((x, i) => { const { key, ...rest } = get({ index: i }); const t = x as Target; return <Chip key={key} {...rest} size="small" color={t.id ? 'default' : 'primary'} label={`${p.buildings.length > 1 ? `${bName(t.buildingId)} · ` : ''}${t.name}${t.id ? '' : ' (new)'}`} /> })}
-                      renderInput={(q) => <TextField {...q} label="Level" placeholder={targets.length ? '' : 'Choose, or type a new name'} />} />
-                    <TextField select size="small" label="Type" value={kind} disabled={skip} onChange={(e) => set(s.key, { kind: e.target.value as SheetKind })} sx={{ width: 150 }}>{SHEET_KINDS.map((k) => <MenuItem key={k} value={k}>{k}</MenuItem>)}</TextField>
+                      renderInput={(q) => <TextField {...q} label="Level" placeholder={targets.length ? '' : 'Choose, or type a new name'} />} />}
+                    <TextField select size="small" label="Type" value={kind} disabled={skip} onChange={(e) => set(s.key, { kind: e.target.value as SheetKind })} sx={{ width: fixed ? 220 : 150 }}>{SHEET_KINDS.map((k) => <MenuItem key={k} value={k}>{k}</MenuItem>)}</TextField>
                   </Stack>
-                  {!skip && note && <Typography variant="caption" sx={{ color: (t) => (targets.length ? 'text.secondary' : readable(TOKENS.status.warning, t.palette.mode)) }}>{note}</Typography>}
+                  {(!skip || (fixed && other)) && note && <Typography variant="caption" sx={{ color: (t) => (warn ? readable(TOKENS.status.warning, t.palette.mode) : 'text.secondary') }}>{note}</Typography>}
                 </Stack>
                 <Box sx={{ width: 40 }}>
                   {page.parts.length > 1 && firstOfPage && <IconBtn label={page.split ? 'Keep this page as one drawing' : `Cut this page into ${page.parts.length} plans`} onClick={() => setPages(pages.map((x) => (x.key === page.key ? { ...x, split: !x.split } : x)))}>{page.split ? <CropFreeRoundedIcon /> : <ContentCutRoundedIcon />}</IconBtn>}

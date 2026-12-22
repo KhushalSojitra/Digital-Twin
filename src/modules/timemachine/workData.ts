@@ -192,7 +192,7 @@ export const workActions = {
   mark(p: Project, levelId: string, trade: TradeId, s: Omit<Sighting, 'id'>) {
     const id = `${p.id}|${levelId}|${trade}`
     const old = state.items.find((i) => i.id === id) ?? blank(p, levelId, trade)
-    const rooms = old.rooms.includes(s.room) || s.room === WHOLE ? old.rooms : [...old.rooms.filter((r) => r !== WHOLE), s.room]
+    const rooms = old.rooms.includes(s.room) || s.room === WHOLE ? old.rooms : [...old.rooms, s.room] // "Whole level" stays: one room seen done never makes the level done
     const next = { ...old, rooms, sightings: [...old.sightings, { ...s, id: uid('s') }] }
     emit({ ...state, items: [...state.items.filter((i) => i.id !== id), next] })
     return id
@@ -305,13 +305,13 @@ export function finding(it: WorkItem): { head: string; lines: string[]; stage: S
   const last = lastSeen(it)
   if (!last) return { head: 'Never seen on a walk: the record cannot answer', lines: [], stage, seen: false }
   const done = by('done')
-  const head = stage === 'done' ? `Seen done in all ${it.rooms.length === 1 ? 'of the level' : `${it.rooms.length} rooms`}`
-    : stage === 'active' ? (it.rooms.length === 1 ? `In progress when last seen, ${fmtDay(last)}` : `Seen done in ${done.length} of ${it.rooms.length} rooms`)
+  const head = stage === 'done' ? (it.rooms.includes(WHOLE) ? 'Seen done in all of the level' : it.rooms.length === 1 ? `Seen done in ${it.rooms[0]}` : `Seen done in all ${it.rooms.length} rooms`)
+    : stage === 'active' ? (it.rooms.length === 1 ? `In progress when last seen, ${fmtDay(last)}` : it.rooms.includes(WHOLE) ? (done.length ? `Seen done in ${done.join(', ')} only, not in the whole level` : `In progress when last seen, ${fmtDay(last)}`) : `Seen done in ${done.length} of ${it.rooms.length} rooms`)
       : `Not started when last seen, ${fmtDay(last)}`
   const lines = [`Started ${betweenText(startedBetween(it), 'not seen started')}.`, stage === 'done' ? `Finished ${betweenText(finishedBetween(it), '')}.` : `Not seen finished as of ${fmtDay(last)}. Work after that date is not in the record.`]
   if (it.rooms.length > 1 && stage !== 'done') {
     if (by('active').length) lines.push(`In progress: ${by('active').join(', ')}.`)
-    if (by('none').length) lines.push(`Not started: ${by('none').join(', ')}.`)
+    if (by('none').length) { const none = by('none').filter((r) => r !== WHOLE); if (none.length) lines.push(`Not started: ${none.join(', ')}.`) }
   }
   return { head, lines, stage, seen: true }
 }

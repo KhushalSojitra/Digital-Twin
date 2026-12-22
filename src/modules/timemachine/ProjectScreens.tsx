@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
-import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded'
 import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined'
 import { AiButton } from './aiAssistant'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
@@ -12,7 +11,9 @@ import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded
 import EventRoundedIcon from '@mui/icons-material/EventRounded'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 import FlagRoundedIcon from '@mui/icons-material/FlagRounded'
-import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
+import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded'
+import TimelapseRoundedIcon from '@mui/icons-material/TimelapseRounded'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import VideoFileOutlinedIcon from '@mui/icons-material/VideoFileOutlined'
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined'
@@ -44,7 +45,8 @@ import { DRAWING_TYPES } from './drawingFiles'
 import { Signature } from './projectLook'
 import { ProgressBar } from './WorkScreens'
 import { projectProgress, useWork, workActions } from './workData'
-import { Meta, WalksSetup } from './WalkScreens'
+import { Meta, WalksSetup, type WalkScreen } from './WalkScreens'
+import { goTo } from './workNav'
 import { useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
 import {
   allLevels, currentVersion, getProjects, kindOf, MEMBER_ROLES, PHASES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
@@ -224,8 +226,8 @@ function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => v
 /* ================================================================ Project page */
 type PTab = 'overview' | 'walks' | 'team'
 const PTABS: IconTabItem<PTab>[] = [
-  { value: 'overview', label: 'Overview & site', icon: <DashboardOutlinedIcon /> },
   { value: 'walks', label: 'Walks', icon: <VideoFileOutlinedIcon /> },
+  { value: 'overview', label: 'Site configuration', icon: <AccountTreeOutlinedIcon /> },
   { value: 'team', label: 'Team & access', icon: <GroupOutlinedIcon /> },
 ]
 
@@ -233,6 +235,8 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
   const p = useProjects().find((x) => x.id === id)
   const photoRef = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState(false)
+  const [walkScreen, setWalkScreen] = useState<WalkScreen>({ kind: 'list' })
+  const busy = tab === 'walks' && walkScreen.kind !== 'list'
   if (!p) return <TmCard title="Project"><Typography color="textSecondary">This project no longer exists.</Typography><Button onClick={onBack} sx={{ mt: 1 }}>Back to projects</Button></TmCard>
   return (
     <Stack spacing={1.5}>
@@ -247,17 +251,21 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
           <PhaseStepper p={p} />
           <Stack direction="row" spacing={0.5} sx={{ position: 'absolute', top: 12, right: 12, alignItems: 'center' }}>
             <AiButton where={p.name} project={p.id} suggestions={['What is behind plan?', 'When did the electrical work start and finish?', 'What changed in the last two weeks?']} />
-            <Tooltip title="Edit project details"><IconButton aria-label="Edit project details" onClick={() => setEditing(true)} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><EditOutlinedIcon /></IconButton></Tooltip>
-            <Tooltip title="Delete project"><IconButton aria-label="Delete project" onClick={async () => { if (await askConfirm(`Delete ${p.name}?`, 'Its walks and drawings stay in the system but leave this project. This cannot be undone.', 'Delete project')) { projectActions.remove(p.id); onBack() } }} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: S.danger } }}><DeleteOutlineRoundedIcon /></IconButton></Tooltip>
-            <Tooltip title="Change signature photo"><IconButton aria-label="Change signature photo" onClick={() => photoRef.current?.click()} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><AddPhotoAlternateOutlinedIcon /></IconButton></Tooltip>
-            <Tooltip title={p.archived ? 'Bring back to active projects' : 'Archive project (stays searchable)'}><IconButton aria-label="Archive" onClick={() => projectActions.archive(p.id, !p.archived)} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}>{p.archived ? <UnarchiveOutlinedIcon /> : <ArchiveOutlinedIcon />}</IconButton></Tooltip>
+            <MoreMenu label="Project options" onDark items={[
+              { label: 'Edit project details', icon: <EditOutlinedIcon />, onClick: () => setEditing(true) },
+              { label: 'Change cover photo', icon: <AddPhotoAlternateOutlinedIcon />, onClick: () => photoRef.current?.click() },
+              { label: p.archived ? 'Bring back to active' : 'Archive (stays searchable)', icon: p.archived ? <UnarchiveOutlinedIcon /> : <ArchiveOutlinedIcon />, onClick: () => projectActions.archive(p.id, !p.archived) },
+              { label: 'Delete project', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${p.name}?`, 'Its walks and drawings stay in the system but leave this project. This cannot be undone.', 'Delete project')) { projectActions.remove(p.id); onBack() } } },
+            ]} />
+            {!busy && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setTab('walks'); setWalkScreen({ kind: 'new' }) }} sx={{ ml: 0.5, bgcolor: '#FFFFFF', color: TOKENS.light.text, '&:hover': { bgcolor: '#ECEFF1' } }}>Add walk</Button>}
           </Stack>
           <input ref={photoRef} hidden type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) projectActions.update(p.id, { photo: await fileToPicture(f, 900) }) }} />
         </Stack>
       </Box>
-      <IconTabs value={tab} onChange={setTab} items={PTABS} />
-      {tab === 'overview' && <Overview p={p} />}
-      {tab === 'walks' && <WalksSetup scope={projectDrawingIds(p)} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} title={`Walks · ${p.name}`} />}
+      <IconTabs value={tab} onChange={(t) => { setWalkScreen({ kind: 'list' }); setTab(t) }} items={PTABS} />
+      {tab === 'overview' && <SiteTree p={p} />}
+      {tab === 'walks' && !busy && <WalkStats p={p} />}
+      {tab === 'walks' && <WalksSetup scope={projectDrawingIds(p)} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} title={`Walks · ${p.name}`} ctl={[walkScreen, setWalkScreen]} />}
       {tab === 'team' && <Team p={p} />}
       <AskHost />
       <ImportHost p={p} />
@@ -283,7 +291,7 @@ function PhaseStepper({ p }: { p: Project }) {
   )
 }
 
-/* ---------- overview: numbers + the site as a tree (project → buildings → levels, each level with its drawing) */
+/* ---------- numbers of the walks, and the site as a tree (project → buildings → levels, each level with its drawing) */
 function Stat({ icon, label, value, sub, color }: { icon: ReactNode; label: string; value: ReactNode; sub?: string; color?: string }) {
   return (
     <Box sx={(t) => ({ p: 2, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode) })}>
@@ -294,19 +302,16 @@ function Stat({ icon, label, value, sub, color }: { icon: ReactNode; label: stri
   )
 }
 
-function Overview({ p }: { p: Project }) {
+function WalkStats({ p }: { p: Project }) {
   const st = useProjectStats(p)
   const coverage = st.withDrawing.length ? Math.round((st.recent.length / st.withDrawing.length) * 100) : 0
   return (
-    <Stack spacing={2}>
-      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
+      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
         <Stat icon={<DirectionsWalkRoundedIcon />} label="Published walks" value={st.published.length} sub={st.months ? `over ${st.months} month${st.months > 1 ? 's' : ''}` : 'none yet'} />
         <Stat icon={<EventRoundedIcon />} label="Last walk" value={st.last ? `${daysSince(st.last)} d` : '—'} sub={st.last ? fmtDay(st.last) : 'no walk yet'} color={st.last && daysSince(st.last) > STALE_DAYS ? S.warning : undefined} />
         <Stat icon={<LayersOutlinedIcon />} label={`Walked in last ${STALE_DAYS} days`} value={`${coverage}%`} sub={`${st.recent.length} of ${st.withDrawing.length} levels with a drawing`} />
         <Stat icon={<FlagRoundedIcon />} label="Waiting for review" value={st.review} sub={st.processing ? `${st.processing} processing` : 'nothing processing'} color={st.review ? S.warning : undefined} />
       </Box>
-      <SiteTree p={p} walks={st.walks} />
-    </Stack>
   )
 }
 
@@ -317,6 +322,26 @@ function DrawingThumb({ d, h = 64 }: { d?: WalkDrawing; h?: number }) {
         : d?.rooms ? <svg viewBox="0 0 1000 600" width="100%" height="100%">{d.rooms.map((r) => <rect key={r.name} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke={TOKENS.data.ink} strokeWidth={8} />)}</svg>
           : <PictureAsPdfOutlinedIcon sx={{ color: 'text.disabled', fontSize: 18 }} />}
     </Box>
+  )
+}
+
+interface MoreItem { label: string; icon: ReactNode; onClick: (el: HTMLElement) => void; danger?: boolean }
+/** Everything that changes a thing sits behind one ⋮ button; what people open every day stays outside it. */
+function MoreMenu({ label, items, onDark }: { label: string; items: MoreItem[]; onDark?: boolean }) {
+  const [el, setEl] = useState<HTMLElement | null>(null)
+  return (
+    <>
+      {onDark
+        ? <Tooltip title={label}><IconButton aria-label={label} onClick={(e) => setEl(e.currentTarget)} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><MoreVertRoundedIcon /></IconButton></Tooltip>
+        : <IconBtn label={label} onClick={(e) => setEl(e.currentTarget)}><MoreVertRoundedIcon /></IconBtn>}
+      <Menu anchorEl={el} open={!!el} onClose={() => setEl(null)}>
+        {items.map((x) => (
+          <MenuItem key={x.label} onClick={() => { const at = el!; setEl(null); x.onClick(at) }} sx={{ color: (t) => (x.danger ? readable(S.danger, t.palette.mode) : undefined), '& .MuiListItemIcon-root': { color: 'inherit' } }}>
+            <ListItemIcon>{x.icon}</ListItemIcon><ListItemText>{x.label}</ListItemText>
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
   )
 }
 
@@ -331,8 +356,9 @@ function Indent({ depth, last }: { depth: number; last: boolean }) {
   )
 }
 
-function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
+function SiteTree({ p }: { p: Project }) {
   const s = useWalks()
+  const walks = s.walks.filter((w) => projectDrawingIds(p).includes(w.drawingId))
   const [closed, setClosed] = useState<string[]>([])
   const [compare, setCompare] = useState<{ l: Level; kind: SheetKind } | null>(null)
   const [viewing, setViewing] = useState<string | null>(null)
@@ -364,29 +390,33 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
           const placed = b.levels.filter((l) => l.versions.length).length
           return (
             <Box key={b.id}>
-              <Stack direction="row" spacing={1} sx={(t) => ({ ...row(), borderRadius: `${TOKENS.radius.lg}px`, '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) }, '&:hover .acts': { opacity: 1 } })}>
+              <Stack direction="row" spacing={1} sx={(t) => ({ ...row(), borderRadius: `${TOKENS.radius.lg}px`, '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) } })}>
                 <Indent depth={1} last={lastB} />
                 <IconButton size="small" aria-label={isOpen ? 'Fold' : 'Open'} onClick={() => setClosed(isOpen ? [...closed, b.id] : closed.filter((x) => x !== b.id))}>{isOpen ? <ExpandMoreRoundedIcon /> : <ChevronRightRoundedIcon />}</IconButton>
                 {b.outside ? <HomeWorkOutlinedIcon fontSize="small" /> : <ApartmentRoundedIcon fontSize="small" />}
                 <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{b.name}</Typography>
                 <Meta icon={<LayersOutlinedIcon />} label={`${placed} of ${b.levels.length} levels have a drawing`} value={`${placed}/${b.levels.length}`} />
                 <Box sx={{ flex: 1 }} />
-                <Stack className="acts" direction="row" sx={{ opacity: 0.7, transition: 'opacity 120ms' }}>
-                  <IconBtn label="Add a level" onClick={() => setAddL(b.id)}><AddRoundedIcon /></IconBtn>
-                  <IconBtn label="Rename" onClick={async () => { const n = await askText('Rename building', 'Building name', b.name); if (n) projectActions.renameBuilding(p.id, b.id, n) }}><EditOutlinedIcon /></IconBtn>
-                  <IconBtn label="Delete building (its drawings move to Not placed; walks are kept)" onClick={async () => { if (await askConfirm(`Delete ${b.name}?`, `Its ${b.levels.length} levels go too. Drawings move to "Not placed"; walks are kept.`, 'Delete building')) projectActions.deleteBuilding(p.id, b.id) }}><DeleteOutlineRoundedIcon /></IconBtn>
-                </Stack>
+                <MoreMenu label={`Options for ${b.name}`} items={[
+                  { label: 'Add a level', icon: <AddRoundedIcon />, onClick: () => setAddL(b.id) },
+                  { label: 'Rename', icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText('Rename building', 'Building name', b.name); if (n) projectActions.renameBuilding(p.id, b.id, n) } },
+                  { label: 'Delete building', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${b.name}?`, `Its ${b.levels.length} levels go too. Drawings move to "Not placed"; walks are kept.`, 'Delete building')) projectActions.deleteBuilding(p.id, b.id) } },
+                ]} />
               </Stack>
               {isOpen && [...b.levels].reverse().map((l, li, arr) => {
                 const v = currentVersion(l)
                 const ws = walksOfLevel(l, walks)
                 const two = sheetKindsOf(l).find((k) => versionsOf(l, k).length > 1)
                 const last = ws[0]?.at
+                const seen = ws.filter((w) => w.status === 'published')
+                const latest = seen[0]
+                // Walks line up only on the same drawing, so the time-lapse uses the version with the most of them.
+                const lapse = l.versions.map((x) => seen.filter((w) => w.drawingId === x.drawingId)).filter((x) => x.length > 1).sort((x, y) => y.length - x.length)[0]
                 const state = !v ? 'nodrawing' : !last ? 'never' : daysSince(last) > STALE_DAYS && p.phase === 'construction' ? 'stale' : 'ok'
                 const icon = { nodrawing: <RemoveCircleOutlineRoundedIcon sx={{ color: 'text.disabled' }} fontSize="small" />, never: <WarningAmberRoundedIcon sx={{ color: S.warning }} fontSize="small" />, stale: <WarningAmberRoundedIcon sx={{ color: S.warning }} fontSize="small" />, ok: <CheckCircleRoundedIcon sx={{ color: S.success }} fontSize="small" /> }[state]
                 const tip = { nodrawing: 'No drawing yet: attach one', never: 'Drawing ready, never walked', stale: `Not walked for ${daysSince(last)} days`, ok: 'Walked recently' }[state]
                 return (
-                  <Stack key={l.id} direction="row" spacing={1} sx={(t) => ({ ...row(), borderRadius: `${TOKENS.radius.lg}px`, '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) }, '&:hover .acts': { opacity: 1 } })}>
+                  <Stack key={l.id} direction="row" spacing={1} sx={(t) => ({ ...row(), borderRadius: `${TOKENS.radius.lg}px`, '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) } })}>
                     <Box sx={{ display: 'flex', alignSelf: 'stretch' }}>
                       <Box sx={(t) => ({ width: 24, position: 'relative', '&::before': lastB ? undefined : { content: '""', position: 'absolute', left: 11, top: 0, bottom: 0, borderLeft: `1.5px solid ${t.palette.divider}` } })} />
                       <Indent depth={1} last={li === arr.length - 1} />
@@ -402,20 +432,23 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
                         const now = currentVersion(l, kindOf(x)) === x
                         return (
                           <Tooltip key={x.drawingId} title={`Open ${byId(x.drawingId)?.name ?? 'drawing'} · ${kindOf(x)} · version ${x.version} · ${fmtDay(x.uploadedAt)}`}>
-                            <Chip size="small" label={`${x.sheet ? `${x.sheet} ` : ''}v${x.version}`} color={now ? 'primary' : 'default'} variant={now && !x.sheet ? 'filled' : 'outlined'} sx={{ height: 24, fontWeight: TOKENS.weight.medium }} onClick={() => setViewing(x.drawingId)}
-                              onDelete={async () => { if (await askConfirm(`Withdraw version ${x.version}?`, 'It moves to "Not placed"; its walks are kept.', 'Withdraw')) projectActions.withdrawVersion(p.id, l.id, x.drawingId) }} />
+                            <Chip size="small" label={`${x.sheet ? `${x.sheet} ` : ''}v${x.version}`} color={now ? 'primary' : 'default'} variant={now && !x.sheet ? 'filled' : 'outlined'} sx={{ height: 24, fontWeight: TOKENS.weight.medium }} onClick={() => setViewing(x.drawingId)} />
                           </Tooltip>
                         )
                       })}
                     </Stack>
                     <Meta icon={<DirectionsWalkRoundedIcon />} label={`${ws.length} walk${ws.length === 1 ? '' : 's'}${last ? ` · last ${fmtDay(last)}` : ''}`} value={ws.length} />
                     <Box sx={{ flex: 1 }} />
-                    <Stack className="acts" direction="row" sx={{ opacity: 0.7, transition: 'opacity 120ms' }}>
-                      <IconBtn label={v ? 'Add drawings: a new version, or another type such as electrical' : 'Add drawings to this level'} onClick={(e) => (free.length ? setMenu({ el: e.currentTarget, levelId: l.id }) : pick(l.id))}><AttachFileRoundedIcon /></IconBtn>
-                      <IconBtn label={two ? 'Compare two versions' : 'Compare needs two versions'} disabled={!two} onClick={() => two && setCompare({ l, kind: two })}><CompareRoundedIcon /></IconBtn>
-                      <IconBtn label="Rename" onClick={async () => { const n = await askText('Rename level', 'Level name', l.name); if (n) projectActions.renameLevel(p.id, l.id, n) }}><EditOutlinedIcon /></IconBtn>
-                      <IconBtn label="Delete level (its drawings move to Not placed; walks are kept)" onClick={async () => { if (await askConfirm(`Delete ${l.name}?`, 'Its drawings move to "Not placed"; walks are kept.', 'Delete level')) projectActions.deleteLevel(p.id, l.id) }}><DeleteOutlineRoundedIcon /></IconBtn>
-                    </Stack>
+                    <Tooltip title={latest ? `Open the walk of ${fmtDay(latest.at)}` : 'No published walk here yet'}><span><Button size="small" variant="outlined" startIcon={<DirectionsWalkRoundedIcon />} disabled={!latest} onClick={() => latest && goTo({ tab: 'walkthrough', walk: { id: latest.id }, fromSetup: true })} sx={{ whiteSpace: 'nowrap' }}>Walk through</Button></span></Tooltip>
+                    <IconBtn label={lapse ? `Time-lapse: one spot over ${lapse.length} walks` : 'Time-lapse needs two published walks on the same drawing'} disabled={!lapse} onClick={() => lapse && goTo({ tab: 'walkthrough', walk: { id: lapse[0].id, lapse: true }, fromSetup: true })}><TimelapseRoundedIcon /></IconBtn>
+                    <IconBtn label={two ? 'Compare two versions of the drawing' : 'Compare needs two versions of a drawing'} disabled={!two} onClick={() => two && setCompare({ l, kind: two })}><CompareRoundedIcon /></IconBtn>
+                    <MoreMenu label={`Options for ${l.name}`} items={[
+                      { label: 'Add drawings', icon: <UploadFileRoundedIcon />, onClick: () => pick(l.id) },
+                      ...(free.length ? [{ label: 'Use a drawing already uploaded', icon: <PictureAsPdfOutlinedIcon />, onClick: (el: HTMLElement) => setMenu({ el, levelId: l.id }) }] : []),
+                      { label: 'Rename level', icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText('Rename level', 'Level name', l.name); if (n) projectActions.renameLevel(p.id, l.id, n) } },
+                      ...sheetKindsOf(l).flatMap((k) => versionsOf(l, k)).map((x) => ({ label: `Remove ${kindOf(x).toLowerCase()} v${x.version}`, icon: <RemoveCircleOutlineRoundedIcon />, onClick: async () => { if (await askConfirm(`Remove ${kindOf(x).toLowerCase()} v${x.version} from ${l.name}?`, 'It moves to "Not placed"; its walks are kept.', 'Remove')) projectActions.withdrawVersion(p.id, l.id, x.drawingId) } })),
+                      { label: 'Delete level', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${l.name}?`, 'Its drawings move to "Not placed"; walks are kept.', 'Delete level')) projectActions.deleteLevel(p.id, l.id) } },
+                    ]} />
                   </Stack>
                 )
               })}
@@ -424,8 +457,6 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
         })}
       </Box>
       <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)}>
-        <MenuItem onClick={() => { const id = menu!.levelId; setMenu(null); pick(id) }}><ListItemIcon><UploadFileRoundedIcon fontSize="small" /></ListItemIcon><ListItemText>Upload drawings (PDF, PNG, JPG)</ListItemText></MenuItem>
-        {free.length > 0 && <Divider />}
         {free.map((id) => (
           <MenuItem key={id} onClick={() => { projectActions.addVersion(p.id, menu!.levelId, id); setMenu(null) }}>
             <ListItemIcon><PictureAsPdfOutlinedIcon fontSize="small" /></ListItemIcon>
@@ -435,7 +466,7 @@ function SiteTree({ p, walks }: { p: Project; walks: Walk[] }) {
       </Menu>
       {p.unassigned.length > 0 && (
         <Box sx={{ mt: 1 }}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>Not placed yet</Typography><InfoTip label="About: not placed">These drawings belong to the project but not to a level. Click one to look at it, then use the clip icon on a level to place it.</InfoTip></Stack>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>Not placed yet</Typography><InfoTip label="About: not placed">These drawings belong to the project but not to a level. Click one to look at it, then use the ⋮ menu of a level to place it.</InfoTip></Stack>
           <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
             {p.unassigned.map((id) => (
               <Stack key={id} spacing={0.25} sx={{ width: 128 }}>

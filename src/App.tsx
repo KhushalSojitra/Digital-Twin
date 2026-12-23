@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { ThemeModeProvider } from './theme/ThemeModeContext'
 import { CameraSelectionProvider } from './state/CameraSelectionContext'
@@ -20,8 +20,10 @@ import { HOME, MODULES } from './layout/modules'
 
 function RequireAuth() {
   const { currentUser, ready } = useAuth()
+  const location = useLocation()
   if (!ready) return null
-  if (!currentUser) return <Navigate to="/login" replace />
+  // Shared links (a walk, a proof, a ticket) open their page after sign-in.
+  if (!currentUser) return <Navigate to="/login" replace state={location.search ? { from: `${location.pathname}${location.search}` } : undefined} />
   return <Outlet />
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Badge, Box, Button, Checkbox, Collapse, ToggleButton, ToggleButtonGroup, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, MenuItem, Popover, Slider, Stack, TextField, Tooltip, Typography, alpha } from '@mui/material'
+import { Badge, Box, Button, Checkbox, ToggleButton, ToggleButtonGroup, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Popover, Slider, Stack, TextField, Tooltip, Typography, alpha } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
@@ -9,8 +9,6 @@ import PlayCircleOutlineRoundedIcon from '@mui/icons-material/PlayCircleOutlineR
 import CloudDoneOutlinedIcon from '@mui/icons-material/CloudDoneOutlined'
 import UsbRoundedIcon from '@mui/icons-material/UsbRounded'
 import GpsFixedRoundedIcon from '@mui/icons-material/GpsFixedRounded'
-import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined'
-import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import PublishRoundedIcon from '@mui/icons-material/PublishRounded'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
 import AddLocationAltOutlinedIcon from '@mui/icons-material/AddLocationAltOutlined'
@@ -44,7 +42,6 @@ import { baseName, readDrawings, sheetPicture, sheetsOf, type Sheet } from './dr
 import { COMPARE_COLOR, MapLegend, WalkMap } from './WalkMap'
 import { CalendarPopover, RecordingDatePicker } from './tmCalendar'
 import TimelapseRoundedIcon from '@mui/icons-material/TimelapseRounded'
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined'
 import CloudSyncOutlinedIcon from '@mui/icons-material/CloudSyncOutlined'
 import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded'
@@ -65,20 +62,19 @@ import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import { AiButton } from './aiAssistant'
 import { MarkWork } from './MarkWork'
 import { ShareProof } from './ShareProof'
-import { currentVersion, drawingPlace, kindOf } from './projectData'
-import { MoreMenu } from './MoreMenu'
+import { currentVersion, drawingPlace, kindOf, projectDrawingIds, type Project } from './projectData'
+import { WalksTable } from './WalksTable'
 import { VersionCompare } from './VersionCompare'
-import { spotOf, useTicketPins, useWalkTickets } from './WalkTickets'
+import { lookAt, spotOf, TicketMarks, useTicketPins, useWalkTickets } from './WalkTickets'
 import { askConfirm } from '../../components/AskDialog'
 import { goTo } from './workNav'
 import { STAGE_LABEL, tradeLabel, useWork, workActions } from './workData'
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
-import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import { fileUrl } from './localFolder'
 import { CropDialog, cropImage, fitOf } from './cropDrawing'
 import CropRoundedIcon from '@mui/icons-material/CropRounded'
-import { LocalFolderButton, addLocalFiles, pickLocalVideos, canPoll, checkResults, loadResultFile, reloadResult, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
+import { LocalFolderButton, addLocalFiles, pickLocalVideos, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
 import {
   STEPS,
   UNITS_PER_M,
@@ -93,7 +89,6 @@ import {
   fmtSec,
   pictureAt,
   roomAt,
-  stepOf,
   walkActions,
   walkPath,
   useWalks,
@@ -208,208 +203,22 @@ export function Meta({ icon, label, value, color }: { icon: ReactNode; label: st
   )
 }
 
-type WalkFilter = 'all' | 'todo' | 'processing' | 'review' | 'published'
-const inFilter = (w: Walk, f: WalkFilter) => f === 'all' || (f === 'processing' ? w.status === 'queued' || w.status === 'processing' : w.status === f)
-
-/** Status counts as clickable icons: click to show only that kind, click again to show all. */
-function StatusFilters({ counts, value, onChange, todo }: { counts: Record<'todo' | 'processing' | 'review' | 'published', number>; value: WalkFilter; onChange: (f: WalkFilter) => void; todo?: boolean }) {
-  const items: { k: WalkFilter; icon: ReactNode; label: string; color?: string }[] = [
-    ...(todo ? [{ k: 'todo' as const, icon: <VideoFileOutlinedIcon />, label: 'Videos not processed', color: S.info }] : []),
-    { k: 'processing', icon: <HourglassTopRoundedIcon />, label: 'Being processed' },
-    { k: 'review', icon: <FlagOutlinedIcon />, label: 'Need review', color: S.warning },
-    { k: 'published', icon: <CheckCircleRoundedIcon />, label: 'Published', color: S.success },
-  ]
-  return (
-    <Stack direction="row" spacing={0.75}>
-      {items.map((it) => {
-        const on = value === it.k
-        const n = counts[it.k as keyof typeof counts]
-        return (
-          <Tooltip key={it.k} title={`${it.label}${on ? ' (showing only these: click to show all)' : ': click to show only these'}`}>
-            <Stack direction="row" component="button" type="button" aria-pressed={on} aria-label={it.label} onClick={(e) => { e.stopPropagation(); onChange(on ? 'all' : it.k) }}
-              sx={(t) => ({ alignItems: 'center', gap: 0.5, height: 28, px: 1, border: 0, cursor: 'pointer', font: 'inherit', borderRadius: `${TOKENS.radius.pill}px`, color: on ? '#FFFFFF' : (it.color ?? 'text.secondary'), bgcolor: on ? (it.color ?? t.palette.text.secondary) : alpha(it.color ?? t.palette.text.primary, 0.1), opacity: n || on ? 1 : 0.45, '& svg': { fontSize: 16 } })}>
-              {it.icon}
-              <Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium, color: 'inherit' }}>{n}</Typography>
-            </Stack>
-          </Tooltip>
-        )
-      })}
-    </Stack>
-  )
-}
-
-const countWalks = (ws: Walk[]) => ({ processing: ws.filter((w) => inFilter(w, 'processing')).length, review: ws.filter((w) => w.status === 'review').length, published: ws.filter((w) => w.status === 'published').length })
-
 export type WalkScreen = { kind: 'list' } | { kind: 'new'; files?: string[] } | { kind: 'review'; id: string }
-/** `ctl` lets the project page open a new walk from any of its tabs; its own button then replaces the one here. */
-export function WalksSetup({ scope, onNewDrawing, title = 'Walks', ctl }: { scope?: string[]; onNewDrawing?: (id: string) => void; title?: string; ctl?: [WalkScreen, (s: WalkScreen) => void] } = {}) {
+/** `ctl` lets the site page open a new walk from any of its tabs. */
+export function WalksSetup({ project, onNewDrawing, ctl }: { project: Project; onNewDrawing?: (id: string) => void; ctl: [WalkScreen, (s: WalkScreen) => void] }) {
   const all0 = useWalks()
-  // Inside a project: only its drawings, their walks, and videos not yet used.
-  const s = scope ? { ...all0, drawings: all0.drawings.filter((d) => scope.includes(d.id)), walks: all0.walks.filter((w) => scope.includes(w.drawingId)) } : all0
-  const own = useState<WalkScreen>({ kind: 'list' })
-  const [screen, setScreen] = ctl ?? own
-  const [filter, setFilter] = useState<WalkFilter>('all')
-  const [closed, setClosed] = usePreference<string[]>('tm.walk.closedDrawings', [], (v) => Array.isArray(v))
+  const scope = projectDrawingIds(project)
+  const s = { ...all0, drawings: all0.drawings.filter((d) => scope.includes(d.id)), walks: all0.walks.filter((w) => scope.includes(w.drawingId)) }
+  const [screen, setScreen] = ctl
   useLocalFolder()
   if (screen.kind === 'new') return <NewWalkWizard preset={screen.files} scope={scope} onNewDrawing={onNewDrawing} onDone={() => setScreen({ kind: 'list' })} />
   if (screen.kind === 'review') {
     const w = s.walks.find((x) => x.id === screen.id)
     if (w) return <ReviewWalk walk={w} onDone={() => setScreen({ kind: 'list' })} onReprocess={() => { walkActions.reprocess(w.id); void submitLocalJob(w.id); setScreen({ kind: 'list' }) }} />
   }
-  if (ctl) return <ProjectWalks walks={s.walks} drawings={s.drawings} onReview={(id) => setScreen({ kind: 'review', id })} />
-  const todoFiles = s.files.filter((f) => !f.walkId)
-  const all = { todo: todoFiles.length, ...countWalks(s.walks) }
-  // Drawings with walks first (most recent walk first), then drawings without walks.
-  const groups = s.drawings
-    .map((d) => ({ d, walks: s.walks.filter((w) => w.drawingId === d.id).sort((a, b) => b.at.localeCompare(a.at)) }))
-    .filter((g) => g.walks.length > 0)
-    .sort((a, b) => b.walks[0].at.localeCompare(a.walks[0].at))
-  const toggle = (id: string) => setClosed(closed.includes(id) ? closed.filter((x) => x !== id) : [...closed, id])
   return (
-    <TmCard
-      title={<Titled title={title} info="Walks grouped by drawing (one drawing = one floor or area). Each group shows its own counts; click a drawing to fold it. The coloured counts filter the list: click one to show only those, click again to show all. A walk is one site visit (one or more videos)." />}
-      actions={
-        <>
-          <StatusFilters todo counts={all} value={filter} onChange={setFilter} />
-          <Box sx={{ width: 8 }} />
-          <LocalFolderButton />
-          <IconBtn label="Reset demo data" onClick={walkActions.reset}><RestartAltRoundedIcon /></IconBtn>
-          {!ctl && <Tooltip title="New walk">
-            <IconButton aria-label="New walk" onClick={() => setScreen({ kind: 'new' })} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
-          </Tooltip>}
-        </>
-      }
-      bodySx={{ p: 1 }}
-    >
-      {filter === 'todo' ? (
-        <Stack spacing={0.5}>
-          {todoFiles.length === 0 && <Typography color="textSecondary" sx={{ p: 2 }}>—</Typography>}
-          {todoFiles.map((f) => (
-            <Stack key={f.id} direction="row" spacing={1.5} sx={(t) => ({ alignItems: 'center', p: 1.25, minHeight: 56, borderRadius: `${TOKENS.radius.md}px`, '&:hover': { bgcolor: alpha(t.palette.primary.main, 0.04) } })}>
-              <Box sx={{ width: 36, height: 36, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: alpha(S.info, 0.15), color: S.info }}><VideoFileOutlinedIcon fontSize="small" /></Box>
-              <Typography variant="body2" noWrap sx={{ fontFamily: 'monospace', flex: '1 1 240px', minWidth: 0 }}>{f.name}</Typography>
-              <Meta icon={<VideocamOutlinedIcon />} label="Camera" value={f.serial ? cameraName(f.serial) : '—'} />
-              <Meta icon={<EventRoundedIcon />} label="Recorded" value={f.at ? fmtAt(f.at) : 'Date-time missing'} color={f.at ? undefined : S.warning} />
-              <Meta icon={<TimerOutlinedIcon />} label="Length" value={fmtSec(f.seconds)} />
-              <IconBtn label="Start a new walk with this video" onClick={() => setScreen({ kind: 'new', files: [f.id] })}><AddRoundedIcon /></IconBtn>
-            </Stack>
-          ))}
-        </Stack>
-      ) : (
-        <Stack spacing={1}>
-          {groups.length === 0 && <Typography color="textSecondary" sx={{ p: 2 }}>{ctl ? 'No walks yet. Press Add walk.' : 'No walks yet. Press +.'}</Typography>}
-          {groups.map(({ d, walks }) => {
-            const open = !closed.includes(d.id)
-            const shown = walks.filter((w) => inFilter(w, filter))
-            const nVideos = walks.reduce((n, w) => n + w.files.length, 0)
-            if (filter !== 'all' && shown.length === 0) return null
-            return (
-              <Box key={d.id} sx={(t) => ({ borderRadius: `${TOKENS.radius.lg}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.5), overflow: 'hidden' })}>
-                <Stack direction="row" spacing={1.25} role="button" tabIndex={0} aria-expanded={open} onClick={() => toggle(d.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(d.id) } }}
-                  sx={(t) => ({ alignItems: 'center', px: 1.25, minHeight: 52, cursor: 'pointer', '&:hover': { bgcolor: alpha(t.palette.primary.main, 0.04) } })}>
-                  <ExpandMoreRoundedIcon sx={{ transition: 'transform 160ms', transform: open ? 'none' : 'rotate(-90deg)', color: 'text.secondary' }} />
-                  <Box sx={(t) => ({ width: 32, height: 32, borderRadius: `${TOKENS.radius.md}px`, display: 'grid', placeItems: 'center', bgcolor: alpha(t.palette.primary.main, 0.1), color: 'primary.main' })}><PictureAsPdfOutlinedIcon fontSize="small" /></Box>
-                  <Typography variant="subtitle2" sx={{ fontWeight: TOKENS.weight.medium, flex: 1, minWidth: 0 }} noWrap>{d.name}</Typography>
-                  <Meta icon={<DirectionsWalkRoundedIcon />} label={`${walks.length} walk${walks.length > 1 ? 's' : ''}`} value={walks.length} />
-                  <Meta icon={<VideoLibraryOutlinedIcon />} label={`${nVideos} video${nVideos > 1 ? 's' : ''}`} value={nVideos} />
-                  <StatusFilters counts={{ todo: 0, ...countWalks(walks) }} value={filter} onChange={setFilter} />
-                </Stack>
-                <Collapse in={open}>
-                  <Box sx={{ borderTop: 1, borderColor: 'divider', p: 0.5 }}>
-                    {shown.map((w) => <WalkRow key={w.id} w={w} onReview={() => setScreen({ kind: 'review', id: w.id })} />)}
-                  </Box>
-                </Collapse>
-              </Box>
-            )
-          })}
-        </Stack>
-      )}
-    </TmCard>
-  )
-}
-
-const STATUS_TEXT: { k: WalkFilter; label: string }[] = [{ k: 'all', label: 'All' }, { k: 'review', label: 'Needs review' }, { k: 'processing', label: 'Processing' }, { k: 'published', label: 'Published' }]
-
-/** Walks of one project: one card per floor, newest walk first. Every version of a floor's drawing is in the same card. */
-function ProjectWalks({ walks, drawings, onReview }: { walks: Walk[]; drawings: WalkDrawing[]; onReview: (id: string) => void }) {
-  const [filter, setFilter] = useState<WalkFilter>('all')
-  const count = (k: WalkFilter) => walks.filter((w) => inFilter(w, k)).length
-  const floors = new Map<string, { name: string; many: boolean; walks: Walk[] }>()
-  for (const w of [...walks].sort((a, b) => b.at.localeCompare(a.at))) {
-    const at = drawingPlace(w.drawingId)
-    const id = at?.level.id ?? w.drawingId
-    const f = floors.get(id) ?? { name: at ? `${at.project.buildings.length > 1 ? `${at.building.name} · ` : ''}${at.level.name}` : `${drawings.find((d) => d.id === w.drawingId)?.name ?? 'Drawing'} · not on a floor yet`, many: (at?.level.versions.length ?? 0) > 1, walks: [] }
-    f.walks.push(w)
-    floors.set(id, f)
-  }
-  const cards = [...floors.entries()].map(([id, f]) => ({ id, ...f, walks: f.walks.filter((w) => inFilter(w, filter)) })).filter((f) => f.walks.length)
-  return (
-    <Stack spacing={1.5}>
-      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        {STATUS_TEXT.map((x) => <Chip key={x.k} label={`${x.label} · ${count(x.k)}`} aria-pressed={filter === x.k} onClick={() => setFilter(x.k)} color={filter === x.k ? 'primary' : 'default'} variant={filter === x.k ? 'filled' : 'outlined'} />)}
-        <Box sx={{ flex: 1 }} />
-        <LocalFolderButton />
-        <IconBtn label="Reset demo data" onClick={async () => { if (await askConfirm('Reset demo data?', 'All walks go back to the demo walks, in every project.', 'Reset')) walkActions.reset() }}><RestartAltRoundedIcon /></IconBtn>
-      </Stack>
-      {cards.map((f) => (
-        <TmCard key={f.id} title={f.name} actions={<Typography variant="body2" color="textSecondary">{f.walks.length} walk{f.walks.length === 1 ? '' : 's'}</Typography>} bodySx={{ p: 0.5, gap: 0 }}>
-          {f.walks.map((w) => <WalkRow key={w.id} w={w} onReview={() => onReview(w.id)} version={f.many ? drawingPlace(w.drawingId)?.version.version : undefined} full />)}
-        </TmCard>
-      ))}
-      {!cards.length && <Typography color="textSecondary" sx={{ py: 6, textAlign: 'center' }}>{walks.length ? 'No walks with this status.' : 'No walks yet. Press Add walk to add the first one.'}</Typography>}
-    </Stack>
-  )
-}
-
-/** One walk inside its drawing group: status, date, camera, badges, actions. */
-function WalkRow({ w, onReview, version, full }: { w: Walk; onReview: () => void; version?: number; /** Named buttons, as on the project page. */ full?: boolean }) {
-  const s = useWalks()
-  const busy = w.status === 'processing' || w.status === 'queued'
-  // Known points changed after processing: the status itself becomes "submit for processing".
-  const st = w.edited && !busy ? { label: 'Known points changed: submit for processing (open review)', color: S.warning, icon: <CloudSyncOutlinedIcon /> } : STATUS[w.status]
-  const files = s.files.filter((f) => w.files.includes(f.id))
-  const low = busy ? 0 : walkPath(w).filter((p) => p.conf < 0.6).length
-  const n = w.pins.length + (w.known?.length ?? 0) + (w.start ? 1 : 0)
-  return (
-    <Stack direction="row" spacing={1.5} sx={(t) => ({ alignItems: 'center', px: 1, py: 0.75, minHeight: 56, borderRadius: `${TOKENS.radius.md}px`, '&:hover': { bgcolor: alpha(t.palette.primary.main, 0.04) } })}>
-      <Tooltip title={st.label}><Box aria-label={st.label} sx={{ width: 34, height: 34, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: alpha(st.color, 0.15), color: st.color, flexShrink: 0, '& svg': { fontSize: 18 } }}>{st.icon}</Box></Tooltip>
-      <Box sx={{ width: 170, flexShrink: 0 }}>
-        <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{fmtAt(w.at)}</Typography>
-        {full && <Typography variant="caption" sx={{ color: (t) => (st.color === TOKENS.data.neutral ? 'text.secondary' : readable(st.color, t.palette.mode)) }}>{w.edited && !busy ? 'Submit for processing' : st.label}</Typography>}
-      </Box>
-      {version !== undefined && <Chip size="small" variant="outlined" label={`Drawing v${version}`} sx={{ height: 24 }} />}
-      <Meta icon={<VideocamOutlinedIcon />} label="Camera" value={cameraName(files[0]?.serial ?? '')} />
-      {w.local && <Meta icon={<FolderSpecialOutlinedIcon />} label={`Real video${w.notes ? ` · ${w.notes}` : ''}${w.loadedAt ? ` · result loaded ${w.loadedAt}` : ''}`} value={w.notes?.split(':')[0]} color={S.success} />}
-      {(w.photos?.length ?? 0) > 0 && <Meta icon={<PhotoCameraOutlinedIcon />} label={`${w.photos!.length} still photo${w.photos!.length > 1 ? 's' : ''}`} value={w.photos!.length} />}
-      {files.length > 1 && <Meta icon={<VideoLibraryOutlinedIcon />} label={`${files.length} videos joined`} value={files.length} />}
-      <Box sx={{ flex: 1, minWidth: 120 }}>
-        {busy ? (
-          <Tooltip title={w.local ? `Job written to jobs/${w.id}.json in your folder. Waiting for results/${w.id}/result.json (checked every 5 s).` : w.status === 'queued' ? 'Waiting for the processing server' : `${stepOf(w.progress).label} · ${w.progress}%`}>
-            <LinearProgress variant={w.status === 'queued' || w.local ? 'indeterminate' : 'determinate'} value={w.progress} sx={{ height: 6, borderRadius: 3 }} />
-          </Tooltip>
-        ) : (
-          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
-            {low > 0 && <Meta icon={<FlagOutlinedIcon />} label={`${low} s unsure: needs review`} value={`${low}s`} color={S.warning} />}
-            {n > 0 && <Meta icon={<PlaceOutlinedIcon />} label={`${n} known point${n > 1 ? 's' : ''}`} value={n} color={S.info} />}
-            {w.calib && <Meta icon={<StraightenRoundedIcon />} label={`Calibrated: A–B = ${w.calib.metres.toFixed(2)} m`} />}
-            {files.some((f) => f.gps) && <Meta icon={<GpsFixedRoundedIcon />} label="GPS used" />}
-          </Stack>
-        )}
-      </Box>
-      <Stack direction="row" spacing={0.5}>
-        {w.local && busy && (canPoll()
-          ? <IconBtn label="Look for the result now" onClick={() => void checkResults()}><RestartAltRoundedIcon /></IconBtn>
-          : <IconBtn label="Load the result (results/<walk>/result.json)" onClick={() => loadResultFile(w.id)}><RestartAltRoundedIcon /></IconBtn>)}
-        {w.local && !busy && <IconBtn label={`Result loaded${w.loadedAt ? ` at ${w.loadedAt}` : ''}${w.notes ? ` (${w.notes.split(':')[0]})` : ''}. Click only to load a newer result.json`} onClick={() => void reloadResult(w.id)}><UploadFileRoundedIcon /></IconBtn>}
-        {full && w.status === 'review' && <Button size="small" variant="contained" startIcon={<RateReviewOutlinedIcon />} onClick={onReview}>Review</Button>}
-        {full && w.status === 'published' && <Button size="small" variant="outlined" startIcon={<DirectionsWalkRoundedIcon />} onClick={() => goTo({ tab: 'walkthrough', walk: { id: w.id }, fromSetup: true })}>Walk through</Button>}
-        {!full && (w.status === 'review' || w.status === 'published') && <IconBtn label={w.status === 'review' ? 'Review and publish' : 'Open review'} onClick={onReview}><RateReviewOutlinedIcon /></IconBtn>}
-        <MoreMenu label="Walk options" items={[
-          ...(full && w.status === 'published' ? [{ label: 'Open review', icon: <RateReviewOutlinedIcon />, onClick: onReview }] : []),
-          { label: 'Delete walk', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm('Delete this walk?', `The walk of ${fmtAt(w.at)} is removed.${w.status === 'published' ? ' Work already marked on it stays in the record.' : ' Work marked on it in review is removed too.'}`, 'Delete walk')) { if (w.status !== 'published') workActions.removeWalkMarks(w.id); walkActions.remove(w.id) } } },
-        ]} />
-      </Stack>
-    </Stack>
+    <WalksTable p={project} drawings={s.drawings} walks={s.walks} offset={455} onReview={(id) => setScreen({ kind: 'review', id })} onOpen={(w) => goTo({ tab: 'walkthrough', walk: { id: w.id }, fromSetup: true })}
+      right={<><LocalFolderButton /><IconBtn label="Reset demo data" onClick={async () => { if (await askConfirm('Reset demo data?', 'All walks go back to the demo walks, on every site.', 'Reset')) walkActions.reset() }}><RestartAltRoundedIcon /></IconBtn></>} />
   )
 }
 
@@ -1090,18 +899,18 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
                 <IconBtn label={panel ? 'Hide the walk list' : 'Show all walks by drawing'} active={panel} onClick={() => setPanel(!panel)}><ViewSidebarOutlinedIcon /></IconBtn>
               </Box>
               {panel && <WalkPicker current={walk.id} walks={published} onPick={pickWalk} />}
-              <WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={camYaw(walk, p, view.yaw)} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} others={map3d ? undefined : layers} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} photos={map3d ? undefined : photoMarks(walk, path, drawing)} onPhotoClick={setPhoto} tickets={map3d ? undefined : ticketPins} onTicketClick={(id, el) => tickets.openPin(id, el, here)} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<PhotoDialog walk={walk} id={photo} path={path} drawing={drawing} onClose={() => setPhoto(null)} onGo={(t) => { setPlaying(false); go(path.findIndex((q) => q.t >= t)) }} /><MapLegend walks={map3d ? undefined : layers.map((l) => ({ color: l.color, label: l.label }))} compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
+              <WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={camYaw(walk, p, view.yaw)} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} others={map3d ? undefined : layers} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} photos={map3d ? undefined : photoMarks(walk, path, drawing)} onPhotoClick={setPhoto} tickets={map3d ? undefined : ticketPins} onTicketClick={(id, el) => tickets.openPin(id, el, here, (q) => { const v = lookAt(q, walk, path); if (v) { setPlaying(false); setLapse(false); setLapsePlay(false); go(v.i); setView((o) => ({ ...o, yaw: v.yaw, pitch: v.pitch })) } })} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<PhotoDialog walk={walk} id={photo} path={path} drawing={drawing} onClose={() => setPhoto(null)} onGo={(t) => { setPlaying(false); go(path.findIndex((q) => q.t >= t)) }} /><MapLegend walks={map3d ? undefined : layers.map((l) => ({ color: l.color, label: l.label }))} compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
             right={
               <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
                 <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>
-                  <TmViewer snapshot={false} src={lt ? pictureAt(lt.x, lt.y) : live1 ?? pictureAt(truth.x, truth.y)} filter={dateLook(lp ? lp.w.at : walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? 'lapse' : pictureAt(truth.x, truth.y)} shotRef={shot}
+                  <TmViewer snapshot={false} src={lt ? pictureAt(lt.x, lt.y) : live1 ?? pictureAt(truth.x, truth.y)} filter={dateLook(lp ? lp.w.at : walk.at)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? 'lapse' : pictureAt(truth.x, truth.y)} shotRef={shot} marks={<TicketMarks walk={shown} at={shownAt} tickets={tickets} />}
                     onMenu={measuring ? undefined : (e) => tickets.openMenu(spotOf(shown, drawing, shownAt, shownI, e), e, lapse ? undefined : () => setAskMark((n) => n + 1))}
                     info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <Tooltip title={`${fmtAt(walk.at)} · ${roomAt(p.x, p.y, drawing)?.name ?? '—'} · ${fmtSec(p.t)} · view ${k + 1} of ${path.length}`}><span><strong>{fmtAt(walk.at).split(',')[0]}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}</span></Tooltip>}
                     overlay={lapse ? undefined : measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathChevrons path={path} i={k} view={walk.local ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={arrowSize} opacity={arrowOpacity} onGo={(j) => go(j)} />} />
                 </Box>
                 <Box sx={{ flex: both ? 1 : 0, width: both ? 'auto' : 0, minWidth: 0, overflow: 'hidden', transition: 'flex 300ms', position: 'relative', outline: both ? `3px solid ${COMPARE_COLOR}` : 'none', borderRadius: `${TOKENS.radius.md}px` }}>
                   {both && truth2 && (
-                    <TmViewer snapshot={false} src={live2 ?? pictureAt(truth2.x, truth2.y)} filter={dateLook(other!.at)} view={v2} onViewChange={setV2} height={VIEW_H} fadeKey={pictureAt(truth2.x, truth2.y)} onMenu={(e) => tickets.openMenu(spotOf(other!, drawing, m!.q!, path2.indexOf(m!.q!), e), e)}
+                    <TmViewer snapshot={false} src={live2 ?? pictureAt(truth2.x, truth2.y)} filter={dateLook(other!.at)} view={v2} onViewChange={setV2} height={VIEW_H} fadeKey={pictureAt(truth2.x, truth2.y)} marks={<TicketMarks walk={other!} at={m!.q!} tickets={tickets} />} onMenu={(e) => tickets.openMenu(spotOf(other!, drawing, m!.q!, path2.indexOf(m!.q!), e), e)}
                       info={<><strong>{fmtAt(other!.at)}</strong><br />{m!.metres.toFixed(2)} m from your spot</>} />
                   )}
                 </Box>

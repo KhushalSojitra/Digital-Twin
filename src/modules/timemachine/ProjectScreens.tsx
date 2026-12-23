@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
-import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined'
 import { AiButton } from './aiAssistant'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
@@ -18,10 +17,7 @@ import VideoFileOutlinedIcon from '@mui/icons-material/VideoFileOutlined'
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined'
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 import CompareRoundedIcon from '@mui/icons-material/CompareRounded'
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
-import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
-import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import RemoveCircleOutlineRoundedIcon from '@mui/icons-material/RemoveCircleOutlineRounded'
 import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
@@ -29,7 +25,6 @@ import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
 import UnarchiveOutlinedIcon from '@mui/icons-material/UnarchiveOutlined'
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined'
-import HomeWorkOutlinedIcon from '@mui/icons-material/HomeWorkOutlined'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { TOKENS, cardShadow, readable } from '../../theme/graphite'
 import { AskHost, askConfirm, askText } from '../../components/AskDialog'
@@ -38,6 +33,9 @@ import InfoTip from '../tickets/InfoTip'
 import { IconBtn } from './tmWizard'
 import { TmCard } from './tmUi'
 import { MoreMenu } from './MoreMenu'
+import { DataTable, type Col } from './DataTable'
+import { Dot } from './WalksTable'
+import DomainAddOutlinedIcon from '@mui/icons-material/DomainAddOutlined'
 import { fileToPicture } from './SetupScreens'
 import { AddLevelDialog, DrawingFiles, ImportHost, importDrawings } from './DrawingImport'
 import { DrawingViewer } from './DrawingViewer'
@@ -50,7 +48,7 @@ import { goTo } from './workNav'
 import { useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
 import {
   allLevels, currentVersion, getProjects, kindOf, MEMBER_ROLES, PHASES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
-  type Building, type CompanyRole, type Level, type MemberRole, type Phase, type Project, type ProjectType, type SheetKind,
+  type Building, type CompanyRole, type DrawingVersion, type Level, type MemberRole, type Phase, type Project, type ProjectType, type SheetKind,
 } from './projectData'
 
 const S = TOKENS.status
@@ -77,8 +75,6 @@ function useProjectStats(p: Project) {
     return { walks, published, review, processing, last, months, levels, withDrawing, recent }
   }, [p, s.walks])
 }
-const walksOfLevel = (l: Level, walks: Walk[]) => walks.filter((w) => l.versions.some((v) => v.drawingId === w.drawingId)).sort((a, b) => b.at.localeCompare(a.at))
-
 const PHASE_COLOR: Record<Phase, string> = { design: TOKENS.light.textSecondary, construction: TOKENS.light.primary, handover: S.info, maintenance: S.success }
 function PhaseChip({ phase }: { phase: Phase }) {
   const c = PHASE_COLOR[phase]
@@ -101,15 +97,15 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
           return <Chip key={f} label={`${label} · ${count(f)}`} onClick={() => setPhase(f)} variant={on ? 'filled' : 'outlined'} color={on ? 'primary' : 'default'} sx={{ fontWeight: TOKENS.weight.medium }} />
         })}
         <Box sx={{ flex: 1 }} />
-        <AiButton where="All projects" suggestions={['What is behind plan?', 'When did the electrical work start and finish in Villa A?', 'What changed in the last two weeks?']} />
-        <IconBtn label="Reset demo projects" onClick={() => { projectActions.reset(); workActions.reset() }}><RestartAltRoundedIcon /></IconBtn>
-        <Tooltip title="New project">
-          <IconButton aria-label="New project" onClick={() => setNewOpen(true)} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
+        <AiButton where="All sites" suggestions={['What is behind plan?', 'When did the electrical work start and finish in Villa A?', 'What changed in the last two weeks?']} />
+        <IconBtn label="Reset demo sites" onClick={() => { projectActions.reset(); workActions.reset() }}><RestartAltRoundedIcon /></IconBtn>
+        <Tooltip title="New site">
+          <IconButton aria-label="New site" onClick={() => setNewOpen(true)} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
         </Tooltip>
       </Stack>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
         {shown.map((p) => <ProjectCard key={p.id} p={p} onOpen={() => onOpen(p.id)} />)}
-        {!shown.length && <Typography color="textSecondary" sx={{ py: 6, textAlign: 'center', gridColumn: '1 / -1' }}>No projects here.</Typography>}
+        {!shown.length && <Typography color="textSecondary" sx={{ py: 6, textAlign: 'center', gridColumn: '1 / -1' }}>No sites here.</Typography>}
       </Box>
       <NewProjectDialog open={newOpen} onClose={() => setNewOpen(false)} onCreated={(id) => { setNewOpen(false); onOpen(id) }} />
     </Stack>
@@ -174,10 +170,10 @@ function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose
   }
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>New project</DialogTitle>
+      <DialogTitle>New site</DialogTitle>
       <DialogContent dividers>
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
-          <TextField label="Project name" value={f.name} onChange={set('name')} autoFocus sx={{ gridColumn: '1 / -1' }} />
+          <TextField label="Site name" value={f.name} onChange={set('name')} autoFocus sx={{ gridColumn: '1 / -1' }} />
           <TextField label="City" value={f.city} onChange={set('city')} />
           <TextField select label="Type" value={f.type} onChange={set('type')}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
           <TextField select label="Our role" value={f.role} onChange={set('role')}>{ROLES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
@@ -205,11 +201,11 @@ function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => v
   const set = (k: keyof Project) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   return (
     <Dialog open={!!p} onClose={() => { setF({}); onClose() }} maxWidth="sm" fullWidth>
-      <DialogTitle>Edit project</DialogTitle>
+      <DialogTitle>Edit site</DialogTitle>
       {p && (
         <DialogContent dividers>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
-            <TextField label="Project name" value={v.name} onChange={set('name')} sx={{ gridColumn: '1 / -1' }} />
+            <TextField label="Site name" value={v.name} onChange={set('name')} sx={{ gridColumn: '1 / -1' }} />
             <TextField label="City" value={v.city} onChange={set('city')} />
             <TextField select label="Type" value={v.type} onChange={set('type')}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
             <TextField select label="Our role" value={v.role} onChange={set('role')}>{ROLES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
@@ -237,28 +233,26 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
   const [editing, setEditing] = useState(false)
   const [walkScreen, setWalkScreen] = useState<WalkScreen>({ kind: 'list' })
   const busy = tab === 'walks' && walkScreen.kind !== 'list'
-  if (!p) return <TmCard title="Project"><Typography color="textSecondary">This project no longer exists.</Typography><Button onClick={onBack} sx={{ mt: 1 }}>Back to projects</Button></TmCard>
+  if (!p) return <TmCard title="Site"><Typography color="textSecondary">This site no longer exists.</Typography><Button onClick={onBack} sx={{ mt: 1 }}>Back to sites</Button></TmCard>
   return (
     <Stack spacing={1.5}>
       {/* While adding or reviewing a walk, the drawing and the video get the space. */}
       {!busy && <Box sx={{ position: 'relative' }}>
-        <Signature p={p} h={132} radius={TOKENS.radius.lg} />
-        <Stack direction="row" spacing={1.5} sx={{ position: 'absolute', inset: 0, p: 2, alignItems: 'flex-end', color: '#FFFFFF' }}>
-          <Tooltip title="All projects"><IconButton aria-label="All projects" onClick={onBack} sx={{ position: 'absolute', top: 12, left: 12, bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><ArrowBackRoundedIcon /></IconButton></Tooltip>
-          <Box sx={{ flex: 1 }}>
-            <Typography sx={{ fontFamily: TOKENS.font.heading, fontWeight: TOKENS.weight.display, fontSize: TOKENS.size.title1, lineHeight: 1.15 }}>{p.name}</Typography>
-            <Typography variant="body2" sx={{ opacity: 0.9 }}>{p.city} · {p.type} · {p.role} · {fmtDay(p.start)} → {fmtDay(p.end)}</Typography>
+        <Signature p={p} h={72} radius={TOKENS.radius.lg} />
+        <Stack direction="row" spacing={1.5} sx={{ position: 'absolute', inset: 0, px: 1.5, alignItems: 'center', color: '#FFFFFF' }}>
+          <Tooltip title="All sites"><IconButton aria-label="All sites" onClick={onBack} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><ArrowBackRoundedIcon /></IconButton></Tooltip>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography noWrap sx={{ fontFamily: TOKENS.font.heading, fontWeight: TOKENS.weight.regular, fontSize: 22, lineHeight: 1.2 }}>{p.name}</Typography>
+            <Typography variant="caption" noWrap sx={{ display: 'block', opacity: 0.9 }}>{p.city} · {p.type} · {p.role} · {fmtDay(p.start)} → {fmtDay(p.end)}</Typography>
           </Box>
           <PhaseStepper p={p} />
-          <Stack direction="row" spacing={0.5} sx={{ position: 'absolute', top: 12, right: 12, alignItems: 'center' }}>
-            <AiButton where={p.name} project={p.id} suggestions={['What is behind plan?', 'When did the electrical work start and finish?', 'What changed in the last two weeks?']} />
-            <MoreMenu label="Project options" onDark items={[
-              { label: 'Edit project details', icon: <EditOutlinedIcon />, onClick: () => setEditing(true) },
-              { label: 'Change cover photo', icon: <AddPhotoAlternateOutlinedIcon />, onClick: () => photoRef.current?.click() },
-              { label: p.archived ? 'Bring back to active' : 'Archive (stays searchable)', icon: p.archived ? <UnarchiveOutlinedIcon /> : <ArchiveOutlinedIcon />, onClick: () => projectActions.archive(p.id, !p.archived) },
-              { label: 'Delete project', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${p.name}?`, 'Its walks and drawings stay in the system but leave this project. This cannot be undone.', 'Delete project')) { projectActions.remove(p.id); onBack() } } },
-            ]} />
-          </Stack>
+          <AiButton where={p.name} project={p.id} suggestions={['What is behind plan?', 'When did the electrical work start and finish?', 'What changed in the last two weeks?']} />
+          <MoreMenu label="Site options" onDark items={[
+            { label: 'Edit site details', icon: <EditOutlinedIcon />, onClick: () => setEditing(true) },
+            { label: 'Change cover photo', icon: <AddPhotoAlternateOutlinedIcon />, onClick: () => photoRef.current?.click() },
+            { label: p.archived ? 'Bring back to active' : 'Archive (stays searchable)', icon: p.archived ? <UnarchiveOutlinedIcon /> : <ArchiveOutlinedIcon />, onClick: () => projectActions.archive(p.id, !p.archived) },
+            { label: 'Delete site', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${p.name}?`, 'Its walks and drawings stay in the system but leave this site. This cannot be undone.', 'Delete site')) { projectActions.remove(p.id); onBack() } } },
+          ]} />
           <input ref={photoRef} hidden type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) projectActions.update(p.id, { photo: await fileToPicture(f, 900) }) }} />
         </Stack>
       </Box>}
@@ -266,9 +260,9 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
         <IconTabs value={tab} onChange={(t) => { setWalkScreen({ kind: 'list' }); setTab(t) }} items={PTABS} />
         {!busy && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setTab('walks'); setWalkScreen({ kind: 'new' }) }} sx={{ flexShrink: 0 }}>Add walk</Button>}
       </Stack>
-      {tab === 'overview' && <SiteTree p={p} />}
+      {tab === 'overview' && <FloorPlans p={p} />}
       {tab === 'walks' && !busy && <WalkStats p={p} />}
-      {tab === 'walks' && <WalksSetup scope={projectDrawingIds(p)} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} ctl={[walkScreen, setWalkScreen]} />}
+      {tab === 'walks' && <WalksSetup project={p} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} ctl={[walkScreen, setWalkScreen]} />}
       {tab === 'team' && <Team p={p} />}
       <AskHost />
       <ImportHost p={p} />
@@ -297,11 +291,12 @@ function PhaseStepper({ p }: { p: Project }) {
 /* ---------- numbers of the walks, and the site as a tree (project → buildings → levels, each level with its drawing) */
 function Stat({ icon, label, value, sub, color }: { icon: ReactNode; label: string; value: ReactNode; sub?: string; color?: string }) {
   return (
-    <Box sx={(t) => ({ p: 2, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode) })}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', color: (t) => (color ? readable(color, t.palette.mode) : 'text.secondary'), '& svg': { fontSize: 18 } }}>{icon}<Typography variant="caption" sx={{ fontWeight: TOKENS.weight.medium }}>{label}</Typography></Stack>
-      <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: TOKENS.size.title1, fontWeight: TOKENS.weight.display, mt: 0.5, color: (t) => (color ? readable(color, t.palette.mode) : 'text.primary') }}>{value}</Typography>
-      {sub && <Typography variant="caption" color="textSecondary">{sub}</Typography>}
-    </Box>
+    <Tooltip title={sub ?? ''}>
+      <Stack direction="row" spacing={1} sx={(t) => ({ alignItems: 'center', px: 1.5, height: 48, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), color: color ? readable(color, t.palette.mode) : 'text.secondary', '& svg': { fontSize: 18 } })}>
+        {icon}<Typography variant="body2" noWrap sx={{ flex: 1 }}>{label}</Typography>
+        <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: 20, fontWeight: TOKENS.weight.regular, color: color ? 'inherit' : 'text.primary' }}>{value}</Typography>
+      </Stack>
+    </Tooltip>
   )
 }
 
@@ -328,21 +323,19 @@ function DrawingThumb({ d, h = 64 }: { d?: WalkDrawing; h?: number }) {
   )
 }
 
-/** Tree lines: a vertical rule per depth and an elbow into the row. */
-function Indent({ depth, last }: { depth: number; last: boolean }) {
-  return (
-    <Box sx={{ display: 'flex', alignSelf: 'stretch', flexShrink: 0 }}>
-      {Array.from({ length: depth }, (_, i) => (
-        <Box key={i} sx={(t) => ({ width: 24, position: 'relative', '&::before': i === depth - 1 ? { content: '""', position: 'absolute', left: 11, top: 0, bottom: last ? '50%' : 0, borderLeft: `1.5px solid ${t.palette.divider}` } : { content: '""', position: 'absolute', left: 11, top: 0, bottom: 0, borderLeft: `1.5px solid ${t.palette.divider}` }, '&::after': i === depth - 1 ? { content: '""', position: 'absolute', left: 11, top: '50%', width: 12, borderTop: `1.5px solid ${t.palette.divider}` } : undefined })} />
-      ))}
-    </Box>
-  )
+interface FloorRow { b: Building; l: Level; order: number; v?: DrawingVersion; n: number; drawings: number; latest?: Walk; last?: string; lapse?: Walk[]; two?: SheetKind; state: FloorState }
+type FloorState = 'nodrawing' | 'never' | 'stale' | 'ok'
+const FLOOR_STATE: Record<FloorState, { label: string; color: string; order: number }> = {
+  nodrawing: { label: 'No drawing', color: TOKENS.data.neutral, order: 2 },
+  never: { label: 'Not walked', color: S.warning, order: 1 },
+  stale: { label: `No walk for ${STALE_DAYS} days`, color: S.warning, order: 0 },
+  ok: { label: 'Up to date', color: S.success, order: 3 },
 }
 
-function SiteTree({ p }: { p: Project }) {
+/** Every building and floor of a site: its drawings, how recently it was walked, and what can be opened. */
+function FloorPlans({ p }: { p: Project }) {
   const s = useWalks()
   const walks = s.walks.filter((w) => projectDrawingIds(p).includes(w.drawingId))
-  const [closed, setClosed] = useState<string[]>([])
   const [compare, setCompare] = useState<{ l: Level; kind: SheetKind } | null>(null)
   const [viewing, setViewing] = useState<string | null>(null)
   const [addB, setAddB] = useState(false)
@@ -355,89 +348,63 @@ function SiteTree({ p }: { p: Project }) {
   // Drawings that can be attached: not placed in this project, or in no project at all (uploaded before projects existed).
   const free = [...p.unassigned, ...s.drawings.filter((d) => !getProjects().some((x) => projectDrawingIds(x).includes(d.id))).map((d) => d.id)]
   const pick = (levelId: string | null) => { target.current = levelId; fileRef.current?.click() }
-  const row = (sx?: object) => ({ alignItems: 'center', minHeight: 52, pr: 1, ...sx })
+  const rows = useMemo(() => {
+    const by = new Map<string, Walk[]>()
+    for (const w of [...s.walks].sort((x, y) => y.at.localeCompare(x.at))) by.set(w.drawingId, [...(by.get(w.drawingId) ?? []), w])
+    return p.buildings.flatMap((b, bi) => b.levels.map((l, li): FloorRow => {
+      const ws = l.versions.flatMap((v) => by.get(v.drawingId) ?? []).sort((x, y) => y.at.localeCompare(x.at))
+      const v = currentVersion(l) ?? l.versions.at(-1), last = ws[0]?.at
+      // Walks line up only on the same drawing, so the time-lapse uses the version with the most of them.
+      const lapse = l.versions.map((x) => (by.get(x.drawingId) ?? []).filter((w) => w.status === 'published')).filter((x) => x.length > 1).sort((x, y) => y.length - x.length)[0]
+      return { b, l, order: bi * 1000 + li, v, n: ws.length, drawings: l.versions.length, latest: ws.find((w) => w.status === 'published'), last, lapse, two: sheetKindsOf(l).find((k) => versionsOf(l, k).length > 1), state: !v ? 'nodrawing' : !last ? 'never' : daysSince(last) > STALE_DAYS && p.phase === 'construction' ? 'stale' : 'ok' }
+    }))
+  }, [p, s.walks])
+  const cols: Col<FloorRow>[] = [
+    { id: 'building', label: 'Building', width: 150, value: (r) => r.b.name, sort: (r) => Math.floor(r.order / 1000), hidden: true },
+    { id: 'floor', label: 'Floor', width: 170, value: (r) => r.l.name, sort: (r) => r.order, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.l.name}</Typography> },
+    { id: 'drawing', label: 'Drawing', width: 90, visual: true, value: () => '', render: (r) => <Tooltip title={r.v ? 'Open drawing' : 'Add a drawing'}><Box component="button" aria-label={r.v ? `Open the drawing of ${r.l.name}` : `Add a drawing to ${r.l.name}`} onClick={() => (r.v ? setViewing(r.v.drawingId) : pick(r.l.id))} sx={{ all: 'unset', display: 'inline-flex', cursor: 'pointer', borderRadius: `${TOKENS.radius.sm}px`, '&:hover, &:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}><DrawingThumb d={r.v ? byId(r.v.drawingId) : undefined} h={28} /></Box></Tooltip> },
+    { id: 'versions', label: 'Versions', width: 220, value: (r) => r.l.versions.map((x) => `${x.sheet ? `${x.sheet} ` : ''}v${x.version}`).join(', '), render: (r) => (
+      <Stack direction="row" spacing={0.5}>
+        {sheetKindsOf(r.l).flatMap((k) => versionsOf(r.l, k)).map((x) => {
+          const now = currentVersion(r.l, kindOf(x)) === x
+          return <Tooltip key={x.drawingId} title={`Open ${byId(x.drawingId)?.name ?? 'drawing'} · ${kindOf(x)} · version ${x.version} · ${fmtDay(x.uploadedAt)}`}><Chip size="small" label={`${x.sheet ? `${x.sheet} ` : ''}v${x.version}`} color={now ? 'primary' : 'default'} variant={now && !x.sheet ? 'filled' : 'outlined'} sx={{ height: 22 }} onClick={() => setViewing(x.drawingId)} /></Tooltip>
+        })}
+      </Stack>) },
+    { id: 'state', label: 'State', width: 160, value: (r) => FLOOR_STATE[r.state].label, sort: (r) => FLOOR_STATE[r.state].order, render: (r) => <Dot color={FLOOR_STATE[r.state].color}>{FLOOR_STATE[r.state].label}</Dot> },
+    { id: 'walks', label: 'Walks', type: 'number', width: 80, value: (r) => r.n, text: (r) => (r.n ? String(r.n) : '') },
+    { id: 'last', label: 'Last walk', type: 'date', width: 120, value: (r) => r.last ?? '', text: (r) => (r.last ? fmtDay(r.last) : '') },
+  ]
+  const levelActions = ({ l, latest, lapse, two }: FloorRow) => (
+    <>
+      {latest && <Tooltip title={`Open the walk of ${fmtDay(latest.at)}`}><Button size="small" startIcon={<DirectionsWalkRoundedIcon />} onClick={() => goTo({ tab: 'walkthrough', walk: { id: latest.id }, fromSetup: true })} sx={{ whiteSpace: 'nowrap' }}>Walk through</Button></Tooltip>}
+      {lapse && <IconBtn label={`Time-lapse: one spot over ${lapse.length} walks`} onClick={() => goTo({ tab: 'walkthrough', walk: { id: lapse[0].id, lapse: true }, fromSetup: true })}><TimelapseRoundedIcon /></IconBtn>}
+      {two && <IconBtn label="Compare two versions of the drawing" onClick={() => setCompare({ l, kind: two })}><CompareRoundedIcon /></IconBtn>}
+      <MoreMenu label={`Options for ${l.name}`} items={[
+        { label: 'Add drawings', icon: <UploadFileRoundedIcon />, onClick: () => pick(l.id) },
+        ...(free.length ? [{ label: 'Use a drawing already uploaded', icon: <PictureAsPdfOutlinedIcon />, onClick: (el: HTMLElement) => setMenu({ el, levelId: l.id }) }] : []),
+        { label: 'Rename level', icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText('Rename level', 'Level name', l.name); if (n) projectActions.renameLevel(p.id, l.id, n) } },
+        ...sheetKindsOf(l).flatMap((k) => versionsOf(l, k)).map((x) => ({ label: `Remove ${kindOf(x).toLowerCase()} v${x.version}`, icon: <RemoveCircleOutlineRoundedIcon />, onClick: async () => { if (await askConfirm(`Remove ${kindOf(x).toLowerCase()} v${x.version} from ${l.name}?`, 'It moves to "Not placed"; its walks are kept.', 'Remove')) projectActions.withdrawVersion(p.id, l.id, x.drawingId) } })),
+        { label: 'Delete level', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${l.name}?`, 'Its drawings move to "Not placed"; walks are kept.', 'Delete level')) projectActions.deleteLevel(p.id, l.id) } },
+      ]} />
+    </>
+  )
+  const buildingMenu = (b: Building) => (
+    <MoreMenu label={`Options for ${b.name}`} items={[
+      { label: 'Add a level', icon: <AddRoundedIcon />, onClick: () => setAddL(b.id) },
+      { label: 'Rename', icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText('Rename building', 'Building name', b.name); if (n) projectActions.renameBuilding(p.id, b.id, n) } },
+      { label: 'Delete building', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${b.name}?`, `Its ${b.levels.length} levels go too. Drawings move to "Not placed"; walks are kept.`, 'Delete building')) projectActions.deleteBuilding(p.id, b.id) } },
+    ]} />
+  )
   return (
-    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Buildings and floors</Typography><InfoTip label="About: buildings and floors">The project as a tree: buildings and outside blocks, then their levels. Each level carries its drawing with every version; walks stay on the version they were processed on. A level not walked for {STALE_DAYS} days during construction is marked.</InfoTip></Stack>}
-      actions={<><Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => pick(null)}>Add drawings</Button><IconBtn label="Add a building or outside block" onClick={() => setAddB(true)}><AddRoundedIcon /></IconBtn></>}>
-      <input ref={fileRef} hidden multiple type="file" accept={DRAWING_TYPES} aria-label="Drawings for this project" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; importDrawings({ projectId: p.id, files, levelId: target.current ?? undefined }) }} />
+    <Stack spacing={1.5}>
+      <input ref={fileRef} hidden multiple type="file" accept={DRAWING_TYPES} aria-label="Drawings for this site" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; importDrawings({ projectId: p.id, files, levelId: target.current ?? undefined }) }} />
       <Box onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)} onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); importDrawings({ projectId: p.id, files: [...e.dataTransfer.files] }) }}
         sx={{ borderRadius: `${TOKENS.radius.lg}px`, outline: over ? '2px dashed' : 'none', outlineColor: 'primary.main', outlineOffset: 4 }}>
-        <Stack direction="row" spacing={1} sx={row()}>
-          <WorkspacesOutlinedIcon color="primary" />
-          <Typography variant="body1" sx={{ fontWeight: TOKENS.weight.medium }}>{p.name}</Typography>
-          <Typography variant="caption" color="textSecondary">{p.buildings.length} building{p.buildings.length === 1 ? '' : 's'} · {allLevels(p).length} levels</Typography>
-        </Stack>
-        {p.buildings.map((b, bi) => {
-          const isOpen = !closed.includes(b.id)
-          const lastB = bi === p.buildings.length - 1
-          const placed = b.levels.filter((l) => l.versions.length).length
-          return (
-            <Box key={b.id}>
-              <Stack direction="row" spacing={1} sx={(t) => ({ ...row(), borderRadius: `${TOKENS.radius.lg}px`, '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) } })}>
-                <Indent depth={1} last={lastB} />
-                <IconButton size="small" aria-label={isOpen ? 'Fold' : 'Open'} onClick={() => setClosed(isOpen ? [...closed, b.id] : closed.filter((x) => x !== b.id))}>{isOpen ? <ExpandMoreRoundedIcon /> : <ChevronRightRoundedIcon />}</IconButton>
-                {b.outside ? <HomeWorkOutlinedIcon fontSize="small" /> : <ApartmentRoundedIcon fontSize="small" />}
-                <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{b.name}</Typography>
-                <Meta icon={<LayersOutlinedIcon />} label={`${placed} of ${b.levels.length} levels have a drawing`} value={`${placed}/${b.levels.length}`} />
-                <Box sx={{ flex: 1 }} />
-                <MoreMenu label={`Options for ${b.name}`} items={[
-                  { label: 'Add a level', icon: <AddRoundedIcon />, onClick: () => setAddL(b.id) },
-                  { label: 'Rename', icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText('Rename building', 'Building name', b.name); if (n) projectActions.renameBuilding(p.id, b.id, n) } },
-                  { label: 'Delete building', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${b.name}?`, `Its ${b.levels.length} levels go too. Drawings move to "Not placed"; walks are kept.`, 'Delete building')) projectActions.deleteBuilding(p.id, b.id) } },
-                ]} />
-              </Stack>
-              {isOpen && [...b.levels].reverse().map((l, li, arr) => {
-                const v = currentVersion(l)
-                const ws = walksOfLevel(l, walks)
-                const two = sheetKindsOf(l).find((k) => versionsOf(l, k).length > 1)
-                const last = ws[0]?.at
-                const seen = ws.filter((w) => w.status === 'published')
-                const latest = seen[0]
-                // Walks line up only on the same drawing, so the time-lapse uses the version with the most of them.
-                const lapse = l.versions.map((x) => seen.filter((w) => w.drawingId === x.drawingId)).filter((x) => x.length > 1).sort((x, y) => y.length - x.length)[0]
-                const state = !v ? 'nodrawing' : !last ? 'never' : daysSince(last) > STALE_DAYS && p.phase === 'construction' ? 'stale' : 'ok'
-                const icon = { nodrawing: <RemoveCircleOutlineRoundedIcon sx={{ color: 'text.disabled' }} fontSize="small" />, never: <WarningAmberRoundedIcon sx={{ color: S.warning }} fontSize="small" />, stale: <WarningAmberRoundedIcon sx={{ color: S.warning }} fontSize="small" />, ok: <CheckCircleRoundedIcon sx={{ color: S.success }} fontSize="small" /> }[state]
-                const tip = { nodrawing: 'No drawing yet: attach one', never: 'Drawing ready, never walked', stale: `Not walked for ${daysSince(last)} days`, ok: 'Walked recently' }[state]
-                return (
-                  <Stack key={l.id} direction="row" spacing={1} sx={(t) => ({ ...row(), borderRadius: `${TOKENS.radius.lg}px`, '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) } })}>
-                    <Box sx={{ display: 'flex', alignSelf: 'stretch' }}>
-                      <Box sx={(t) => ({ width: 24, position: 'relative', '&::before': lastB ? undefined : { content: '""', position: 'absolute', left: 11, top: 0, bottom: 0, borderLeft: `1.5px solid ${t.palette.divider}` } })} />
-                      <Indent depth={1} last={li === arr.length - 1} />
-                    </Box>
-                    <Tooltip title={tip}><Box sx={{ display: 'flex' }}>{icon}</Box></Tooltip>
-                    <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, minWidth: 150 }}>{l.name}</Typography>
-                    {(() => {
-                      const open = v ?? l.versions.at(-1)
-                      return <Tooltip title={open ? 'Open drawing' : 'Add a drawing'}><Box component="button" aria-label={open ? `Open the drawing of ${l.name}` : `Add a drawing to ${l.name}`} onClick={() => (open ? setViewing(open.drawingId) : pick(l.id))} sx={{ all: 'unset', display: 'flex', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, '&:hover, &:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}><DrawingThumb d={open ? byId(open.drawingId) : undefined} h={34} /></Box></Tooltip>
-                    })()}
-                    <Stack direction="row" spacing={0.5} sx={{ minWidth: 0, flexWrap: 'wrap' }}>
-                      {sheetKindsOf(l).flatMap((k) => versionsOf(l, k)).map((x) => {
-                        const now = currentVersion(l, kindOf(x)) === x
-                        return (
-                          <Tooltip key={x.drawingId} title={`Open ${byId(x.drawingId)?.name ?? 'drawing'} · ${kindOf(x)} · version ${x.version} · ${fmtDay(x.uploadedAt)}`}>
-                            <Chip size="small" label={`${x.sheet ? `${x.sheet} ` : ''}v${x.version}`} color={now ? 'primary' : 'default'} variant={now && !x.sheet ? 'filled' : 'outlined'} sx={{ height: 24, fontWeight: TOKENS.weight.medium }} onClick={() => setViewing(x.drawingId)} />
-                          </Tooltip>
-                        )
-                      })}
-                    </Stack>
-                    <Meta icon={<DirectionsWalkRoundedIcon />} label={`${ws.length} walk${ws.length === 1 ? '' : 's'}${last ? ` · last ${fmtDay(last)}` : ''}`} value={ws.length} />
-                    <Box sx={{ flex: 1 }} />
-                    <Tooltip title={latest ? `Open the walk of ${fmtDay(latest.at)}` : 'No published walk here yet'}><span><Button size="small" variant="outlined" startIcon={<DirectionsWalkRoundedIcon />} disabled={!latest} onClick={() => latest && goTo({ tab: 'walkthrough', walk: { id: latest.id }, fromSetup: true })} sx={{ whiteSpace: 'nowrap' }}>Walk through</Button></span></Tooltip>
-                    <IconBtn label={lapse ? `Time-lapse: one spot over ${lapse.length} walks` : 'Time-lapse needs two published walks on the same drawing'} disabled={!lapse} onClick={() => lapse && goTo({ tab: 'walkthrough', walk: { id: lapse[0].id, lapse: true }, fromSetup: true })}><TimelapseRoundedIcon /></IconBtn>
-                    <IconBtn label={two ? 'Compare two versions of the drawing' : 'Compare needs two versions of a drawing'} disabled={!two} onClick={() => two && setCompare({ l, kind: two })}><CompareRoundedIcon /></IconBtn>
-                    <MoreMenu label={`Options for ${l.name}`} items={[
-                      { label: 'Add drawings', icon: <UploadFileRoundedIcon />, onClick: () => pick(l.id) },
-                      ...(free.length ? [{ label: 'Use a drawing already uploaded', icon: <PictureAsPdfOutlinedIcon />, onClick: (el: HTMLElement) => setMenu({ el, levelId: l.id }) }] : []),
-                      { label: 'Rename level', icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText('Rename level', 'Level name', l.name); if (n) projectActions.renameLevel(p.id, l.id, n) } },
-                      ...sheetKindsOf(l).flatMap((k) => versionsOf(l, k)).map((x) => ({ label: `Remove ${kindOf(x).toLowerCase()} v${x.version}`, icon: <RemoveCircleOutlineRoundedIcon />, onClick: async () => { if (await askConfirm(`Remove ${kindOf(x).toLowerCase()} v${x.version} from ${l.name}?`, 'It moves to "Not placed"; its walks are kept.', 'Remove')) projectActions.withdrawVersion(p.id, l.id, x.drawingId) } })),
-                      { label: 'Delete level', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${l.name}?`, 'Its drawings move to "Not placed"; walks are kept.', 'Delete level')) projectActions.deleteLevel(p.id, l.id) } },
-                    ]} />
-                  </Stack>
-                )
-              })}
-            </Box>
-          )
-        })}
+        <DataTable id="floors" title={`Floors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.l.id} quick={['building', 'state']} sort={[{ col: 'floor', dir: 'desc' }]} group={['building']} offset={400}
+          groupActions={(c, g) => (c === 'building' ? buildingMenu(g[0].b) : null)} actions={levelActions} actionsWidth={250}
+          right={<><IconBtn label="Add a building or outside block" onClick={() => setAddB(true)}><DomainAddOutlinedIcon /></IconBtn><Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => pick(null)}>Add drawings</Button></>}
+          empty="No floors yet. Add a building, or drop drawings here." />
+        {p.buildings.filter((b) => !b.levels.length).map((b) => <Stack key={b.id} direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.25, pt: 1 }}><ApartmentRoundedIcon fontSize="small" /><Typography variant="body2" sx={{ flex: 1 }}>{b.name}: no floors yet</Typography>{buildingMenu(b)}</Stack>)}
       </Box>
       <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)}>
         {free.map((id) => (
@@ -449,7 +416,7 @@ function SiteTree({ p }: { p: Project }) {
       </Menu>
       {p.unassigned.length > 0 && (
         <Box sx={{ mt: 1 }}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>Not placed yet</Typography><InfoTip label="About: not placed">These drawings belong to the project but not to a level. Click one to look at it, then use the ⋮ menu of a level to place it.</InfoTip></Stack>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>Not placed yet</Typography><InfoTip label="About: not placed">These drawings belong to the site but not to a level. Click one to look at it, then use the ⋮ menu of a level to place it.</InfoTip></Stack>
           <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
             {p.unassigned.map((id) => (
               <Stack key={id} spacing={0.25} sx={{ width: 128 }}>
@@ -467,7 +434,7 @@ function SiteTree({ p }: { p: Project }) {
       <AddLevelDialog p={p} buildingId={addL} onClose={() => setAddL(null)} />
       <CompareVersions level={compare?.l ?? null} kind={compare?.kind ?? 'Floor plan'} byId={byId} walks={walks} onClose={() => setCompare(null)} />
       <AddBuildingDialog open={addB} onClose={() => setAddB(false)} onAdd={(n, levels, outside, files) => { const buildingId = projectActions.addBuilding(p.id, n, levels, outside); importDrawings({ projectId: p.id, files, buildingId }); setAddB(false) }} />
-    </TmCard>
+    </Stack>
   )
 }
 
@@ -551,10 +518,10 @@ function AddBuildingDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
 /* ---------- team & access */
 function Team({ p }: { p: Project }) {
   const [add, setAdd] = useState(false)
-  const scopes = ['Whole project', ...p.buildings.map((b) => b.name), ...allLevels(p).map(({ b, l }) => `${b.name} · ${l.name}`)]
+  const scopes = ['Whole site', ...p.buildings.map((b) => b.name), ...allLevels(p).map(({ b, l }) => `${b.name} · ${l.name}`)]
   return (
     <Stack spacing={2}>
-      <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">People with access</Typography><InfoTip label="About: access">Access is given per project, then narrowed to a building or level, and optionally until a date (for contractors). Lists, search, dashboards, shared links and exports all follow it. Every view, change and download is logged.</InfoTip></Stack>}
+      <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">People with access</Typography><InfoTip label="About: access">Access is given per site, then narrowed to a building or level, and optionally until a date (for contractors). Lists, search, dashboards, shared links and exports all follow it. Every view, change and download is logged.</InfoTip></Stack>}
         actions={<IconBtn label="Give someone access" onClick={() => setAdd(true)}><PersonAddAltRoundedIcon /></IconBtn>}>
         <Stack divider={<Box sx={(t) => ({ borderTop: `1px solid ${t.palette.divider}` })} />}>
           {p.members.map((m) => (
@@ -587,7 +554,7 @@ function Team({ p }: { p: Project }) {
 }
 
 function AddMemberDialog({ open, scopes, onClose, onAdd }: { open: boolean; scopes: string[]; onClose: () => void; onAdd: (m: { name: string; email: string; org: string; role: MemberRole; scope: string; until?: string }) => void }) {
-  const [f, setF] = useState({ name: '', email: '', org: '', role: 'Viewer' as MemberRole, scope: 'Whole project', until: '' })
+  const [f, setF] = useState({ name: '', email: '', org: '', role: 'Viewer' as MemberRole, scope: 'Whole site', until: '' })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>

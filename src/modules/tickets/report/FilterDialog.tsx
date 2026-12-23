@@ -175,7 +175,7 @@ export default function FilterDialog({
   onSave,
   onClose,
   quickFilters,
-  quickCount,
+  quickCount = 0,
 }: {
   open: boolean
   columns: ReportColumnMeta[]
@@ -183,8 +183,8 @@ export default function FilterDialog({
   onSave: (next: FilterGroup) => void
   onClose: () => void
   /** The existing Ticket Management filters (type, status, priority, people, dates…), kept as-is. */
-  quickFilters: ReactNode
-  quickCount: number
+  quickFilters?: ReactNode
+  quickCount?: number
 }) {
   const { draft, setDraft, requestClose, guard } = useDraft(open, value, onSave)
   const [tab, setTab] = useState<'conditions' | 'quick'>('conditions')
@@ -196,7 +196,7 @@ export default function FilterDialog({
         open={open}
         icon={<FilterAltRoundedIcon />}
         title="Filter columns"
-        info="Combine conditions with AND / OR, and nest them in groups. Quick filters work alongside."
+        info={`Combine conditions with AND / OR, and nest them in groups.${quickFilters ? ' Quick filters work alongside.' : ''}`}
         settings
         width={820}
         height={600}
@@ -220,11 +220,11 @@ export default function FilterDialog({
           </>
         }
       >
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2, minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none' } }}>
+        {quickFilters && <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2, minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none' } }}>
           <Tab value="conditions" label={`Conditions${n ? ` (${n})` : ''}`} />
           <Tab value="quick" label={`Quick filters${quickCount ? ` (${quickCount})` : ''}`} />
-        </Tabs>
-        {tab === 'conditions' ? <GroupEditor group={draft} depth={0} columns={columns} root={draft} setRoot={setDraft} /> : quickFilters}
+        </Tabs>}
+        {tab === 'conditions' || !quickFilters ? <GroupEditor group={draft} depth={0} columns={columns} root={draft} setRoot={setDraft} /> : quickFilters}
       </ReportDialog>
       <UnsavedGuard what="filter" {...guard(onClose)} />
     </>

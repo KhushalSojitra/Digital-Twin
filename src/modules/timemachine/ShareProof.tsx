@@ -8,7 +8,7 @@ import { TOKENS } from '../../theme/graphite'
 import { IconBtn } from './tmWizard'
 import { drawingPlace } from './projectData'
 import { saveProof } from './proofFile'
-import { counted, finding, fmtDay, getWork, itemStage, STAGE_LABEL, today, TRADES, useWork, WHOLE, workActions, workSaved, type Stage, type TradeId } from './workData'
+import { counted, finding, fmtDay, getWork, itemStage, STAGE_LABEL, today, tradeLabel, tradesOf, useWork, WHOLE, workActions, workSaved, type Stage, type TradeId } from './workData'
 import { viewThumb } from './workPictures'
 import { goTo } from './workNav'
 
@@ -22,11 +22,12 @@ export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }
   const [copied, setCopied] = useState(false)
   const [full, setFull] = useState(false)
   const place = drawingPlace(drawingId)
+  const kinds = place ? tradesOf(place.project.id) : []
   const itemOf = (t: TradeId) => place && w.items.find((x) => x.id === `${place.project.id}|${place.level.id}|${t}`)
   // Start with the work last seen in this room, else last seen on this level.
   const last = (t: TradeId, here: boolean) => { const it = itemOf(t); return (it && counted(it).filter((s) => !here || s.room === room || s.room === WHOLE).at(-1)?.date) ?? '' }
-  const newest = (here: boolean) => TRADES.map((t) => ({ id: t.id, d: last(t.id, here) })).filter((x) => x.d).sort((a, b) => b.d.localeCompare(a.d))[0]?.id
-  const trade = picked || (newest(true) ?? newest(false) ?? TRADES[0].id)
+  const newest = (here: boolean) => kinds.map((t) => ({ id: t.id, d: last(t.id, here) })).filter((x) => x.d).sort((a, b) => b.d.localeCompare(a.d))[0]?.id
+  const trade = picked || (newest(true) ?? newest(false) ?? 'structure')
   const it = itemOf(trade)
   const seen = !!it && counted(it).length > 0
   const f = it && finding(it)
@@ -43,7 +44,7 @@ export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }
     const item = getWork().items.find((x) => x.id === `${place.project.id}|${place.level.id}|${trade}`)
     if (!item) return null
     const old = getWork().claims.find((c) => c.itemId === item.id)
-    const id = old?.id ?? workActions.addClaim({ itemId: item.id, title: `${TRADES.find((t) => t.id === trade)!.label}, ${place.level.name}, ${place.project.name}`, raisedBy: 'You', date: today(), says: 'done', verdict: 'open' })
+    const id = old?.id ?? workActions.addClaim({ itemId: item.id, title: `${tradeLabel(trade)}, ${place.level.name}, ${place.project.name}`, raisedBy: 'You', date: today(), says: 'done', verdict: 'open' })
     return { item, claim: getWork().claims.find((c) => c.id === id)! }
   }
   const can = !!place && (seen || shows !== 'out') && (shows === 'out' || !!thumb)
@@ -60,7 +61,7 @@ export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }
             <Stack spacing={2}>
               <Typography variant="body2" color="textSecondary">{place.project.name} · {place.level.name}</Typography>
               <TextField select label="Proof of" value={trade} onChange={(e) => { setPicked(e.target.value as TradeId); setCopied(false) }}>
-                {TRADES.map((t) => { const x = itemOf(t.id); return <MenuItem key={t.id} value={t.id}>{t.label} · {x && counted(x).length ? STAGE_LABEL[itemStage(x)].toLowerCase() : 'not seen yet'}</MenuItem> })}
+                {kinds.map((t) => { const x = itemOf(t.id); return <MenuItem key={t.id} value={t.id}>{t.label} · {x && counted(x).length ? STAGE_LABEL[itemStage(x)].toLowerCase() : 'not seen yet'}</MenuItem> })}
               </TextField>
               <Box sx={(t) => ({ p: 2, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: alpha(t.palette.text.primary, 0.05) })}>
                 <Typography variant="body1" sx={{ fontWeight: TOKENS.weight.medium }}>{f?.seen ? f.head : 'Never seen on a walk'}</Typography>

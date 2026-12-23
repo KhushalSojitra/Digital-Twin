@@ -6,16 +6,18 @@
  *   sighting   = on this date, in this room, the work was not started / in progress / done, with the picture and the spot in the walk
  * Everything else (progress, start and finish, proof, answers) is computed from sightings, so every number has a picture behind it.
  *
- * Sightings are made by a person in the walkthrough. A local vision model may suggest them later; a suggestion counts only
- * after a person confirms it. No language model decides anything here.
+ * Sightings are made by a person in the walkthrough. A local vision model may add them later: each site chooses whether those
+ * are hidden, wait for a person, or count by themselves (Khushal, 23 Dec). No language model decides anything here.
  */
 import { useSyncExternalStore } from 'react'
 import { allLevels, currentVersion, getProjects, type Project } from './projectData'
 import { getWalkState, roomAt, walkPath } from './walkData'
 
-export type TradeId = 'structure' | 'brick' | 'electrical' | 'plumbing' | 'plaster' | 'tiling' | 'painting' | 'doors'
+/** One of the kinds below, or one a site added itself (`own-…`). */
+export type TradeId = string
 /** Words people use for each trade, English and Hindi. */
-export const TRADES: { id: TradeId; label: string; words: RegExp }[] = [
+export interface Trade { id: TradeId; label: string; words: RegExp; own?: boolean }
+export const TRADES: Trade[] = [
   { id: 'structure', label: 'Structure', words: /structur|concrete|slab|column|rcc|ढांच|ढाँच|स्लैब|कंक्रीट/i },
   { id: 'brick', label: 'Brickwork', words: /brick|masonry|block ?work|ईंट|चिनाई|दीवार/i },
   { id: 'electrical', label: 'Electrical', words: /electri|wiring|conduit|switch|bijli|बिजली|इलेक्ट्रि|वायरिंग/i },
@@ -25,7 +27,19 @@ export const TRADES: { id: TradeId; label: string; words: RegExp }[] = [
   { id: 'painting', label: 'Painting', words: /paint|पेंट|रंग/i },
   { id: 'doors', label: 'Doors & windows', words: /door|window|दरवाज|दरवाज़|खिड़क/i },
 ]
-export const tradeLabel = (t: TradeId) => TRADES.find((x) => x.id === t)!.label
+
+/** Who decides the progress of a site: people only, AI with a person confirming, or AI by itself. */
+export type CountMode = 'people' | 'confirm' | 'ai'
+export interface WorkSettings { mode: CountMode; own: { id: string; label: string }[] }
+const SETTINGS_KEY = 'tm.work.settings'
+const isSettings = (v: unknown): v is Record<string, WorkSettings> => !!v && typeof v === 'object' && Object.values(v).every((x) => Array.isArray(x?.own))
+let settings: Record<string, WorkSettings> = (() => { try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'); return isSettings(v) ? v : {} } catch { return {} } })()
+export const settingsOf = (projectId: string): WorkSettings => settings[projectId] ?? { mode: 'confirm', own: [] }
+const ownTrade = (o: { id: string; label: string }): Trade => ({ ...o, own: true, words: new RegExp(o.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') })
+/** The kinds of work a site follows: the standard ones, always, then its own. */
+export const tradesOf = (projectId: string): Trade[] => [...TRADES, ...settingsOf(projectId).own.map(ownTrade)]
+const everyTrade = () => [...Object.values(settings).flatMap((s) => s.own.map(ownTrade)), ...TRADES]
+export const tradeLabel = (t: TradeId) => everyTrade().find((x) => x.id === t)?.label ?? 'Removed work'
 
 export type Stage = 'none' | 'active' | 'done'
 export const STAGE_LABEL: Record<Stage, string> = { none: 'Not started', active: 'In progress', done: 'Done' }
@@ -173,6 +187,13 @@ const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 9)}`
 export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 const editItem = (id: string, f: (i: WorkItem) => WorkItem) => emit({ ...state, items: state.items.map((i) => (i.id === id ? f(i) : i)) })
 
+function saveSettings(projectId: string, patch: Partial<WorkSettings>) {
+  settings = { ...settings, [projectId]: { ...settingsOf(projectId), ...patch } }
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* lost on reload */ }
+  state = { ...state } // same record, read by new rules
+  subs.forEach((f) => f())
+}
+
 /** Rooms a level's work covers: the indoor rooms of its current drawing, else the level as a whole. */
 function roomsOf(levelId: string, p: Project) {
   const l = allLevels(p).find((x) => x.l.id === levelId)?.l
@@ -186,7 +207,20 @@ export const workActions = {
   /** Track the standard trades on every level of a project. */
   startPlan(p: Project) {
     const have = new Set(state.items.map((i) => i.id))
-    emit({ ...state, items: [...state.items, ...allLevels(p).flatMap(({ l }) => TRADES.map((t) => blank(p, l.id, t.id))).filter((i) => !have.has(i.id))] })
+    emit({ ...state, items: [...state.items, ...allLevels(p).flatMap(({ l }) => tradesOf(p.id).map((t) => blank(p, l.id, t.id))).filter((i) => !have.has(i.id))] })
+  },
+  setMode(projectId: string, mode: CountMode) { saveSettings(projectId, { mode }) },
+  /** Follow one more kind of work on every floor of a site that is tracked. */
+  addTrade(p: Project, label: string) {
+    const id = `own-${uid('')}`
+    saveSettings(p.id, { own: [...settingsOf(p.id).own, { id, label }] })
+    if (state.items.some((i) => i.projectId === p.id)) emit({ ...state, items: [...state.items, ...allLevels(p).filter(({ l }) => state.items.some((i) => i.levelId === l.id)).map(({ l }) => blank(p, l.id, id))] })
+    return id
+  },
+  removeTrade(projectId: string, trade: TradeId) {
+    const gone = new Set(state.items.filter((i) => i.projectId === projectId && i.trade === trade).map((i) => i.id))
+    saveSettings(projectId, { own: settingsOf(projectId).own.filter((o) => o.id !== trade) })
+    emit({ items: state.items.filter((i) => !gone.has(i.id)), claims: state.claims.filter((c) => !gone.has(c.itemId)) })
   },
   update(id: string, patch: Partial<Pick<WorkItem, 'contractor' | 'plannedStart' | 'plannedEnd'>>) { editItem(id, (i) => ({ ...i, ...patch })) },
   mark(p: Project, levelId: string, trade: TradeId, s: Omit<Sighting, 'id'>) {
@@ -203,14 +237,14 @@ export const workActions = {
   updateClaim(id: string, patch: Partial<Claim>) { emit({ ...state, claims: state.claims.map((c) => (c.id === id ? { ...c, ...patch } : c)) }) },
   removeClaim(id: string) { emit({ ...state, claims: state.claims.filter((c) => c.id !== id) }) },
   removeWalkMarks(walkId: string) { emit({ ...state, items: state.items.map((i) => (i.sightings.some((s) => s.walkId === walkId) ? { ...i, sightings: i.sightings.filter((s) => s.walkId !== walkId) } : i)) }) },
-  reset() { emit(seed()) },
+  reset() { settings = {}; try { localStorage.removeItem(SETTINGS_KEY) } catch { /* nothing kept */ } emit(seed()) },
 }
 
 /* ---------------------------------------------------------------- reading the record */
-/** Sightings that count, oldest first. */
 /** Marks made while a walk is still in review wait until that walk is published. */
 const inReview = (s: Sighting) => !!s.walkId && getWalkState().walks.some((w) => w.id === s.walkId && w.status !== 'published')
-export const counted = (it: WorkItem) => it.sightings.filter((s) => !s.suggested && !inReview(s)).sort((a, b) => a.date.localeCompare(b.date))
+/** Sightings that count under the site's setting, oldest first. An AI mark counts by itself only when the site chose that. */
+export const counted = (it: WorkItem) => it.sightings.filter((s) => (!s.suggested || settingsOf(it.projectId).mode === 'ai') && !inReview(s)).sort((a, b) => a.date.localeCompare(b.date))
 const inRoom = (s: Sighting, room: string) => s.room === room || s.room === WHOLE
 /** Everything seen of one room, oldest first. */
 export const roomSightings = (it: WorkItem, room: string) => counted(it).filter((s) => inRoom(s, room))
@@ -260,14 +294,14 @@ export function projectProgress(projectId: string, items = state.items): Progres
     done: mean(itemShare),
     planned: withPlan.length === its.length && its.length ? mean((i) => plannedShare(i)) : null,
     behind: its.filter((i) => isBehind(i)),
-    now: TRADES.map((t) => t.id).filter((t) => its.some((i) => i.trade === t && itemStage(i) === 'active')),
+    now: tradesOf(projectId).map((t) => t.id).filter((t) => its.some((i) => i.trade === t && itemStage(i) === 'active')),
     asOf: its.map(lastSeen).filter((x): x is string => !!x).sort().at(-1),
   }
 }
 /** One level: how far all its tracked work is, and what is left. */
 export function levelProgress(p: Project, items: WorkItem[]) {
   return p.buildings.flatMap((b) => [...b.levels].reverse().map((l) => {
-    const its = TRADES.flatMap((t) => items.filter((i) => i.levelId === l.id && i.trade === t.id))
+    const its = tradesOf(p.id).flatMap((t) => items.filter((i) => i.levelId === l.id && i.trade === t.id))
     const left = its.filter((i) => itemStage(i) !== 'done')
     const share = its.length ? its.reduce((n, i) => n + itemShare(i), 0) / its.length : 0
     const stage: Stage = its.length && !left.length ? 'done' : share > 0 ? 'active' : 'none'
@@ -312,6 +346,8 @@ export function finding(it: WorkItem): { head: string; lines: string[]; stage: S
     : stage === 'active' ? (it.rooms.length === 1 ? `In progress when last seen, ${fmtDay(last)}` : it.rooms.includes(WHOLE) ? (done.length ? `Seen done in ${done.join(', ')} only, not in the whole level` : `In progress when last seen, ${fmtDay(last)}`) : `Seen done in ${done.length} of ${it.rooms.length} rooms`)
       : `Not started when last seen, ${fmtDay(last)}`
   const lines = [`Started ${betweenText(startedBetween(it), 'not seen started')}.`, stage === 'done' ? `Finished ${betweenText(finishedBetween(it), '')}.` : `Not seen finished as of ${fmtDay(last)}. Work after that date is not in the record.`]
+  const ai = counted(it).filter((s) => s.suggested).length
+  if (ai) lines.push(`${ai} of these marks ${ai === 1 ? 'was' : 'were'} made by AI and not checked by a person.`)
   if (it.rooms.length > 1 && stage !== 'done') {
     if (by('active').length) lines.push(`In progress: ${by('active').join(', ')}.`)
     if (by('none').length) { const none = by('none').filter((r) => r !== WHOLE); if (none.length) lines.push(`Not started: ${none.join(', ')}.`) }
@@ -331,7 +367,7 @@ export function answerFromRecord(q: string, scopeProject?: string): Answer {
   const ps = getProjects().filter((p) => !p.archived)
   const lc = q.toLowerCase()
   const named = ps.find((p) => lc.includes(p.name.toLowerCase())) ?? ps.find((p) => p.id === scopeProject)
-  const trade = TRADES.find((t) => t.words.test(q))
+  const trade = everyTrade().find((t) => t.words.test(q))
   const pool = state.items.filter((i) => ps.some((p) => p.id === i.projectId) && (!named || i.projectId === named.id))
   const byDate = (a: WorkItem, b: WorkItem) => (lastSeen(b) ?? '').localeCompare(lastSeen(a) ?? '')
 

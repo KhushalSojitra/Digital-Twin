@@ -239,6 +239,8 @@ interface ViewerProps {
   corner?: ReactNode
   /** Right-click (or press and hold) in the view: where, in which direction, and the picture with a pin there. */
   onMenu?: (m: ViewMenu) => void
+  /** Things that sit at a direction in the picture and turn with it, such as tickets. */
+  marks?: ReactNode
   /** Gives a picture of the view on screen. */
   shotRef?: { current: (() => ViewMenu) | null }
 }
@@ -248,7 +250,7 @@ export interface ViewMenu { x: number; y: number; dir: { yaw: number; pitch: num
  * The one 360 viewer used by every Time Machine screen (592i / 991z): the app's PanoramaViewer plus the
  * same toolbar everywhere — zoom, first-person / equirectangular, snapshot, info, full screen.
  */
-export function TmViewer({ src, filter, view, onViewChange, info, height = 440, arrows = [], overlay, fadeKey, corner, snapshot: showSnapshot = true, onMenu, shotRef }: ViewerProps) {
+export function TmViewer({ src, filter, view, onViewChange, info, height = 440, arrows = [], overlay, fadeKey, corner, snapshot: showSnapshot = true, onMenu, shotRef, marks }: ViewerProps) {
   const host = useRef<HTMLDivElement>(null)
   const api = useRef<ViewerApi | null>(null)
   if (shotRef) shotRef.current = () => ({ x: 0, y: 0, dir: { yaw: view.yaw, pitch: view.pitch }, shot: () => api.current?.captureAt({ yaw: view.yaw, pitch: view.pitch }, view.fov, undefined, undefined, true) ?? null })
@@ -290,7 +292,7 @@ export function TmViewer({ src, filter, view, onViewChange, info, height = 440, 
           <Box component="img" src={src} alt="" sx={{ width: '100%', height: '100%', objectFit: 'fill', filter }} />
         ) : (
           <PanoramaViewer src={src} view={view} fovRange={FOV_RANGE} pitchRange={PITCH_RANGE} smoothing={7} onViewChange={onViewChange} cssFilter={filter} apiRef={api}
-            onPointContextMenu={onMenu ? (dir, at) => onMenu({ x: at.clientX, y: at.clientY, dir, shot: () => api.current?.captureAt(dir, view.fov, undefined, [dir]) ?? null }) : undefined} />
+            onPointContextMenu={onMenu ? (dir, at) => onMenu({ x: at.clientX, y: at.clientY, dir, shot: () => api.current?.captureAt(dir, view.fov, undefined, [dir]) ?? null }) : undefined}>{marks}</PanoramaViewer>
         )}
       </Box>
 

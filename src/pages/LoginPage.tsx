@@ -41,6 +41,7 @@ export default function LoginPage() {
   const { mode, toggleMode } = useThemeMode()
   const navigate = useNavigate()
   const location = useLocation()
+  const target = (location.state as { from?: string } | null)?.from ?? HOME
   const addingAccount = new URLSearchParams(location.search).get('add') === '1'
 
   const [username, setUsername] = useState('')
@@ -49,7 +50,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  if (currentUser && !addingAccount) return <Navigate to={HOME} replace />
+  if (currentUser && !addingAccount) return <Navigate to={target} replace />
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -65,7 +66,7 @@ export default function LoginPage() {
       setError(result.error)
       return
     }
-    navigate(HOME, { replace: true })
+    navigate(target, { replace: true })
   }
 
   const fillDemo = (u: string) => {
@@ -116,7 +117,7 @@ export default function LoginPage() {
                     key={s.user.id}
                     onClick={() => {
                       switchAccount(s.user.id)
-                      navigate(HOME, { replace: true })
+                      navigate(target, { replace: true })
                     }}
                     sx={{ borderRadius: 0 }}
                   >

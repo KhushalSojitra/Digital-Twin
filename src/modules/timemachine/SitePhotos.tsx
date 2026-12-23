@@ -15,7 +15,7 @@ import { allLevels, type Project } from './projectData'
 import { pictureAt, roomAt, useWalks, walkPath, type Walk, type WalkDrawing } from './walkData'
 import { goTo, openItem } from './workNav'
 import { sightingPicture } from './proofFile'
-import { counted, fmtDay, STAGE_LABEL, today, TRADES, tradeLabel, type TradeId, type WorkItem } from './workData'
+import { counted, fmtDay, STAGE_LABEL, today, tradeLabel, tradesOf, type TradeId, type WorkItem } from './workData'
 
 /** One picture of the site: a view on a walk, a still photo taken on it, or the picture behind a work mark. */
 interface Photo {
@@ -118,7 +118,7 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
         <TextField select size="small" label="Period" value={period} onChange={(e) => reset(setPeriod)(e.target.value)} sx={{ minWidth: 150 }}>{PERIODS.map(([k, n]) => <MenuItem key={k} value={k}>{n}</MenuItem>)}</TextField>
         {period === 'own' && (['from', 'to'] as const).map((k) => <TextField key={k} size="small" type="date" label={k === 'from' ? 'From' : 'To'} value={own[k]} onChange={(e) => reset(setOwn)({ ...own, [k]: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />)}
         <TextField select size="small" label="Level" value={level} onChange={(e) => reset(setLevel)(e.target.value)} slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }} sx={{ minWidth: 150 }}><MenuItem value="">All levels</MenuItem>{[...levels].reverse().map(({ l, name }) => <MenuItem key={l.id} value={l.id}>{name}</MenuItem>)}</TextField>
-        <TextField select size="small" label="Work" value={trade} onChange={(e) => reset(setTrade)(e.target.value as TradeId | '')} slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }} sx={{ minWidth: 150 }}><MenuItem value="">Everything</MenuItem>{TRADES.map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
+        <TextField select size="small" label="Work" value={trade} onChange={(e) => reset(setTrade)(e.target.value as TradeId | '')} slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }} sx={{ minWidth: 150 }}><MenuItem value="">Everything</MenuItem>{tradesOf(p.id).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
         <Box sx={{ flex: 1 }} />
         <Typography variant="body2" color="textSecondary">{hits.length} photo{hits.length === 1 ? '' : 's'} on {days} day{days === 1 ? '' : 's'}</Typography>
         {view === 'mix' && hits.length > 8 && <IconBtn label="Show other photos" onClick={() => setSeed(seed + 1)}><ShuffleRoundedIcon /></IconBtn>}

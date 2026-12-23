@@ -15,7 +15,7 @@ import { WalkMap } from './WalkMap'
 import { PathChevrons } from './walkTools'
 import { useLocalPicture, walkFiles } from './localUi'
 import { drawingPlace } from './projectData'
-import { spotOf, useTicketPins, useWalkTickets } from './WalkTickets'
+import { lookAt, spotOf, TicketMarks, useTicketPins, useWalkTickets } from './WalkTickets'
 import { atSecond, camYaw, dateLook, fmtAt, matchAt, pictureAt, UNITS_PER_M, useWalks, walkPath, type PathPoint, type Walk } from './walkData'
 
 type XY = { x: number; y: number }
@@ -127,10 +127,10 @@ function Side({ walk, walks, path, k, view, height, matches, onWalk, onGo, onVie
       <TextField select size="small" label="Drawing version and walk" value={walk.id} onChange={(e) => onWalk(e.target.value)}>{walks.map((x) => <MenuItem key={x.id} value={x.id}>{name(x)}</MenuItem>)}</TextField>
       <Box sx={{ ...box, height: `calc(${height} * 0.42)`, bgcolor: 'background.paper' }}>
         <WalkMap drawing={drawing} path={path} at={p} yaw={camYaw(walk, p, view.yaw)} fov={view.fov} onPointClick={(q) => onGo(path.indexOf(q))} start={walk.start} end={walk.end}
-          marks={matches.map((m, n) => ({ ...m, label: String(n + 1), color: TOKENS.data.calibration }))} tickets={pins} onTicketClick={(id, el) => tickets.openPin(id, el, () => (shot.current ? spotOf(walk, drawing, p, k, shot.current()) : null))} />
+          marks={matches.map((m, n) => ({ ...m, label: String(n + 1), color: TOKENS.data.calibration }))} tickets={pins} onTicketClick={(id, el) => tickets.openPin(id, el, () => (shot.current ? spotOf(walk, drawing, p, k, shot.current()) : null), (q) => { const v = lookAt(q, walk, path); if (v) { onGo(v.i); onView({ ...view, yaw: v.yaw, pitch: v.pitch }) } })} />
       </Box>
       <Box sx={box}>
-        <TmViewer snapshot={false} src={live ?? pictureAt(spot.x, spot.y)} filter={dateLook(walk.at)} view={view} onViewChange={onView} height={`calc(${height} * 0.5)`} fadeKey={live ?? pictureAt(spot.x, spot.y)} shotRef={shot}
+        <TmViewer snapshot={false} src={live ?? pictureAt(spot.x, spot.y)} filter={dateLook(walk.at)} view={view} onViewChange={onView} height={`calc(${height} * 0.5)`} fadeKey={live ?? pictureAt(spot.x, spot.y)} shotRef={shot} marks={<TicketMarks walk={walk} at={p} tickets={tickets} />}
           onMenu={(m) => tickets.openMenu(spotOf(walk, drawing, p, k, m), m)}
           info={<strong>{name(walk)}</strong>}
           overlay={<PathChevrons path={path} i={k} view={walk.local ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={size} opacity={opacity} onGo={onGo} />} />

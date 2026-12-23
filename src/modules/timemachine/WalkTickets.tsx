@@ -35,7 +35,7 @@ function worldYaw(r: WalkRef) {
   const w = getWalkState().walks.find((x) => x.id === r.walkId)
   return w ? camYaw(w, walkPath(w)[r.i], r.yaw) : r.yaw
 }
-const yawIn = (walk: Walk, at: PathPoint, world: number) => (((walk.local ? world - at.heading + 180 : world) + 540) % 360) - 180
+export const yawIn = (walk: Walk, at: PathPoint, world: number) => (((walk.local ? world - at.heading + 180 : world) + 540) % 360) - 180
 
 /** Where to stand and look in a walk to see the place of a ticket. */
 export function lookAt(t: Ticket, walk: Walk, path: PathPoint[]) {

@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Box, Button, LinearProgress, Stack, Tooltip, Typography } from '@mui/material'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded'
@@ -13,8 +13,9 @@ import { canPoll, checkResults, loadResultFile, reloadResult } from './localUi'
 import { MoreMenu } from './MoreMenu'
 import type { Project } from './projectData'
 import { IconBtn } from './tmWizard'
-import { cameraName, fmtAt, fmtSec, stepOf, useWalks, walkActions, walkPath, type Walk, type WalkDrawing, type WalkStatus } from './walkData'
+import { cameraName, dateLook, pictureAt, fmtAt, fmtSec, stepOf, useWalks, walkActions, walkPath, type Walk, type WalkDrawing, type WalkStatus } from './walkData'
 import { tradeLabel, useWork, workActions } from './workData'
+import { viewThumb } from './workPictures'
 
 const S = TOKENS.status
 export const WALK_STATUS: Record<WalkStatus, { label: string; color: string; order: number }> = {
@@ -27,6 +28,25 @@ export const WALK_STATUS: Record<WalkStatus, { label: string; color: string; ord
 
 export function Dot({ color, children }: { color: string; children: ReactNode }) {
   return <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: color, flexShrink: 0 }} /><Typography variant="body2" noWrap>{children}</Typography></Stack>
+}
+
+const made = new Map<string, Promise<string | undefined>>()
+/** Small picture from the middle of the walk. Real videos are not opened for it: that would read every file in the list. */
+function WalkPreview({ w }: { w: Walk }) {
+  const path = w.status === 'queued' || w.status === 'processing' || w.local ? [] : walkPath(w)
+  const q = path[Math.floor(path.length / 2)]
+  const src = q && pictureAt(q.x, q.y)
+  const key = src ? `${src}|${Math.round(q.heading / 45)}` : ''
+  const [pic, setPic] = useState<string>()
+  useEffect(() => {
+    if (!src) { setPic(undefined); return }
+    let on = true
+    if (!made.has(key)) made.set(key, viewThumb(src, Math.round(q.heading / 45) * 45, -8))
+    void made.get(key)!.then((x) => on && setPic(x))
+    return () => { on = false }
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return pic ? <Box component="img" src={pic} alt="" sx={{ width: 50, height: 31, objectFit: 'cover', borderRadius: '4px', display: 'block', filter: dateLook(w.at) }} />
+    : <Box sx={{ width: 50, height: 31, borderRadius: '4px', bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'text.secondary', '& svg': { fontSize: 18 } }}><DirectionsWalkRoundedIcon /></Box>
 }
 
 interface Row { w: Walk; building: string; floor: string; order: number; version?: number; camera: string; seconds: number; unsure: number; tickets: number; work: string }
@@ -59,6 +79,7 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
     ...(onReview ? [{ id: 'status', label: 'Status', width: 140, value: (r: Row) => status(r).label, sort: (r: Row) => status(r).order, render: (r: Row) => (r.w.status === 'processing' || r.w.status === 'queued'
       ? <Tooltip title={r.w.local ? `Waiting for results/${r.w.id}/result.json in your folder` : r.w.status === 'queued' ? 'Waiting for the processing server' : `${stepOf(r.w.progress).label} · ${r.w.progress}%`}><Box><Dot color={status(r).color}>{status(r).label}</Dot><LinearProgress variant={r.w.status === 'queued' || r.w.local ? 'indeterminate' : 'determinate'} value={r.w.progress} sx={{ height: 3, borderRadius: 2 }} /></Box></Tooltip>
       : <Dot color={status(r).color}>{status(r).label}</Dot>) }] : []),
+    { id: 'photo', label: 'Picture', width: 76, visual: true, value: () => '', render: (r) => <WalkPreview w={r.w} /> },
     { id: 'date', label: 'Date', type: 'date', width: 185, value: (r) => r.w.at, text: (r) => fmtAt(r.w.at) },
     { id: 'building', label: 'Building', width: 140, value: (r) => r.building, sort: (r) => Math.floor(r.order / 1000), hidden: p.buildings.length < 2 },
     { id: 'floor', label: 'Floor', width: 150, value: (r) => r.floor, sort: (r) => r.order },

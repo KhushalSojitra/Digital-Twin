@@ -62,6 +62,10 @@ import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import { AiButton } from './aiAssistant'
 import { MarkWork } from './MarkWork'
 import { ShareProof } from './ShareProof'
+import { MoreMenu } from './MoreMenu'
+import { camPins } from './CamerasPage'
+import { useDocs, type SiteCamera } from './siteData'
+import { useMe } from './pageParts'
 import { currentVersion, drawingPlace, kindOf, projectDrawingIds, type Project } from './projectData'
 import { WalksTable } from './WalksTable'
 import { VersionCompare } from './VersionCompare'
@@ -206,6 +210,7 @@ export function Meta({ icon, label, value, color }: { icon: ReactNode; label: st
 export type WalkScreen = { kind: 'list' } | { kind: 'new'; files?: string[] } | { kind: 'review'; id: string }
 /** `ctl` lets the site page open a new walk from any of its tabs. */
 export function WalksSetup({ project, onNewDrawing, ctl }: { project: Project; onNewDrawing?: (id: string) => void; ctl: [WalkScreen, (s: WalkScreen) => void] }) {
+  const { admin } = useMe()
   const all0 = useWalks()
   const scope = projectDrawingIds(project)
   const s = { ...all0, drawings: all0.drawings.filter((d) => scope.includes(d.id)), walks: all0.walks.filter((w) => scope.includes(w.drawingId)) }
@@ -218,7 +223,7 @@ export function WalksSetup({ project, onNewDrawing, ctl }: { project: Project; o
   }
   return (
     <WalksTable p={project} drawings={s.drawings} walks={s.walks} offset={455} onReview={(id) => setScreen({ kind: 'review', id })} onOpen={(w) => goTo({ tab: 'walkthrough', walk: { id: w.id }, fromSetup: true })}
-      right={<><LocalFolderButton /><IconBtn label="Reset demo data" onClick={async () => { if (await askConfirm('Reset demo data?', 'All walks go back to the demo walks, on every site.', 'Reset')) walkActions.reset() }}><RestartAltRoundedIcon /></IconBtn></>} />
+      right={<><LocalFolderButton />{admin && <IconBtn label="Reset demo data" onClick={async () => { if (await askConfirm('Reset demo data?', 'All walks go back to the demo walks, on every site, for everybody. Added walks and drawings are lost.', 'Reset')) walkActions.reset() }}><RestartAltRoundedIcon /></IconBtn>}</>} />
   )
 }
 
@@ -817,6 +822,8 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
   }, [lapsePlay, lapseList.length, lapseSec])
   const tickets = useWalkTickets()
   const ticketPins = useTicketPins(walk?.drawingId ?? '')
+  const docs = useDocs()
+  const cams = useMemo(() => camPins(docs.filter((c): c is SiteCamera => c.kind === 'cam' && c.drawingId === walk?.drawingId)), [docs, walk?.drawingId])
   const shot = useRef<(() => ViewMenu) | null>(null)
   const [askMark, setAskMark] = useState(0)
   // Walks on every version of this floor's plan, for comparing versions side by side.
@@ -876,19 +883,23 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
         <Titled title="" info={`Street View on the drawing. Drag the picture to look around: the cone on the map turns with you. Arrows or a dot on the map move you. Press + to compare with another day (green dates have a walk): its path is drawn in blue and its view opens next to yours wherever it passed within ${radius} m of you. Elsewhere it stays hidden.`} />
         <Box sx={{ flex: 1 }} />
         {s.walks.some((w) => w.local) && <LocalFolderButton onlyWhenNeeded />}
-        <IconBtn label={copied ? 'Link copied: it opens this spot, date and direction' : 'Copy a link to this exact view (spot, date, direction)'} active={copied} onClick={() => {
-          const u = `${window.location.origin}${window.location.pathname}?walk=${walk.id}&i=${k}&yaw=${Math.round(view.yaw)}&pitch=${Math.round(view.pitch)}`
-          void navigator.clipboard?.writeText(u).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2500) })
-        }}><LinkRoundedIcon /></IconBtn>
         <IconBtn label="Time-lapse: this spot on every date" active={lapse} onClick={startLapse}><TimelapseRoundedIcon /></IconBtn>
-        {manyVersions && <IconBtn label={otherVersion ? 'Compare with a walk on another drawing version' : 'Another drawing version has no published walk yet'} disabled={!otherVersion} onClick={() => { setPlaying(false); setLapse(false); setVersus(otherVersion!.id) }}><DifferenceOutlinedIcon /></IconBtn>}
-        <IconBtn label="Walk summary: how much was walked and covered" active={showSummary} onClick={() => setShowSummary((x) => !x)}><InsightsRoundedIcon /></IconBtn>
-        <IconBtn label={walk.calib ? 'Measure length and area (calibrated)' : 'Measure length and area (not calibrated: rough)'} active={measuring} onClick={() => { setMeasuring((x) => !x); setPlaying(false) }}><StraightenRoundedIcon /></IconBtn>
-        <IconBtn label={map3d ? 'Flat map (north up)' : '3D map (the way you look is up)'} active={map3d} onClick={() => setMap3d((x) => !x)}>{map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />}</IconBtn>
         <IconBtn label="Create ticket (or right-click the view)" disabled={!tickets.canCreate} onClick={() => shot.current && tickets.create(spotOf(shown, drawing, shownAt, shownI, shot.current()))}><ConfirmationNumberOutlinedIcon /></IconBtn>
         <MarkWork trigger={askMark} drawingId={walk.drawingId} walkId={walk.id} date={walk.at.slice(0, 10)} i={k} yaw={view.yaw} pitch={view.pitch} room={roomAt(path[k]?.x ?? 0, path[k]?.y ?? 0, drawing)?.name} src={live1 ?? pictureAt(path[k]?.x ?? 0, path[k]?.y ?? 0)} />
         <ShareProof drawingId={walk.drawingId} walkId={walk.id} date={walk.at.slice(0, 10)} i={k} yaw={view.yaw} pitch={view.pitch} room={roomAt(path[k]?.x ?? 0, path[k]?.y ?? 0, drawing)?.name} src={live1 ?? pictureAt(path[k]?.x ?? 0, path[k]?.y ?? 0)} />
         <AiButton where={`Walkthrough · ${drawing.name}`} project={drawingPlace(walk.drawingId)?.project.id} suggestions={['When did the electrical work start and finish?', 'What changed in the last two weeks?', 'Proof of tiling on the ground floor']} />
+        {copied && <Typography variant="body2">Link copied</Typography>}
+        {(showSummary || measuring || map3d) && <Chip size="small" color="primary" label={measuring ? 'Measuring' : map3d ? '3D map' : 'Walk summary'} onDelete={() => { if (measuring) setMeasuring(false); else if (map3d) setMap3d(false); else setShowSummary(false) }} />}
+        <MoreMenu label="More" items={[
+          { label: 'Copy link to this view', icon: <LinkRoundedIcon />, onClick: () => {
+            const u = `${window.location.origin}${window.location.pathname}?walk=${walk.id}&i=${k}&yaw=${Math.round(view.yaw)}&pitch=${Math.round(view.pitch)}`
+            void navigator.clipboard?.writeText(u).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2500) })
+          } },
+          ...(otherVersion && manyVersions ? [{ label: 'Compare drawing versions', icon: <DifferenceOutlinedIcon />, onClick: () => { setPlaying(false); setLapse(false); setVersus(otherVersion.id) } }] : []),
+          { label: showSummary ? 'Hide walk summary' : 'Walk summary', icon: <InsightsRoundedIcon />, onClick: () => setShowSummary((x) => !x) },
+          { label: measuring ? 'Stop measuring' : walk.calib ? 'Measure length and area' : 'Measure length and area (rough)', icon: <StraightenRoundedIcon />, onClick: () => { setMeasuring((x) => !x); setPlaying(false) } },
+          { label: map3d ? 'Flat map' : '3D map', icon: map3d ? <MapOutlinedIcon /> : <ThreeDRotationRoundedIcon />, onClick: () => setMap3d((x) => !x) },
+        ]} />
       </Stack>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'stretch' }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -899,7 +910,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
                 <IconBtn label={panel ? 'Hide the walk list' : 'Show all walks by drawing'} active={panel} onClick={() => setPanel(!panel)}><ViewSidebarOutlinedIcon /></IconBtn>
               </Box>
               {panel && <WalkPicker current={walk.id} walks={published} onPick={pickWalk} />}
-              <WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={camYaw(walk, p, view.yaw)} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} others={map3d ? undefined : layers} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} photos={map3d ? undefined : photoMarks(walk, path, drawing)} onPhotoClick={setPhoto} tickets={map3d ? undefined : ticketPins} onTicketClick={(id, el) => tickets.openPin(id, el, here, (q) => { const v = lookAt(q, walk, path); if (v) { setPlaying(false); setLapse(false); setLapsePlay(false); go(v.i); setView((o) => ({ ...o, yaw: v.yaw, pitch: v.pitch })) } })} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<PhotoDialog walk={walk} id={photo} path={path} drawing={drawing} onClose={() => setPhoto(null)} onGo={(t) => { setPlaying(false); go(path.findIndex((q) => q.t >= t)) }} /><MapLegend walks={map3d ? undefined : layers.map((l) => ({ color: l.color, label: l.label }))} compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
+              <WalkMap drawing={drawing} path={path} path2={other ? path2 : undefined} at={p} at2={m?.q} yaw={camYaw(walk, p, view.yaw)} fov={view.fov} mode3d={map3d} onPointClick={map3d ? undefined : (q) => go(q.i - path[0].i)} showDots={!map3d} others={map3d ? undefined : layers} start={walk.start} startHeading={walk.start?.heading} end={walk.end} pins={[...(walk.known ?? []), ...walk.pins]} cams={map3d ? undefined : cams} onCamClick={(id) => goTo({ tab: 'progress', project: drawingPlace(walk.drawingId)?.project.id, view: 'cameras', open: id })} photos={map3d ? undefined : photoMarks(walk, path, drawing)} onPhotoClick={setPhoto} tickets={map3d ? undefined : ticketPins} onTicketClick={(id, el) => tickets.openPin(id, el, here, (q) => { const v = lookAt(q, walk, path); if (v) { setPlaying(false); setLapse(false); setLapsePlay(false); go(v.i); setView((o) => ({ ...o, yaw: v.yaw, pitch: v.pitch })) } })} visited={showSummary ? walkSummary(path, drawing).rooms.map((r) => r.name) : undefined} />{showSummary && <WalkSummaryCard path={path} drawing={drawing} onClose={() => setShowSummary(false)} />}<PhotoDialog walk={walk} id={photo} path={path} drawing={drawing} onClose={() => setPhoto(null)} onGo={(t) => { setPlaying(false); go(path.findIndex((q) => q.t >= t)) }} /><MapLegend walks={map3d ? undefined : layers.map((l) => ({ color: l.color, label: l.label }))} compare={!!other} flags={path.some((q) => q.conf < 0.6)} start={!!walk.start} end={!!walk.end} pins={walk.pins.length + (walk.known?.length ?? 0) > 0} doors={!!drawing.doors?.length} outdoor={!!drawing.rooms?.some((r) => r.outdoor)} /></>}
             right={
               <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
                 <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>

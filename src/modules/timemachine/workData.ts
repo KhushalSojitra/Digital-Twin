@@ -12,6 +12,7 @@
 import { useSyncExternalStore } from 'react'
 import { allLevels, currentVersion, getProjects, type Project } from './projectData'
 import { getWalkState, roomAt, walkPath } from './walkData'
+import { addSource, isShared, touched, type Rec } from './shared'
 
 /** One of the kinds below, or one a site added itself (`own-…`). */
 export type TradeId = string
@@ -167,19 +168,45 @@ function seed(): State {
 }
 
 /* ---------------------------------------------------------------- store */
-function load(): State {
+function stored(): State | null {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (v && Array.isArray(v.items) && Array.isArray(v.claims)) return v } catch { /* fresh */ }
-  return seed()
+  return null
 }
+const load = (): State => stored() ?? seed()
 let state = load()
 const subs = new Set<() => void>()
 /** False when the browser could not keep the change (storage full). */
 let saved = true
 function emit(next: State) {
   state = next
-  try { localStorage.setItem(KEY, JSON.stringify(state)); saved = true } catch { saved = false }
+  if (isShared()) saved = true
+  else try { localStorage.setItem(KEY, JSON.stringify(state)); saved = true } catch { saved = false }
   subs.forEach((f) => f())
+  touched()
 }
+const recs = (s: State, set: Record<string, WorkSettings>): Rec[] => [
+  ...s.items.map((i) => ({ id: `work:${i.id}`, kind: 'work', site: i.projectId, ref: i })),
+  ...s.claims.map((c) => ({ id: `proof:${c.id}`, kind: 'proof', site: c.itemId.split('|')[0], ref: c })),
+  ...Object.entries(set).map(([id, v]) => ({ id: `set:${id}`, kind: 'set', site: id, ref: v })),
+]
+addSource({
+  read: () => recs(state, settings),
+  toSeed: () => { settings = {}; emit(seed()) },
+  old: () => { let set = {}; try { set = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') } catch { /* none */ } return recs(stored() ?? { items: [], claims: [] }, set) },
+  write: (list) => {
+    const of = <T,>(kind: string, now: T[], key: (x: T) => string) => {
+      const mine = list.filter((x) => x.kind === kind)
+      if (!mine.length) return now
+      const by = new Map(mine.map((x) => [x.id, x.value as T | null]))
+      const next = now.flatMap((x) => { const k = `${kind}:${key(x)}`; if (!by.has(k)) return [x]; const v = by.get(k)!; by.delete(k); return v === null ? [] : [v] })
+      return [...[...by.values()].filter((v): v is NonNullable<typeof v> => v !== null).reverse(), ...next]
+    }
+    const sets = list.filter((x) => x.kind === 'set')
+    if (!sets.length && !list.some((x) => x.kind === 'work' || x.kind === 'proof')) return
+    if (sets.length) { settings = { ...settings }; for (const x of sets) { const id = x.id.slice(4); if (x.value === null) delete settings[id]; else settings[id] = x.value as WorkSettings } }
+    emit({ items: of('work', state.items, (i) => i.id), claims: of('proof', state.claims, (c) => c.id) })
+  },
+})
 export const useWork = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => state)
 export const getWork = () => state
 export const workSaved = () => saved
@@ -189,9 +216,10 @@ const editItem = (id: string, f: (i: WorkItem) => WorkItem) => emit({ ...state, 
 
 function saveSettings(projectId: string, patch: Partial<WorkSettings>) {
   settings = { ...settings, [projectId]: { ...settingsOf(projectId), ...patch } }
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* lost on reload */ }
+  if (!isShared()) try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* lost on reload */ }
   state = { ...state } // same record, read by new rules
   subs.forEach((f) => f())
+  touched()
 }
 
 /** Rooms a level's work covers: the indoor rooms of its current drawing, else the level as a whole. */
@@ -231,13 +259,19 @@ export const workActions = {
     emit({ ...state, items: [...state.items.filter((i) => i.id !== id), next] })
     return id
   },
-  confirm(itemId: string, sightingId: string) { editItem(itemId, (i) => ({ ...i, sightings: i.sightings.map((s) => (s.id === sightingId ? { ...s, suggested: false, by: 'Confirmed by you' } : s)) })) },
+  confirm(itemId: string, sightingId: string, by = 'you') { editItem(itemId, (i) => ({ ...i, sightings: i.sightings.map((s) => (s.id === sightingId ? { ...s, suggested: false, by: `AI, confirmed by ${by}` } : s)) })) },
   removeSighting(itemId: string, sightingId: string) { editItem(itemId, (i) => ({ ...i, sightings: i.sightings.filter((s) => s.id !== sightingId) })) },
   addClaim(c: Omit<Claim, 'id'>) { const id = uid('c'); emit({ ...state, claims: [{ ...c, id }, ...state.claims] }); return id },
   updateClaim(id: string, patch: Partial<Claim>) { emit({ ...state, claims: state.claims.map((c) => (c.id === id ? { ...c, ...patch } : c)) }) },
   removeClaim(id: string) { emit({ ...state, claims: state.claims.filter((c) => c.id !== id) }) },
   removeWalkMarks(walkId: string) { emit({ ...state, items: state.items.map((i) => (i.sightings.some((s) => s.walkId === walkId) ? { ...i, sightings: i.sightings.filter((s) => s.walkId !== walkId) } : i)) }) },
-  reset() { settings = {}; try { localStorage.removeItem(SETTINGS_KEY) } catch { /* nothing kept */ } emit(seed()) },
+  reset() { settings = {}; if (!isShared()) try { localStorage.removeItem(SETTINGS_KEY) } catch { /* nothing kept */ } emit(seed()) },
+  /** Dates and contractors of many works at once (Excel, or a whole column). Makes the work when it is not followed yet. */
+  setMany(p: Project, list: { levelId: string; trade: TradeId; patch: Partial<Pick<WorkItem, 'contractor' | 'plannedStart' | 'plannedEnd'>> }[]) {
+    const by = new Map(state.items.map((i) => [i.id, i]))
+    for (const x of list) { const id = `${p.id}|${x.levelId}|${x.trade}`; by.set(id, { ...(by.get(id) ?? blank(p, x.levelId, x.trade)), ...x.patch }) }
+    emit({ ...state, items: [...by.values()] })
+  },
 }
 
 /* ---------------------------------------------------------------- reading the record */
@@ -278,6 +312,34 @@ export function finishedBetween(it: WorkItem): Between | null {
   return out
 }
 export const lastSeen = (it: WorkItem) => counted(it).at(-1)?.date
+/** How far the work is by what people saw. AI marks nobody confirmed never count here: this is what money is decided on. */
+export function personShare(it: WorkItem) {
+  const all = it.sightings.filter((s) => !s.suggested && !inReview(s)).sort((a, b) => a.date.localeCompare(b.date))
+  return it.rooms.length ? it.rooms.reduce((n, r) => n + SHARE[all.filter((s) => inRoom(s, r)).at(-1)?.stage ?? 'none'], 0) / it.rooms.length : 0
+}
+const dayGap = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5)
+export type PaceKind = 'late' | 'over' | 'ahead' | 'ok' | 'none' | 'done' | 'slow'
+export const PACE_LABEL: Record<PaceKind, string> = { late: 'Not started, late', over: 'Running over', ahead: 'Ahead', ok: 'On plan', none: 'No dates', done: 'Finished', slow: 'Finished late' }
+/** Against the planned dates: should have begun, takes longer than planned, or began or finished early. */
+export function pace(it: WorkItem, d = today()): { kind: PaceKind; days: number } {
+  if (!it.plannedStart || !it.plannedEnd) return { kind: 'none', days: 0 }
+  const st = itemStage(it)
+  if (st === 'none') return it.plannedStart < d ? { kind: 'late', days: dayGap(it.plannedStart, d) } : { kind: 'ok', days: 0 }
+  if (st === 'active' && it.plannedEnd < d) return { kind: 'over', days: dayGap(it.plannedEnd, d) }
+  const by = st === 'done' ? finishedBetween(it)?.by : startedBetween(it)?.by
+  const plan = st === 'done' ? it.plannedEnd : it.plannedStart
+  if (by && by < plan) return { kind: 'ahead', days: dayGap(by, plan) }
+  if (st !== 'done') return { kind: 'ok', days: 0 }
+  // Late only when it was still seen unfinished after the planned day: between two walks nobody knows.
+  const open = finishedBetween(it)?.after
+  return open && open > it.plannedEnd ? { kind: 'slow', days: dayGap(it.plannedEnd, open) } : { kind: 'done', days: 0 }
+}
+/** The one thing to know about several works: the longest delay, else what is ahead. */
+export function worstPace(its: WorkItem[]): { kind: PaceKind; days: number } {
+  const all = its.map((i) => ({ ...pace(i), open: itemStage(i) !== 'done' }))
+  const max = (k: PaceKind, a = all) => a.filter((x) => x.kind === k).sort((x, y) => y.days - x.days)[0]
+  return max('over') ?? max('late') ?? max('ahead', all.filter((x) => x.open)) ?? { kind: all.some((x) => x.kind !== 'none') ? 'ok' : 'none', days: 0 }
+}
 const plannedShare = (it: WorkItem, d = today()) => (!it.plannedStart || !it.plannedEnd ? 0 : d < it.plannedStart ? 0 : d > it.plannedEnd ? 1 : 0.5)
 /** Behind plan: should be finished and was not seen done, or should have begun and was not seen begun. */
 export function isBehind(it: WorkItem, d = today()) {

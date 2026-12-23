@@ -1,0 +1,108 @@
+import { useMemo, useState } from 'react'
+import { Box, Button, Chip, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import AddRoundedIcon from '@mui/icons-material/AddRounded'
+import ChecklistRoundedIcon from '@mui/icons-material/ChecklistRounded'
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
+import { TOKENS } from '../../theme/graphite'
+import { askConfirm } from '../../components/AskDialog'
+import InfoTip from '../tickets/InfoTip'
+import { DataTable, type Col } from './DataTable'
+import { EmptyPage, Sheet, softBox, useMe } from './pageParts'
+import type { Project } from './projectData'
+import { checkRows, docActions, docsOf, newId, STARTERS, useDocs, type Answer, type Check, type Checklist, type CheckRow } from './siteData'
+import { IconBtn } from './tmWizard'
+import { Dot } from './WalksTable'
+import { fmtDay, tradeLabel, tradesOf, useWork } from './workData'
+import { openItem, useNav } from './workNav'
+
+const S = TOKENS.status
+export const CHECK_STATE: Record<CheckRow['state'], { t: string; c: string; o: number }> = { gap: { t: 'Possible gap', c: S.danger, o: 0 }, bad: { t: 'Something is not OK', c: S.warning, o: 1 }, open: { t: 'Not finished', c: TOKENS.data.neutral, o: 2 }, ok: { t: 'All OK', c: S.success, o: 3 } }
+const key = (r: CheckRow) => `${r.list.id}|${r.levelId}`
+
+/** Checklists per floor. A gap = the walks show work moving on although its list is not finished. */
+export function ChecksPage({ p }: { p: Project }) {
+  const { canEdit } = useMe()
+  const docs = useDocs(), w = useWork(), nav = useNav()
+  const rows = useMemo(() => checkRows(p, docs, w.items), [p, docs, w])
+  const [open, setOpen] = useState<string | null>(nav.open ?? null)
+  const [edit, setEdit] = useState<Checklist | null>(null)
+  const lists = docsOf(docs, p.id, 'list')
+  const row = rows.find((r) => key(r) === open)
+  const fresh = () => setEdit({ kind: 'list', id: newId('list'), siteId: p.id, name: '', trade: tradesOf(p.id)[0].id, when: 'before', items: [{ id: newId('i'), text: '' }] })
+  const starters = () => STARTERS.forEach((s) => { const id = newId('list'); docActions.put({ kind: 'list', id, siteId: p.id, name: s.name, trade: s.trade, when: s.when, items: s.items.map((text, i) => ({ id: `${id}-${i}`, text })) }) })
+  if (!lists.length) return <><EmptyPage icon={<ChecklistRoundedIcon />} title="No checklists yet" text="A checklist says what must be ticked before a work starts, for example before plaster. If a walk shows the work started and the list is not finished, it is shown as a possible gap." action={canEdit && <Stack direction="row" spacing={1}><Button variant="contained" onClick={starters}>Use 3 ready lists</Button><Button onClick={fresh}>Make my own</Button></Stack>} />{edit && <ListSheet p={p} first={edit} onClose={() => setEdit(null)} />}</>
+  const gaps = rows.filter((r) => r.state === 'gap').length
+  const cols: Col<CheckRow>[] = [
+    { id: 'building', label: 'Building', width: 130, value: (r) => r.building, sort: (r) => r.order, hidden: p.buildings.length < 2 },
+    { id: 'floor', label: 'Floor', width: 140, value: (r) => r.level, sort: (r) => r.order },
+    { id: 'list', label: 'Checklist', width: 180, value: (r) => r.list.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.list.name}</Typography> },
+    { id: 'done', label: 'Answered', type: 'number', width: 100, value: (r) => r.done, text: (r) => `${r.done} of ${r.list.items.length}` },
+    { id: 'state', label: 'Status', width: 190, value: (r) => CHECK_STATE[r.state].t, sort: (r) => CHECK_STATE[r.state].o, render: (r) => <Dot color={CHECK_STATE[r.state].c}>{CHECK_STATE[r.state].t}</Dot> },
+    { id: 'why', label: 'Why', width: 400, value: (r) => r.why ?? '' },
+  ]
+  return (
+    <Stack spacing={1.5}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        {lists.map((l) => <Chip key={l.id} icon={<ChecklistRoundedIcon />} label={`${l.name} · ${l.items.length}`} onClick={canEdit ? () => setEdit(l) : undefined} />)}
+        {canEdit && <Button size="small" startIcon={<AddRoundedIcon />} onClick={fresh}>New checklist</Button>}
+        <InfoTip label="About: possible gaps">Found by comparing the checklist with what the walks show. No AI is used yet. Once a vision model is connected, its marks go through the same comparison, so gaps appear without a person marking the work.</InfoTip>
+      </Stack>
+      <DataTable id="checks" title={`Checklists ${p.name}`} cols={cols} rows={rows} rowKey={key} onOpen={(r) => setOpen(key(r))} quick={['building', 'floor', 'list', 'state']} sort={[{ col: 'state', dir: 'asc' }]} offset={405} empty="No floors here."
+        left={gaps ? <Dot color={S.danger}>{gaps} possible gap{gaps === 1 ? '' : 's'}</Dot> : undefined} />
+      {row && <CheckSheet p={p} row={row} check={docsOf(docs, p.id, 'check').find((c) => c.listId === row.list.id && c.levelId === row.levelId)} onClose={() => setOpen(null)} />}
+      {edit && <ListSheet p={p} first={edit} onClose={() => setEdit(null)} />}
+    </Stack>
+  )
+}
+
+const ANSWERS: { v: Answer; t: string }[] = [{ v: 'yes', t: 'OK' }, { v: 'no', t: 'Not OK' }, { v: 'na', t: 'Not needed' }]
+function CheckSheet({ p, row, check, onClose }: { p: Project; row: CheckRow; check?: Check; onClose: () => void }) {
+  const { name, canEdit } = useMe()
+  return (
+    <Sheet open title={`${row.list.name} · ${row.level}`} sub={`${tradeLabel(row.list.trade)}, ${row.list.when} the work`} onClose={onClose} actions={<><Button onClick={() => { onClose(); openItem(`${p.id}|${row.levelId}|${row.list.trade}`) }}>See the work in pictures</Button><Button variant="contained" onClick={onClose}>Done</Button></>}>
+      {row.why && <Box sx={softBox}><Dot color={S.danger}>{row.why}</Dot></Box>}
+      {row.list.items.map((i) => {
+        const a = check?.answers[i.id]
+        const put = (v: Partial<{ a: Answer; note: string }>) => { const next = { a: v.a ?? a?.a, note: v.note ?? a?.note }; if (next.a) docActions.answer(p.id, row.list.id, row.levelId, i.id, { a: next.a, note: next.note || undefined, by: name }) }
+        return (
+          <Box key={i.id}>
+            <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Typography variant="body2" sx={{ flex: 1, minWidth: 180 }}>{i.text}</Typography>
+              <ToggleButtonGroup size="small" exclusive disabled={!canEdit} value={a?.a ?? null} aria-label={i.text} onChange={(_, v: Answer | null) => (v ? put({ a: v }) : docActions.answer(p.id, row.list.id, row.levelId, i.id, null))}>
+                {ANSWERS.map((x) => <ToggleButton key={x.v} value={x.v} sx={{ px: 1.25 }}>{x.t}</ToggleButton>)}
+              </ToggleButtonGroup>
+            </Stack>
+            {a && <Typography variant="caption" color="textSecondary">{a.by}, {fmtDay(a.at)}</Typography>}
+            {a?.a === 'no' && <TextField key={a.note ?? ''} fullWidth size="small" variant="standard" placeholder="What is wrong?" defaultValue={a.note ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value.trim() !== (a.note ?? '') && put({ note: e.target.value.trim() })} slotProps={{ htmlInput: { 'aria-label': `What is wrong: ${i.text}` } }} />}
+          </Box>
+        )
+      })}
+    </Sheet>
+  )
+}
+
+function ListSheet({ p, first, onClose }: { p: Project; first: Checklist; onClose: () => void }) {
+  const [d, set] = useState(first)
+  const old = useDocs().some((x) => x.id === first.id)
+  const items = d.items.filter((i) => i.text.trim())
+  return (
+    <Sheet open title={old ? 'Checklist' : 'New checklist'} sub={`Used on every floor of ${p.name}`} onClose={onClose} actions={<>
+      {old && <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} sx={{ mr: 'auto' }} onClick={async () => { onClose(); if (await askConfirm(`Delete ${d.name}?`, 'Its answers on every floor are deleted too.', 'Delete')) docActions.remove(d.id) }}>Delete</Button>}
+      <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!d.name.trim() || !items.length} onClick={() => { docActions.put({ ...d, name: d.name.trim(), items }); onClose() }}>Save</Button></>}>
+      <TextField size="small" label="Name" placeholder="Before plaster" value={d.name} onChange={(e) => set({ ...d, name: e.target.value })} />
+      <Stack direction="row" spacing={1.5}>
+        <TextField select size="small" label="When" value={d.when} onChange={(e) => set({ ...d, when: e.target.value as Checklist['when'] })} sx={{ flex: 1 }}><MenuItem value="before">Before the work starts</MenuItem><MenuItem value="after">When the work is done</MenuItem></TextField>
+        <TextField select size="small" label="Work" value={d.trade} onChange={(e) => set({ ...d, trade: e.target.value })} sx={{ flex: 1 }}>{tradesOf(p.id).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
+      </Stack>
+      <Stack spacing={1}>
+        {d.items.map((i, n) => (
+          <Stack key={i.id} direction="row" spacing={1}>
+            <TextField size="small" fullWidth placeholder="What must be checked" value={i.text} onChange={(e) => set({ ...d, items: d.items.map((x) => (x.id === i.id ? { ...x, text: e.target.value } : x)) })} slotProps={{ htmlInput: { 'aria-label': `Check ${n + 1}` } }} />
+            <IconBtn label="Remove this line" onClick={() => set({ ...d, items: d.items.filter((x) => x.id !== i.id) })}><DeleteOutlineRoundedIcon /></IconBtn>
+          </Stack>
+        ))}
+        <Button size="small" startIcon={<AddRoundedIcon />} sx={{ alignSelf: 'flex-start' }} onClick={() => set({ ...d, items: [...d.items, { id: newId('i'), text: '' }] })}>Add a line</Button>
+      </Stack>
+    </Sheet>
+  )
+}

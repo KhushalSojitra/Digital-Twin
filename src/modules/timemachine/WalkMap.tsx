@@ -43,6 +43,9 @@ export function WalkMap({
   issues,
   tickets,
   onTicketClick,
+  cams,
+  onCamClick,
+  onCamDrag,
   photos,
   onPhotoClick,
   onIssueClick,
@@ -61,6 +64,10 @@ export function WalkMap({
   /** Tickets raised on this drawing, coloured by status. */
   tickets?: { id: string; x: number; y: number; label: string; color: string; closed?: boolean; /** Place in the stack when several share a spot. */ row?: number }[]
   onTicketClick?: (id: string, el: Element) => void
+  /** Cameras installed in the building, with the direction they face. */
+  cams?: { id: string; x: number; y: number; heading: number; type: '360' | 'cctv'; label: string; active?: boolean }[]
+  onCamClick?: (id: string, el: Element) => void
+  onCamDrag?: (id: string, x: number, y: number) => void
   /** Still photos on the path: camera icons; click opens the photo. */
   photos?: { id: string; x: number; y: number; label: string }[]
   onPhotoClick?: (id: string) => void
@@ -287,6 +294,14 @@ export function WalkMap({
               onClick={(e) => { e.stopPropagation(); onIssueClick?.(q.id, e.currentTarget) }}>
               <circle r={11} fill={q.severe ? TOKENS.data.severe : TOKENS.data.unsure} stroke="#FFFFFF" strokeWidth={2.5} />
               <text y={4.5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={TOKENS.weight.medium}>!</text>
+            </g></Tip>
+          ))}
+          {cams?.map((c) => (
+            <Tip key={c.id} title={c.label}><g transform={at_(c.x, c.y)} style={{ cursor: onCamDrag ? 'grab' : 'pointer' }} role="button" aria-label={`Camera: ${c.label}`} filter="url(#tmShadow)"
+              onPointerDown={onCamDrag ? (e) => dragOnPlan(e, (x, y) => onCamDrag(c.id, x, y)) : undefined} onClick={(e) => { e.stopPropagation(); onCamClick?.(c.id, e.currentTarget) }}>
+              {c.type === 'cctv' && <path d={cone(46)} transform={`rotate(${c.heading})`} fill="url(#tmBeam)" pointerEvents="none" />}
+              <circle r={c.active ? 13 : 11} fill={c.type === '360' ? TOKENS.data.calibration : '#263238'} stroke={c.active ? TOKENS.status.info : '#FFFFFF'} strokeWidth={c.active ? 4 : 2.5} />
+              {c.type === '360' ? <circle r={4} fill="none" stroke="#FFFFFF" strokeWidth={2} /> : <path d="M-5 -3H2V3H-5ZM2 -1L6 -3V3L2 1Z" fill="#FFFFFF" />}
             </g></Tip>
           ))}
           {tickets?.map((q) => (

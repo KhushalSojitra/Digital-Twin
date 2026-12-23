@@ -1,0 +1,171 @@
+import { useMemo, useState } from 'react'
+import { Autocomplete, Box, Button, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import AddRoundedIcon from '@mui/icons-material/AddRounded'
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
+import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined'
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
+import CallOutlinedIcon from '@mui/icons-material/CallOutlined'
+import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
+import { TOKENS } from '../../theme/graphite'
+import { askConfirm } from '../../components/AskDialog'
+import InfoTip from '../tickets/InfoTip'
+import { DataTable, type Col } from './DataTable'
+import { MarkCheck } from './MarkCheck'
+import { EmptyPage, Sheet, softBox, useMe } from './pageParts'
+import type { Project } from './projectData'
+import { BILL_LABEL, billLines, contractorsOf, docActions, docsOf, newId, unchecked, useDocs, type Bill, type BillState } from './siteData'
+import { IconBtn } from './tmWizard'
+import { Dot } from './WalksTable'
+import { fmtDay, itemPlace, itemShare, itemStage, pace, today, tradeLabel, useWork, workActions, type WorkItem } from './workData'
+import { goTo, openItem, useNav } from './workNav'
+import { PACE_COLOR, paceText } from './PlanPages'
+
+const S = TOKENS.status
+export const BILL_COLOR: Record<BillState, string> = { open: TOKENS.data.neutral, pay: S.success, hold: S.warning, reject: S.danger }
+const workName = (i: WorkItem) => `${tradeLabel(i.trade)} · ${itemPlace(i).level}`
+
+/* ================================================================ contractors */
+export function ContractorsPage({ p }: { p: Project }) {
+  const { canEdit } = useMe()
+  const docs = useDocs(), w = useWork()
+  const all = useMemo(() => contractorsOf(p, docs, w.items), [p, docs, w])
+  const bills = docsOf(docs, p.id, 'bill')
+  const [open, setOpen] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const rows = all.map((c) => ({ ...c, done: c.its.length ? Math.round((c.its.reduce((n, i) => n + itemShare(i), 0) / c.its.length) * 100) : null, now: c.its.filter((i) => itemStage(i) === 'active').length, late: c.its.filter((i) => ['late', 'over'].includes(pace(i).kind)).length, bills: bills.filter((b) => b.contractor.toLowerCase() === c.name.toLowerCase() && b.decision === 'open').length }))
+  type Row = (typeof rows)[number]
+  const cols: Col<Row>[] = [
+    { id: 'name', label: 'Contractor', width: 200, value: (r) => r.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.name}</Typography> },
+    { id: 'works', label: 'Works', type: 'number', width: 80, value: (r) => r.its.length },
+    { id: 'done', label: 'Done %', type: 'number', width: 90, value: (r) => r.done, text: (r) => (r.done === null ? '' : `${r.done}%`) },
+    { id: 'now', label: 'In progress', type: 'number', width: 100, value: (r) => r.now, text: (r) => (r.now ? String(r.now) : '') },
+    { id: 'late', label: 'Late', type: 'number', width: 90, value: (r) => r.late, text: (r) => (r.late ? String(r.late) : ''), render: (r) => (r.late ? <Dot color={S.danger}>{r.late}</Dot> : '—') },
+    { id: 'bills', label: 'Bills to decide', type: 'number', width: 120, value: (r) => r.bills, text: (r) => (r.bills ? String(r.bills) : '') },
+    { id: 'person', label: 'Contact person', width: 160, value: (r) => r.doc?.person ?? '' },
+    { id: 'phone', label: 'Phone', width: 150, value: (r) => r.doc?.phone ?? '' },
+  ]
+  const row = all.find((c) => c.name === open)
+  const add = canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setAdding(true)}>Contractor</Button>
+  return (
+    <>
+      {all.length ? <DataTable id="contractors" title={`Contractors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.name} onOpen={(r) => setOpen(r.name)} sort={[{ col: 'late', dir: 'desc' }]} offset={355} empty="" right={add} />
+        : <EmptyPage icon={<EngineeringOutlinedIcon />} title="No contractors yet" text="Add a contractor here, or write the name beside each work under Progress, Dates." action={add} />}
+      {(row || adding) && <ContractorSheet p={p} c={row} onClose={() => { setOpen(null); setAdding(false) }} />}
+    </>
+  )
+}
+function ContractorSheet({ p, c, onClose }: { p: Project; c?: ReturnType<typeof contractorsOf>[number]; onClose: () => void }) {
+  const { canEdit } = useMe()
+  const taken = contractorsOf(p, useDocs(), useWork().items).map((x) => x.name.toLowerCase())
+  const [name, setName] = useState(c?.name ?? ''), [person, setPerson] = useState(c?.doc?.person ?? ''), [phone, setPhone] = useState(c?.doc?.phone ?? ''), [email, setEmail] = useState(c?.doc?.email ?? '')
+  const twin = !c && taken.includes(name.trim().toLowerCase())
+  return (
+    <Sheet open wide={!!c?.its.length} title={c?.name ?? 'New contractor'} sub={p.name} onClose={onClose} actions={<>
+      {c && !c.its.length && c.doc && canEdit && <Button color="error" sx={{ mr: 'auto' }} onClick={() => { docActions.remove(c.doc!.id); onClose() }}>Delete</Button>}
+      {c && <Button onClick={() => goTo({ tab: 'progress', project: p.id, view: 'bills' })}>Bills</Button>}
+      <Button variant="contained" disabled={!canEdit || !name.trim() || twin} onClick={() => { docActions.put({ kind: 'contractor', id: c?.doc?.id ?? newId('con'), siteId: p.id, name: name.trim(), person: person.trim(), phone: phone.trim(), email: email.trim() }); onClose() }}>Save</Button></>}>
+      <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        {!c && <TextField size="small" label="Company" value={name} error={twin} helperText={twin ? 'Already in the list' : undefined} onChange={(e) => setName(e.target.value)} />}
+        <TextField size="small" label="Contact person" value={person} onChange={(e) => setPerson(e.target.value)} />
+        <TextField size="small" label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <TextField size="small" label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        {c?.doc?.phone && <IconBtn label={`Call ${c.name}`} onClick={() => { window.location.href = `tel:${c.doc!.phone.replace(/[^\d+]/g, '')}` }}><CallOutlinedIcon /></IconBtn>}
+        {c?.doc?.email && <IconBtn label={`Email ${c.name}`} onClick={() => { window.location.href = `mailto:${c.doc!.email}` }}><MailOutlineRoundedIcon /></IconBtn>}
+      </Stack>
+      {c && <Box>{[...c.its].sort((a, b) => pace(b).days - pace(a).days).map((i) => (
+        <Stack key={i.id} direction="row" spacing={2} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && openItem(i.id)} onClick={() => openItem(i.id)} sx={{ py: 1, borderBottom: 1, borderColor: 'divider', cursor: 'pointer', alignItems: 'center' }}>
+          <Typography variant="body2" sx={{ flex: 1, fontWeight: TOKENS.weight.medium }}>{workName(i)}</Typography>
+          <Typography variant="body2" sx={{ width: 60, textAlign: 'right' }}>{Math.round(itemShare(i) * 100)}%</Typography>
+          <Typography variant="body2" color="textSecondary" sx={{ width: 230 }}>{i.plannedStart ? `${fmtDay(i.plannedStart)} to ${fmtDay(i.plannedEnd)}` : 'No dates'}</Typography>
+          <Box sx={{ width: 210 }}><Dot color={PACE_COLOR[pace(i).kind]}>{paceText(pace(i))}</Dot></Box>
+        </Stack>))}</Box>}
+    </Sheet>
+  )
+}
+
+/* ================================================================ bill check */
+export function BillsPage({ p }: { p: Project }) {
+  const { canEdit } = useMe()
+  const docs = useDocs(), w = useWork(), nav = useNav()
+  const bills = docsOf(docs, p.id, 'bill')
+  const [open, setOpen] = useState<string | null>(nav.open ?? null)
+  const [adding, setAdding] = useState(false)
+  const rows = bills.map((b) => { const lines = billLines(b, w.items); return { b, more: lines.filter((l) => l.state === 'more').length, unknown: lines.filter((l) => l.state === 'unknown').length } })
+  type Row = (typeof rows)[number]
+  const says = (r: Row) => (r.more ? `${r.more} claimed more than seen` : r.unknown ? `${r.unknown} never seen on a walk` : 'Matches the walks')
+  const cols: Col<Row>[] = [
+    { id: 'no', label: 'Bill', width: 120, value: (r) => r.b.no, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.b.no}</Typography> },
+    { id: 'contractor', label: 'Contractor', width: 190, value: (r) => r.b.contractor },
+    { id: 'date', label: 'Date', type: 'date', width: 120, value: (r) => r.b.date, text: (r) => fmtDay(r.b.date) },
+    { id: 'amount', label: 'Amount', width: 130, value: (r) => r.b.amount },
+    { id: 'works', label: 'Works', type: 'number', width: 80, value: (r) => r.b.lines.length },
+    { id: 'check', label: 'Against the walks', width: 230, value: says, render: (r) => <Dot color={r.more ? S.danger : r.unknown ? S.warning : S.success}>{says(r)}</Dot> },
+    { id: 'decision', label: 'Decision', width: 140, value: (r) => BILL_LABEL[r.b.decision], render: (r) => <Dot color={BILL_COLOR[r.b.decision]}>{BILL_LABEL[r.b.decision]}</Dot> },
+  ]
+  const add = canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setAdding(true)}>Bill</Button>
+  const bill = bills.find((b) => b.id === open)
+  return (
+    <>
+      {bills.length ? <DataTable id="bills" title={`Bills ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.b.id} onOpen={(r) => setOpen(r.b.id)} quick={['contractor', 'decision']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty="" right={<><InfoTip label="About: bill check">Compares how much a bill says is done with how much people saw done on the walks. A person decides. No money is paid from here.</InfoTip>{add}</>} />
+        : <EmptyPage icon={<ReceiptLongOutlinedIcon />} title="No bills yet" text="Enter what a bill claims. You then see, work by work, how much was really seen done on the walks before anyone pays." action={add} />}
+      {bill && <BillSheet p={p} b={bill} onClose={() => setOpen(null)} />}
+      {adding && <NewBill p={p} onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); setOpen(id) }} />}
+    </>
+  )
+}
+function NewBill({ p, onClose, onSaved }: { p: Project; onClose: () => void; onSaved: (id: string) => void }) {
+  const w = useWork(), docs = useDocs()
+  const names = contractorsOf(p, docs, w.items).map((c) => c.name)
+  const [who, setWho] = useState(''), [no, setNo] = useState(''), [date, setDate] = useState(today()), [amount, setAmount] = useState('')
+  const [lines, setLines] = useState<{ itemId: string; claimed: number }[]>([])
+  const mine = w.items.filter((i) => i.projectId === p.id), theirs = mine.filter((i) => i.contractor.toLowerCase() === who.toLowerCase())
+  const pick = theirs.length ? theirs : mine
+  const twin = docsOf(docs, p.id, 'bill').some((b) => b.no.toLowerCase() === no.trim().toLowerCase() && b.contractor.toLowerCase() === who.trim().toLowerCase())
+  return (
+    <Sheet open title="New bill" sub={p.name} onClose={onClose} actions={<><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!who.trim() || !no.trim() || !lines.length || twin} onClick={() => { const id = newId('bill'); docActions.put({ kind: 'bill', id, siteId: p.id, contractor: who.trim(), no: no.trim(), date, amount: amount.trim(), lines, decision: 'open' }); onSaved(id) }}>Check this bill</Button></>}>
+      <Autocomplete freeSolo size="small" options={names} inputValue={who} onInputChange={(_, v) => { setWho(v); setLines([]) }} renderInput={(q) => <TextField {...q} label="Contractor" />} />
+      <Stack direction="row" spacing={1.5}>
+        <TextField size="small" label="Bill number" value={no} error={twin} helperText={twin ? 'This bill is already here' : undefined} onChange={(e) => setNo(e.target.value)} sx={{ flex: 1 }} />
+        <TextField size="small" type="date" label="Date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
+        <TextField size="small" label="Amount (optional)" value={amount} onChange={(e) => setAmount(e.target.value)} sx={{ flex: 1 }} />
+      </Stack>
+      <Autocomplete multiple disableCloseOnSelect size="small" limitTags={2} options={pick} value={lines.flatMap((l) => pick.find((i) => i.id === l.itemId) ?? [])} getOptionLabel={workName} getOptionKey={(i) => i.id} isOptionEqualToValue={(a, b) => a.id === b.id} onChange={(_, v) => setLines(v.map((i) => lines.find((l) => l.itemId === i.id) ?? { itemId: i.id, claimed: 100 }))} renderInput={(q) => <TextField {...q} label="Works on this bill" />} />
+      {lines.map((l) => <Stack key={l.itemId} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}><Typography variant="body2" sx={{ flex: 1 }}>{workName(pick.find((i) => i.id === l.itemId)!)}</Typography><TextField size="small" type="number" label="Says done %" value={l.claimed} onChange={(e) => setLines(lines.map((x) => (x.itemId === l.itemId ? { ...x, claimed: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } : x)))} sx={{ width: 130 }} /></Stack>)}
+    </Sheet>
+  )
+}
+function BillSheet({ p, b, onClose }: { p: Project; b: Bill; onClose: () => void }) {
+  const { name, canEdit } = useMe()
+  const w = useWork()
+  const [note, setNote] = useState(b.note ?? '')
+  const lines = billLines(b, w.items)
+  const wait = lines.flatMap((l) => (l.item && unchecked(l.item).length ? [l.item] : []))
+  const over = lines.some((l) => l.state !== 'ok')
+  const decide = async (d: BillState) => {
+    if (d === 'pay' && over && !note.trim()) return
+    if (d !== b.decision) docActions.put({ ...b, decision: d, note: note.trim() || undefined, by: name, decidedAt: today() })
+  }
+  const prove = (it: WorkItem) => { const c = w.claims.find((x) => x.itemId === it.id); goTo({ tab: 'proof', project: p.id, claim: c?.id ?? workActions.addClaim({ itemId: it.id, title: `Bill ${b.no}: ${workName(it)}`, raisedBy: name, date: today(), says: 'done', verdict: 'open' }) }) }
+  const why = (d: BillState) => (!canEdit ? 'Viewers cannot decide' : d !== 'open' && wait.length ? 'First say yes or no to the AI marks' : d === 'pay' && over && !note.trim() ? 'The bill claims more than was seen: write a note first' : '')
+  return (
+    <Sheet open wide title={`Bill ${b.no}`} sub={[b.contractor, fmtDay(b.date), b.amount].filter(Boolean).join(' · ')} onClose={onClose} actions={<>
+      {canEdit && <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} sx={{ mr: 'auto' }} onClick={async () => { onClose(); if (await askConfirm(`Delete bill ${b.no}?`, 'The work record and proof stay.', 'Delete')) docActions.remove(b.id) }}>Delete</Button>}
+      {(['reject', 'hold', 'pay'] as BillState[]).map((d) => <Tooltip key={d} title={why(d)}><span><Button variant={b.decision === d ? 'contained' : 'outlined'} disabled={!!why(d)} onClick={() => void decide(d)}>{BILL_LABEL[d]}</Button></span></Tooltip>)}</>}>
+      <Box>
+        <Stack direction="row" spacing={2} sx={{ pb: 0.5, typography: 'caption', color: 'text.secondary' }}><Box sx={{ flex: 1 }}>Work</Box><Box sx={{ width: 90, textAlign: 'right' }}>Bill says</Box><Box sx={{ width: 90, textAlign: 'right' }}>Seen done</Box><Box sx={{ width: 190 }}>Result</Box><Box sx={{ width: 170 }} /></Stack>
+        {lines.map((l, n) => (
+          <Stack key={n} direction="row" spacing={2} sx={{ py: 1, borderTop: 1, borderColor: 'divider', alignItems: 'center' }}>
+            <Typography variant="body2" sx={{ flex: 1, fontWeight: TOKENS.weight.medium }}>{l.item ? workName(l.item) : 'Work was removed'}</Typography>
+            <Typography variant="body2" sx={{ width: 90, textAlign: 'right' }}>{l.claimed}%</Typography>
+            <Typography variant="body2" sx={{ width: 90, textAlign: 'right' }}>{l.state === 'unknown' ? '—' : `${l.seen}%`}</Typography>
+            <Box sx={{ width: 190 }}><Dot color={{ ok: S.success, more: S.danger, unknown: S.warning }[l.state]}>{{ ok: 'Matches', more: `${l.claimed - l.seen}% more than seen`, unknown: 'Never seen on a walk' }[l.state]}</Dot></Box>
+            <Stack direction="row" sx={{ width: 170, justifyContent: 'flex-end' }}>{l.item && <><Button size="small" onClick={() => openItem(l.item!.id)}>Pictures</Button><Button size="small" onClick={() => prove(l.item!)}>Proof</Button></>}</Stack>
+          </Stack>
+        ))}
+      </Box>
+      {wait.length > 0 && <Box sx={softBox}><Typography variant="body2" sx={{ mb: 1, fontWeight: TOKENS.weight.medium }}>AI marked this work. A person must say yes or no before a decision.</Typography><MarkCheck items={wait} /></Box>}
+      <TextField size="small" label="Note" value={note} disabled={!canEdit} onChange={(e) => setNote(e.target.value)} onBlur={() => note.trim() !== (b.note ?? '') && docActions.put({ ...b, note: note.trim() || undefined })} />
+      <Typography variant="body2" color="textSecondary">{b.decision === 'open' ? 'Not decided yet. ' : `${BILL_LABEL[b.decision]}: ${b.by}, ${fmtDay(b.decidedAt)}. `}"Seen done" counts a room in progress as half, so it is a guide, not a measurement. No payment is made here.</Typography>
+    </Sheet>
+  )
+}

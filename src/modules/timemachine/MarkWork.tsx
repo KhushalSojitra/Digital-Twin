@@ -10,10 +10,12 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import { ProgressSettings } from './ProgressSettings'
 import { viewThumb } from './workPictures'
 import { openItem } from './workNav'
+import { useMe } from './pageParts'
 
 /** In the walkthrough: say what work is visible here. This one step feeds progress, timelines, answers and proof. */
 export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, review, trigger = 0 }: { /** While reviewing: the mark stays with the walk and counts once it is published. */ review?: boolean; /** Raise the number to open the dialog from elsewhere, such as a right-click. */ trigger?: number; drawingId: string; walkId: string; date: string; i: number; yaw: number; pitch: number; room?: string; src: string }) {
   const w = useWork()
+  const me = useMe()
   const [open, setOpen] = useState(false)
   const [trade, setTrade] = useState<TradeId>('electrical')
   const [stage, setStage] = useState<Stage>('active')
@@ -30,7 +32,7 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, re
   useEffect(() => { if (trigger) start() }, [trigger]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = () => {
     if (!place) return
-    const id = workActions.mark(place.project, place.level.id, trade, { date, room: at, stage, note: note.trim() || undefined, by: 'You', walkId, i, yaw, thumb })
+    const id = workActions.mark(place.project, place.level.id, trade, { date, room: at, stage, note: note.trim() || undefined, by: me.name, walkId, i, yaw, thumb })
     if (!workSaved()) { setFull(true); return }
     setOpen(false)
     if (!review) openItem(id)

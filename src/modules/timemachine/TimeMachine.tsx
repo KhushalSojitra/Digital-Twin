@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Box, Dialog, DialogContent, DialogTitle, IconButton, Stack, Tooltip, Typography } from '@mui/material'
+import { Box, Dialog, DialogContent, DialogTitle, IconButton, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import SettingsSuggestRoundedIcon from '@mui/icons-material/SettingsSuggestRounded'
@@ -14,18 +14,26 @@ import { ProjectPage, ProjectsHome, type PTab } from './ProjectScreens'
 import { projectDrawingIds, useProjects, type Project } from './projectData'
 import { SiteWalks } from './SiteWalks'
 import { ProofScreen, SitesHome, SiteWork, WorkDialog } from './WorkScreens'
-import { goTo, useNav, type Nav } from './workNav'
+import { goTo, useNav, type Nav, type SiteView } from './workNav'
 import { ProgressSettings } from './ProgressSettings'
 import { AiButton } from './aiAssistant'
 import { IconBtn } from './tmWizard'
 import { getWalkState } from './walkData'
 import { getWork } from './workData'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
-import TableRowsRoundedIcon from '@mui/icons-material/TableRowsRounded'
-import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined'
+import ChecklistRoundedIcon from '@mui/icons-material/ChecklistRounded'
+import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined'
+import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined'
+import TodayRoundedIcon from '@mui/icons-material/TodayRounded'
+import { SharedChip, SharedData } from './SharedBar'
+import { TodayPage } from './TodayPage'
+import { DatesPage, WalkPlanPage } from './PlanPages'
+import { CamerasPage } from './CamerasPage'
+import { ChecksPage } from './CheckPages'
+import { BillsPage, ContractorsPage } from './MoneyPages'
+import { HandoverPage, ReportPage } from './OutPages'
 import { AskHost } from '../../components/AskDialog'
 import DonutLargeRoundedIcon from '@mui/icons-material/DonutLargeRounded'
-import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined'
 import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined'
 
 /** The feature's own line; the product's line is in the header. */
@@ -43,6 +51,7 @@ function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, onS
           {tagline && <Typography color="textSecondary" noWrap sx={{ display: { xs: 'none', md: 'block' } }}>{tagline}</Typography>}
         </Stack>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <SharedChip />
           {actions}
           {(settings || onSettings) && <Tooltip title={onSettings ? 'Progress settings' : 'Settings'}>
             <IconButton aria-label={onSettings ? 'Progress settings' : 'Settings'} onClick={() => (onSettings ? onSettings() : setSettingsOpen(true))}><SettingsOutlinedIcon /></IconButton>
@@ -67,13 +76,15 @@ function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, onS
 
 /* ---------------------------------------------------------------- Monitoring (everyday use) */
 
-type SiteTab = 'work' | 'levels' | 'photos' | 'walkthrough' | 'proof'
-const SITE_TABS: IconTabItem<SiteTab>[] = [
-  { value: 'work', label: 'Work so far', icon: <DonutLargeRoundedIcon /> },
-  { value: 'levels', label: 'By floor', icon: <TableRowsRoundedIcon /> },
-  { value: 'photos', label: 'Seen on site', icon: <PhotoLibraryOutlinedIcon /> },
-  { value: 'walkthrough', label: 'Walkthrough', icon: <DirectionsWalkRoundedIcon /> },
-  { value: 'proof', label: 'Proof', icon: <VerifiedOutlinedIcon /> },
+type Page = SiteView | 'walkthrough' | 'proof'
+type Group = 'progress' | 'walks' | 'checks' | 'contractors' | 'reports'
+/** Five tabs; the pages of a tab are the small buttons under it. */
+const GROUPS: (IconTabItem<Group> & { pages: { id: Page; label: string }[] })[] = [
+  { value: 'progress', label: 'Progress', icon: <DonutLargeRoundedIcon />, pages: [{ id: 'work', label: 'Work so far' }, { id: 'levels', label: 'By floor' }, { id: 'photos', label: 'Seen on site' }, { id: 'dates', label: 'Dates' }] },
+  { value: 'walks', label: 'Walks', icon: <DirectionsWalkRoundedIcon />, pages: [{ id: 'walkthrough', label: 'Walkthrough' }, { id: 'plan', label: 'Planned walks' }, { id: 'cameras', label: 'Cameras' }] },
+  { value: 'checks', label: 'Checklists', icon: <ChecklistRoundedIcon />, pages: [{ id: 'checks', label: 'Checklists' }] },
+  { value: 'contractors', label: 'Contractors', icon: <EngineeringOutlinedIcon />, pages: [{ id: 'contractors', label: 'Contractors' }, { id: 'bills', label: 'Bills' }, { id: 'proof', label: 'Proof' }] },
+  { value: 'reports', label: 'Reports', icon: <SummarizeOutlinedIcon />, pages: [{ id: 'report', label: 'Daily report' }, { id: 'handover', label: 'Handover' }] },
 ]
 
 /** The site a move belongs to: named, or found from its walk or its proof (shared links carry only those). */
@@ -85,24 +96,39 @@ function siteOf(nav: Nav, sites: Project[]) {
   return sites.find((p) => p.id === nav.project)
 }
 
-/** Time Machine (monitoring): all sites; a site holds its progress, photos, walks and proof. */
+/** Time Machine (monitoring): all sites, or what needs attention today; a site holds everything about it. */
 export default function TimeMachine() {
+  return <SharedData><Monitoring /></SharedData>
+}
+function Monitoring() {
   const nav = useNav()
   const p = siteOf(nav, useProjects())
   const [config, setConfig] = useState(false)
+  const [home, setHome] = usePreference<'sites' | 'today'>('tm.home.tab', 'sites', (v) => v === 'sites' || v === 'today')
   if (!p) return (
-    <Shell title="Time Machine" tagline={TAGLINE} icon={<HistoryRoundedIcon />} settings={null} tabs={[{ value: 'sites', label: 'Sites', icon: <WorkspacesOutlinedIcon /> }]} tab="sites" setTab={() => {}}>
-      <SitesHome />
+    <Shell title="Time Machine" tagline={TAGLINE} icon={<HistoryRoundedIcon />} settings={null} tabs={[{ value: 'sites', label: 'Sites', icon: <WorkspacesOutlinedIcon /> }, { value: 'today', label: 'Today', icon: <TodayRoundedIcon /> }]} tab={home} setTab={setHome}>
+      {home === 'today' && !nav.walk && !nav.claim ? <TodayPage /> : <SitesHome />}
       <WorkDialog />
       <AskHost />
     </Shell>
   )
-  const tab: SiteTab = nav.tab === 'walkthrough' || nav.tab === 'proof' ? nav.tab : nav.view ?? 'work'
-  const open = (t: SiteTab) => goTo(t === 'walkthrough' || t === 'proof' ? { tab: t, project: p.id } : { tab: 'progress', project: p.id, view: t })
+  const page: Page = nav.tab === 'walkthrough' || nav.tab === 'proof' ? nav.tab : nav.view ?? 'work'
+  const open = (t: Page) => goTo(t === 'walkthrough' || t === 'proof' ? { tab: t, project: p.id } : { tab: 'progress', project: p.id, view: t })
+  const group = GROUPS.find((g) => g.pages.some((x) => x.id === page))!
+  const inside = page === 'walkthrough' && !!nav.walk // the picture needs the height
+  const key = `${p.id}${nav.open ?? ''}`
+  const body = page === 'walkthrough' ? <SiteWalks key={p.id} p={p} /> : page === 'proof' ? <ProofScreen p={p} /> : page === 'dates' ? <DatesPage key={key} p={p} /> : page === 'plan' ? <WalkPlanPage key={key} p={p} />
+    : page === 'cameras' ? <CamerasPage key={key} p={p} /> : page === 'checks' ? <ChecksPage key={key} p={p} /> : page === 'contractors' ? <ContractorsPage key={key} p={p} /> : page === 'bills' ? <BillsPage key={key} p={p} />
+      : page === 'report' ? <ReportPage key={key} p={p} /> : page === 'handover' ? <HandoverPage key={key} p={p} /> : <SiteWork key={p.id} p={p} view={page} />
   return (
-    <Shell title="Time Machine · Sites" page={p.name} icon={<HistoryRoundedIcon />} back={{ label: 'All sites', on: () => goTo({ tab: 'progress' }) }} settings={tab === 'walkthrough' ? 'viewing' : null} onSettings={tab === 'walkthrough' || tab === 'proof' ? undefined : () => setConfig(true)}
-      actions={tab === 'walkthrough' && nav.walk ? undefined : <AiButton where={p.name} project={p.id} suggestions={['When did the electrical work start and finish?', 'What is behind plan?', 'What changed in the last two weeks?', 'Proof of tiling on the ground floor']} />} tabs={SITE_TABS} tab={tab} setTab={open}>
-      {tab === 'walkthrough' ? <SiteWalks key={p.id} p={p} /> : tab === 'proof' ? <ProofScreen p={p} /> : <SiteWork key={p.id} p={p} view={tab} />}
+    <Shell title="Time Machine · Sites" page={p.name} icon={<HistoryRoundedIcon />} back={{ label: 'All sites', on: () => goTo({ tab: 'progress' }) }} settings={page === 'walkthrough' ? 'viewing' : null} onSettings={group.value === 'progress' ? () => setConfig(true) : undefined}
+      actions={inside ? undefined : <AiButton where={p.name} project={p.id} suggestions={['When did the electrical work start and finish?', 'What is behind plan?', 'What changed in the last two weeks?', 'Proof of tiling on the ground floor']} />} tabs={GROUPS} tab={group.value} setTab={(g) => open(GROUPS.find((x) => x.value === g)!.pages[0].id)}>
+      {group.pages.length > 1 && !inside && (
+        <ToggleButtonGroup size="small" exclusive value={page} onChange={(_, v: Page | null) => v && open(v)} aria-label={`${group.label} pages`} sx={{ mb: 1.5, mt: -1 }}>
+          {group.pages.map((x) => <ToggleButton key={x.id} value={x.id} sx={{ px: 2 }}>{x.label}</ToggleButton>)}
+        </ToggleButtonGroup>
+      )}
+      {body}
       <ProgressSettings p={p} open={config} onClose={() => setConfig(false)} />
       <WorkDialog />
       <AskHost />
@@ -114,6 +140,9 @@ export default function TimeMachine() {
 
 /** Time Machine Setup = the portfolio of projects; a project opens its own page (overview, drawings, walks, team, reports). */
 export function TimeMachineSetup() {
+  return <SharedData><Setup /></SharedData>
+}
+function Setup() {
   const [openId, setOpenId] = usePreference<string>('tm.project.open', '', (v) => typeof v === 'string')
   const [ptab, setPtab] = usePreference<PTab>('tm.project.tab', 'overview', (v) => ['overview', 'walks', 'team'].includes(v as string))
   const projects = useProjects()

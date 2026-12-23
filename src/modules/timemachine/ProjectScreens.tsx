@@ -1,3 +1,5 @@
+import { useMe } from './pageParts'
+import { docActions } from './siteData'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
@@ -83,6 +85,7 @@ function PhaseChip({ phase }: { phase: Phase }) {
 
 /* ================================================================ Portfolio (landing) */
 export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
+  const { admin } = useMe()
   const projects = useProjects()
   const [phase, setPhase] = useState<Phase | 'all' | 'archived'>('all')
   const [newOpen, setNewOpen] = useState(false)
@@ -98,7 +101,7 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
         })}
         <Box sx={{ flex: 1 }} />
         <AiButton where="All sites" suggestions={['What is behind plan?', 'When did the electrical work start and finish in Villa A?', 'What changed in the last two weeks?']} />
-        <IconBtn label="Reset demo sites" onClick={() => { projectActions.reset(); workActions.reset() }}><RestartAltRoundedIcon /></IconBtn>
+        {admin && <IconBtn label="Reset demo sites" onClick={async () => { if (await askConfirm('Reset every site?', 'All sites, work, checklists, bills and cameras go back to the demo, for everybody. Added sites are lost.', 'Reset')) { projectActions.reset(); workActions.reset(); docActions.reset() } }}><RestartAltRoundedIcon /></IconBtn>}
         <Tooltip title="New site">
           <IconButton aria-label="New site" onClick={() => setNewOpen(true)} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
         </Tooltip>

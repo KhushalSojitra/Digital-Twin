@@ -8,7 +8,10 @@ import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined'
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
-import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
+import { MarkCheck } from './MarkCheck'
+import { BuildingPicture } from './BuildingPicture'
+import { useMe } from './pageParts'
+import { unchecked } from './siteData'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import { TOKENS, cardShadow, readable } from '../../theme/graphite'
 import InfoTip from '../tickets/InfoTip'
@@ -82,8 +85,8 @@ export function SitesHome() {
         </ToggleButtonGroup>
         <AiButton where="All sites" suggestions={['When did the electrical work start and finish in Villa A?', 'What is behind plan?', 'What changed in the last two weeks?', 'बिजली का काम कब शुरू हुआ और कब खत्म हुआ?']} />
       </Stack>
-      {nav.walk && <Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>That walk is not on this computer. In the prototype, walks stay in the browser where they were added.</Typography>}
-      {nav.claim && <Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>This proof is not on this computer. In the prototype, proof links open only in the browser where the proof was made.</Typography>}
+      {nav.walk && <Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>That walk is not here. It was deleted, or its video is in a folder on another computer.</Typography>}
+      {nav.claim && <Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>This proof is not here. It was deleted, or made in a browser that does not share its data.</Typography>}
       {view === 'list' && <DataTable id="sites" title="Sites" cols={SITE_COLS} rows={rows} rowKey={(x) => x.p.id} onOpen={(x) => open(x.p)} quick={['city', 'phase']} offset={260} empty="No sites yet." />}
       <Box sx={{ display: view === 'cards' ? 'grid' : 'none', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
         {rows.map(({ p, pr }) => (
@@ -205,6 +208,7 @@ export function SiteWork({ p, view }: { p: Project; view: 'work' | 'levels' | 'p
   const w = useWork()
   const pr = projectProgress(p.id, w.items)
   const mode = settingsOf(p.id).mode
+  const [shape, setShape] = usePreference<'picture' | 'list'>('tm.floors.view', 'picture', (v) => v === 'picture' || v === 'list')
   const suggested = mode === 'confirm' ? pr.items.flatMap((it) => it.sightings.filter((s) => s.suggested).map((s) => ({ it, s }))) : []
   if (!pr.items.length) return (
     <TmCard title="Work is not tracked here yet">
@@ -224,22 +228,13 @@ export function SiteWork({ p, view }: { p: Project; view: 'work' | 'levels' | 'p
       </Stack>
       {suggested.length > 0 && (
         <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">To confirm</Typography><InfoTip label="About: to confirm">Suggested from the pictures by the vision model on your own server. A suggestion is not counted until a person confirms it. Sample suggestion in this prototype.</InfoTip></Stack>}>
-          <Stack spacing={1}>
-            {suggested.map(({ it, s }) => (
-              <Stack key={s.id} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                <Box component="img" src={sightingPicture(it, s)} alt="" sx={{ width: 88, height: 55, objectFit: 'cover', borderRadius: `${TOKENS.radius.sm}px` }} />
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography variant="body2">{tradeLabel(it.trade)} {STAGE_LABEL[s.stage].toLowerCase()} in {s.room}, {itemPlace(it).level}?</Typography>
-                  <Typography variant="caption" color="textSecondary">{fmtDay(s.date)}{s.note ? ` · ${s.note}` : ''}</Typography>
-                </Box>
-                <IconBtn label="Yes, count it" onClick={() => workActions.confirm(it.id, s.id)}><CheckRoundedIcon /></IconBtn>
-                <IconBtn label="No, remove it" onClick={() => workActions.removeSighting(it.id, s.id)}><CloseRoundedIcon /></IconBtn>
-              </Stack>
-            ))}
-          </Stack>
+          <MarkCheck items={pr.items} max={5} />
         </TmCard>
       )}
-      <Floors p={p} items={pr.items} />
+      <ToggleButtonGroup size="small" exclusive value={shape} onChange={(_, v) => v && setShape(v)} aria-label="Show floors as" sx={{ alignSelf: 'flex-start' }}>
+        <ToggleButton value="picture" sx={{ px: 2 }}>Picture</ToggleButton><ToggleButton value="list" sx={{ px: 2 }}>List</ToggleButton>
+      </ToggleButtonGroup>
+      {shape === 'picture' ? <BuildingPicture key={p.id} p={p} items={pr.items} /> : <Floors p={p} items={pr.items} />}
     </Stack>
   )
 }
@@ -311,6 +306,7 @@ function Finding({ it }: { it: WorkItem }) {
 export function WorkDialog() {
   const { item } = useNav()
   const w = useWork()
+  const me = useMe()
   const it = w.items.find((x) => x.id === item)
   const [edit, setEdit] = useState(false)
   useEffect(() => setEdit(false), [item])
@@ -318,7 +314,7 @@ export function WorkDialog() {
   const claim = it && w.claims.find((c) => c.itemId === it.id)
   const prove = () => {
     if (!it || !pl) return
-    const id = claim?.id ?? workActions.addClaim({ itemId: it.id, title: `${tradeLabel(it.trade)}, ${pl.level}, ${pl.project}`, raisedBy: 'You', date: today(), says: 'done', verdict: 'open' })
+    const id = claim?.id ?? workActions.addClaim({ itemId: it.id, title: `${tradeLabel(it.trade)}, ${pl.level}, ${pl.project}`, raisedBy: me.name, date: today(), says: 'done', verdict: 'open' })
     goTo({ tab: 'proof', claim: id })
   }
   return (
@@ -379,6 +375,8 @@ export function ProofScreen({ p }: { p: Project }) {
 }
 
 function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
+  const { canEdit } = useMe()
+  const wait = unchecked(it).length > 0
   const pl = itemPlace(it)
   const [code, setCode] = useState('')
   const [copied, setCopied] = useState(false)
@@ -421,9 +419,10 @@ function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
           <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1, wordBreak: 'break-all' }}>Evidence fingerprint: {code}</Typography>
         </Tooltip>
       </TmCard>
-      <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Decision</Typography><InfoTip label="About: decision">A person decides, never the system. The decision and the note go into the saved file.</InfoTip></Stack>}>
+      <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Decision</Typography><InfoTip label="About: decision">A person decides, never the system. AI marks must be confirmed or removed by a person first. The decision and the note go into the saved file.</InfoTip></Stack>}>
+        {wait && <><Typography variant="body2">AI marked this work. Say yes or no to each mark, then decide.</Typography><MarkCheck items={[it]} /></>}
         <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          <TextField select size="small" label="Decision" value={c.verdict} onChange={(e) => workActions.updateClaim(c.id, { verdict: e.target.value as Verdict })} sx={{ minWidth: 180 }}>
+          <TextField select size="small" label="Decision" value={c.verdict} disabled={wait || !canEdit} onChange={(e) => workActions.updateClaim(c.id, { verdict: e.target.value as Verdict })} sx={{ minWidth: 180 }}>
             {(Object.keys(VERDICT_LABEL) as Verdict[]).map((v) => <MenuItem key={v} value={v}>{VERDICT_LABEL[v]}</MenuItem>)}
           </TextField>
           <TextField size="small" label="Note" value={c.note ?? ''} onChange={(e) => workActions.updateClaim(c.id, { note: e.target.value })} sx={{ flex: 1, minWidth: 240 }} />

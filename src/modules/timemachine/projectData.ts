@@ -1,9 +1,11 @@
 /**
  * Projects layer (21–22 Dec 2026, Sir's call): company → projects → buildings / blocks → levels → drawing versions → walks.
- * Demo store in the browser (localStorage), like walkData. Walks and drawings stay in walkData; this file says where they belong.
+ * Shared through shared.ts, or kept in the browser when there is no connection, like walkData. Walks and drawings stay in walkData; this file says where they belong.
  */
 import { useSyncExternalStore } from 'react'
 import { levelKind, levelRank } from './levelNames'
+import { DIRECTORY } from '../../auth/users'
+import { addSource, isShared, myId, touched } from './shared'
 
 export type Phase = 'design' | 'construction' | 'handover' | 'maintenance'
 export const PHASES: { id: Phase; label: string }[] = [
@@ -109,20 +111,40 @@ function seed(): Project[] {
   ]
 }
 
-function load(): Project[] {
+function saved(): Project[] | null {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (Array.isArray(v)) return v } catch { /* fresh */ }
-  return seed()
+  return null
 }
+const load = (): Project[] => saved() ?? seed()
 let state: Project[] = load()
 const subs = new Set<() => void>()
 function emit(next: Project[]) {
   state = next
-  try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* full or blocked */ }
+  if (!isShared()) try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* full or blocked */ }
   subs.forEach((f) => f())
+  touched()
 }
+const rec = (p: Project) => ({ id: `site:${p.id}`, kind: 'site', site: p.id, ref: p })
+addSource({
+  read: () => state.map(rec),
+  toSeed: () => emit(seed()),
+  old: () => (saved() ?? []).map(rec),
+  write: (list) => {
+    const mine = list.filter((x) => x.kind === 'site')
+    if (!mine.length) return
+    const next = [...state]
+    for (const { id, value } of mine) {
+      const at = next.findIndex((p) => `site:${p.id}` === id)
+      if (value === null) { if (at >= 0) next.splice(at, 1) } else if (at >= 0) next[at] = value as Project; else next.unshift(value as Project)
+    }
+    emit(next)
+  },
+})
 export const useProjects = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => state)
 export const getProjects = () => state
 const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`
+/** Whoever makes a site can manage it. */
+const creator = (): Member => { const u = DIRECTORY.find((x) => x.id === myId()); return { id: 'm1', name: u?.displayName ?? 'You', email: u?.email ?? '', org: '', role: 'Admin', scope: 'Whole project' } }
 const today = () => new Date().toISOString().slice(0, 10)
 const edit = (id: string, f: (p: Project) => Project) => emit(state.map((p) => (p.id === id ? f(p) : p)))
 
@@ -149,7 +171,7 @@ export const projectOfDrawing = (drawingId: string) => state.find((p) => project
 export const projectActions = {
   create(p: Omit<Project, 'id' | 'buildings' | 'members' | 'unassigned' | 'hue'> & { buildings?: Building[] }) {
     const id = uid('p-')
-    emit([{ ...p, id, hue: Math.floor(Math.random() * 360), buildings: p.buildings ?? [{ id: uid('b'), name: 'Main building', levels: [{ id: uid('l'), name: 'Ground floor', kind: 'floor', versions: [] }] }], members: [{ id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' }], unassigned: [] }, ...state])
+    emit([{ ...p, id, hue: Math.floor(Math.random() * 360), buildings: p.buildings ?? [{ id: uid('b'), name: 'Main building', levels: [{ id: uid('l'), name: 'Ground floor', kind: 'floor', versions: [] }] }], members: [creator()], unassigned: [] }, ...state])
     return id
   },
   update(id: string, patch: Partial<Project>) { edit(id, (p) => ({ ...p, ...patch })) },

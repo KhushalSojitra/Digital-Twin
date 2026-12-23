@@ -1,3 +1,4 @@
+import { useMe } from './pageParts'
 import { useState } from 'react'
 import { alpha, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
@@ -15,6 +16,7 @@ import { goTo } from './workNav'
 /** In the walkthrough: share what the walks show about one work on this level, with the view on screen added if wanted. */
 export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }: { drawingId: string; walkId: string; date: string; i: number; yaw: number; pitch: number; room?: string; src: string }) {
   const w = useWork()
+  const me = useMe()
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<TradeId | ''>('')
   const [shows, setShows] = useState<Stage | 'out'>('out')
@@ -37,14 +39,14 @@ export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }
   const ready = () => {
     if (!place) return null
     if (shows !== 'out') {
-      workActions.mark(place.project, place.level.id, trade, { date, room: room ?? WHOLE, stage: shows, by: 'You', walkId, i, yaw, thumb })
+      workActions.mark(place.project, place.level.id, trade, { date, room: room ?? WHOLE, stage: shows, by: me.name, walkId, i, yaw, thumb })
       if (!workSaved()) { setFull(true); return null }
       setShows('out') // added once, also when a second button is pressed
     }
     const item = getWork().items.find((x) => x.id === `${place.project.id}|${place.level.id}|${trade}`)
     if (!item) return null
     const old = getWork().claims.find((c) => c.itemId === item.id)
-    const id = old?.id ?? workActions.addClaim({ itemId: item.id, title: `${tradeLabel(trade)}, ${place.level.name}, ${place.project.name}`, raisedBy: 'You', date: today(), says: 'done', verdict: 'open' })
+    const id = old?.id ?? workActions.addClaim({ itemId: item.id, title: `${tradeLabel(trade)}, ${place.level.name}, ${place.project.name}`, raisedBy: me.name, date: today(), says: 'done', verdict: 'open' })
     return { item, claim: getWork().claims.find((c) => c.id === id)! }
   }
   const can = !!place && (seen || shows !== 'out') && (shows === 'out' || !!thumb)

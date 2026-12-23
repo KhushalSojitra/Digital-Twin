@@ -1,4 +1,5 @@
 import { dropPicture, getPicture, putPicture } from './drawingStore'
+import { addSource, dropFile, getFile, isShared, myId, sendFile, touched, type Rec } from './shared'
 import { useSyncExternalStore } from 'react'
 
 /**
@@ -17,7 +18,7 @@ export const UNITS_PER_M = 40 // drawing units per metre (1000 × 600 units = 25
 
 export interface Room { name: string; x: number; y: number; w: number; h: number; outdoor?: boolean }
 export interface Door { x1: number; y1: number; x2: number; y2: number }
-export interface WalkDrawing { id: string; name: string; /** Picture of an uploaded drawing. */ src?: string; /** The picture is in the browser's database, not in this record. */ stored?: boolean; rooms?: Room[]; doors?: Door[] }
+export interface WalkDrawing { id: string; name: string; /** Picture of an uploaded drawing. */ src?: string; /** The picture is in the browser's database, not in this record. */ stored?: boolean; /** Changes when the picture is replaced (cropped), so nobody keeps the old one. */ pic?: string; rooms?: Room[]; doors?: Door[] }
 
 const VILLA_ROOMS: Room[] = [
   { name: 'Garden', x: 40, y: 40, w: 220, h: 520, outdoor: true },
@@ -168,6 +169,8 @@ export type WalkStatus = 'queued' | 'processing' | 'review' | 'published' | 'fai
 export interface Walk {
   id: string
   drawingId: string
+  /** Who sent it for processing. */
+  by?: string
   files: string[]
   at: string
   /** Where the walk started, if the office knows it. Optional: known points can replace it. */
@@ -236,40 +239,92 @@ function seed(): State {
   return { drawings: [SAMPLE_DRAWING, { ...SAMPLE_DRAWING, id: 'V2', name: 'Villa A · First floor (sample)' }], files, walks }
 }
 
-function load(): State {
+function stored(): State | null {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) return JSON.parse(raw) as State
   } catch {
     /* start from the seed */
   }
-  return seed()
+  return null
 }
+const load = (): State => stored() ?? seed()
 
 let state: State = load()
 
-/** Save a drawing's picture; from then on the record only points to it. */
-const keep = (id: string, src: string) =>
-  putPicture(id, src).then(() => emit({ ...state, drawings: state.drawings.map((d) => (d.id === id ? { ...d, stored: true } : d)) }))
-// On opening: fetch stored pictures, and move pictures saved the old way (inside the record).
-if (typeof indexedDB !== 'undefined') {
-  queueMicrotask(() => {
-    for (const d of state.drawings) {
-      if (d.src?.startsWith('data:') && !d.stored) void keep(d.id, d.src).catch(() => undefined)
-      else if (d.stored && !d.src) void getPicture(d.id).then((src) => { if (src) emit({ ...state, drawings: state.drawings.map((x) => (x.id === d.id ? { ...x, src } : x)) }) }).catch(() => undefined)
-    }
-  })
+const picKey = (d: Pick<WalkDrawing, 'id' | 'pic'>) => (d.pic ? `${d.id}@${d.pic}` : d.id)
+const toBlob = (src: string) => fetch(src).then((r) => r.blob())
+const toSrc = (b: Blob) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(b) })
+/** Save a picture: in the shared files, so everyone sees the drawing, and in this browser, so it opens fast. */
+async function keepPicture(key: string, src: string) {
+  if (isShared()) { await sendFile(`drawings/${key}`, await toBlob(src)); await putPicture(key, src).catch(() => undefined) } else await putPicture(key, src)
 }
+/** From then on the record only points to the picture. */
+const keep = (id: string, src: string) =>
+  keepPicture(picKey(state.drawings.find((d) => d.id === id) ?? { id }), src).then(() => emit({ ...state, drawings: state.drawings.map((d) => (d.id === id ? { ...d, stored: true } : d)) }))
+const loading = new Set<string>()
+/** Fetch pictures the record points to: from this browser, else from the shared files. */
+function loadPictures() {
+  for (const d of state.drawings) {
+    const key = picKey(d)
+    if (d.src?.startsWith('data:') && !d.stored) void keep(d.id, d.src).catch(() => undefined)
+    else if (d.stored && !d.src && !loading.has(key)) {
+      loading.add(key)
+      void (async () => {
+        let src = await getPicture(key).catch(() => undefined)
+        if (!src && isShared()) { const b = await getFile(`drawings/${key}`); if (b) { src = await toSrc(b); void putPicture(key, src).catch(() => undefined) } }
+        loading.delete(key)
+        if (src) emit({ ...state, drawings: state.drawings.map((x) => (x.id === d.id && picKey(x) === key ? { ...x, src } : x)) })
+      })()
+    }
+  }
+}
+if (typeof indexedDB !== 'undefined') queueMicrotask(loadPictures)
 
+/** Videos in a folder on this computer, and walks made from them, are never shared: only their owner can open them. */
+const PRIVATE = 'tm.walks.private'
+const isPrivate = (x: { local?: boolean }) => !!x.local
 function emit(next: State) {
   state = next
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...state, drawings: state.drawings.map((d) => (d.stored ? { ...d, src: undefined } : d)) }))
+    if (isShared()) localStorage.setItem(PRIVATE, JSON.stringify({ walks: state.walks.filter(isPrivate), files: state.files.filter(isPrivate) }))
+    else localStorage.setItem(KEY, JSON.stringify({ ...state, drawings: state.drawings.map((d) => (d.stored ? { ...d, src: undefined } : d)) }))
   } catch {
     /* an uploaded drawing may be too big to keep; it stays for this visit */
   }
   listeners.forEach((l) => l())
+  touched()
 }
+const isBusy = (w: Walk) => w.status === 'queued' || w.status === 'processing'
+const recs = (s: State): Rec[] => [
+  ...s.drawings.filter((d) => d.stored || d.rooms).map((d) => ({ id: `draw:${d.id}`, kind: 'draw', site: undefined, ref: d, value: { ...d, src: undefined } })),
+  ...s.walks.filter((w) => !isPrivate(w)).map((w) => ({ id: `walk:${w.id}`, kind: 'walk', site: undefined, ref: w, value: isBusy(w) ? { ...w, progress: 0 } : w })),
+  ...s.files.filter((f) => !isPrivate(f)).map((f) => ({ id: `file:${f.id}`, kind: 'file', site: undefined, ref: f })),
+]
+addSource({
+  read: () => recs(state),
+  toSeed: () => {
+    let own: Pick<State, 'walks' | 'files'> = { walks: [], files: [] }
+    try { own = JSON.parse(localStorage.getItem(PRIVATE) ?? 'null') ?? stored() ?? own } catch { /* none */ }
+    const s = seed()
+    emit({ ...s, walks: [...own.walks.filter(isPrivate), ...s.walks], files: [...own.files.filter(isPrivate), ...s.files] })
+  },
+  old: () => recs(stored() ?? { drawings: [], walks: [], files: [] }),
+  joined: () => { loadPictures(); if (state.walks.some(isBusy)) ensureTimer() },
+  write: (list) => {
+    const of = <T extends { id: string }>(kind: string, now: T[], fix: (v: T, old?: T) => T = (v) => v) => {
+      const by = new Map(list.filter((x) => x.kind === kind).map((x) => [x.id.slice(kind.length + 1), x.value as T | null]))
+      if (!by.size) return now
+      const next = now.flatMap((x) => { if (!by.has(x.id)) return [x]; const v = by.get(x.id)!; by.delete(x.id); return v === null ? [] : [fix(v, x)] })
+      return [...[...by.values()].flatMap((v) => (v ? [fix(v)] : [])).reverse(), ...next]
+    }
+    const drawings = of<WalkDrawing>('draw', state.drawings, (v, old) => (old?.src && picKey(old) === picKey(v) ? { ...v, src: old.src } : v))
+    const walks = of<Walk>('walk', state.walks), files = of<VideoFile>('file', state.files)
+    if (drawings === state.drawings && walks === state.walks && files === state.files) return
+    emit({ ...state, drawings, walks, files })
+    loadPictures()
+  },
+})
 
 export function useWalks() {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
@@ -292,7 +347,9 @@ export const stepOf = (p: number) => STEPS.find((s) => p <= s.upTo) ?? STEPS.at(
 
 let timer: number | undefined
 function tick() {
-  const busy = state.walks.some((w) => !w.local && (w.status === 'queued' || w.status === 'processing'))
+  // The demo processing runs with the person who sent the walk, so two people never run it twice.
+  const mine = (w: Walk) => !w.local && (!isShared() || !w.by || w.by === myId())
+  const busy = state.walks.some((w) => mine(w) && (w.status === 'queued' || w.status === 'processing'))
   if (!busy) {
     window.clearInterval(timer)
     timer = undefined
@@ -300,12 +357,12 @@ function tick() {
   }
   let started = false
   const walks = state.walks.map((w) => {
-    if (w.local) return w // real processing: the result file decides
+    if (!mine(w)) return w // a local walk waits for its result file
     if (w.status === 'processing') {
       const p = Math.min(100, w.progress + 4)
       return p >= 100 ? { ...w, progress: 100, status: 'review' as const, base: computedPath(Math.random() * 6) } : { ...w, progress: p }
     }
-    if (w.status === 'queued' && !started && !state.walks.some((x) => !x.local && x.status === 'processing')) {
+    if (w.status === 'queued' && !started && !state.walks.some((x) => mine(x) && x.status === 'processing')) {
       started = true
       return { ...w, status: 'processing' as const }
     }
@@ -328,7 +385,7 @@ export const walkActions = {
   /** Add a drawing and wait until it is really saved. Fails (and adds nothing) when the browser has no room. */
   async saveDrawing(name: string, src: string) {
     const id = `D${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-    await putPicture(id, src)
+    await keepPicture(id, src)
     emit({ ...state, drawings: [...state.drawings, { id, name, src, stored: true }] })
     return id
   },
@@ -337,6 +394,7 @@ export const walkActions = {
     if (state.walks.some((w) => w.drawingId === id)) return
     emit({ ...state, drawings: state.drawings.filter((d) => d.id !== id) })
     void dropPicture(id).catch(() => undefined)
+    if (isShared()) void dropFile(`drawings/${id}`).catch(() => undefined)
   },
   /** Manual transfer: a file the user picked on their computer. Date-time and camera come from the file name when possible. */
   addManualFile(name: string, sizeMB: number) {
@@ -353,7 +411,7 @@ export const walkActions = {
     const mvo = <T extends { x: number; y: number }>(p?: T) => (p ? mv(p) : p)
     emit({
       ...state,
-      drawings: state.drawings.map((d) => (d.id === id ? { ...d, src, stored: false } : d)),
+      drawings: state.drawings.map((d) => (d.id === id ? { ...d, src, stored: false, pic: Date.now().toString(36) } : d)),
       walks: state.walks.map((w) => (w.drawingId !== id ? w : {
         ...w, base: w.base.map(mv), start: mvo(w.start), end: mvo(w.end), known: w.known?.map(mv), pins: w.pins.map(mv),
         photos: w.photos?.map((ph) => (ph.x !== undefined && ph.y !== undefined ? { ...ph, ...map(ph.x, ph.y) } : ph)),
@@ -370,7 +428,7 @@ export const walkActions = {
     const id = `w${Date.now().toString(36)}`
     const first = state.files.filter((f) => fileIds.includes(f.id)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))[0]
     const local = state.files.filter((f) => fileIds.includes(f.id)).every((f) => f.local)
-    const walk: Walk = { id, drawingId, files: fileIds, at: first?.at ?? now(), start: marks.start, end: marks.end, known: marks.known, calib, pins: [], status: local ? 'processing' : 'queued', progress: local ? 5 : 0, base: [], createdAt: now(), local: local || undefined }
+    const walk: Walk = { id, drawingId, files: fileIds, at: first?.at ?? now(), start: marks.start, end: marks.end, known: marks.known, calib, pins: [], by: myId() || undefined, status: local ? 'processing' : 'queued', progress: local ? 5 : 0, base: [], createdAt: now(), local: local || undefined }
     // A video already used in another walk (e.g. processed on the wrong drawing) moves to this walk;
     // an old walk left with no videos is removed.
     const walks = state.walks

@@ -482,6 +482,7 @@ export function calibScale(c: Calibration | undefined, heightM: number) {
   return measured > 0.05 ? c.metres / measured : 1
 }
 
+export const camYaw = (walk: Walk, pt: PathPoint | undefined, yaw: number) => (walk.local ? (pt?.heading ?? 0) + yaw - 180 : yaw)
 export const cameraName = (serial: string) => WALK_CAMERAS[serial] ?? (serial ? `Camera ${serial}` : 'Unknown camera')
 export const fmtSec = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 export const fmtAt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Date-time missing')

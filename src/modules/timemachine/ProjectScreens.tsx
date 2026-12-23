@@ -12,7 +12,6 @@ import EventRoundedIcon from '@mui/icons-material/EventRounded'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 import FlagRoundedIcon from '@mui/icons-material/FlagRounded'
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
-import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded'
 import TimelapseRoundedIcon from '@mui/icons-material/TimelapseRounded'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import VideoFileOutlinedIcon from '@mui/icons-material/VideoFileOutlined'
@@ -38,6 +37,7 @@ import { IconTabs, type IconTabItem } from '../../components/ui/figma'
 import InfoTip from '../tickets/InfoTip'
 import { IconBtn } from './tmWizard'
 import { TmCard } from './tmUi'
+import { MoreMenu } from './MoreMenu'
 import { fileToPicture } from './SetupScreens'
 import { AddLevelDialog, DrawingFiles, ImportHost, importDrawings } from './DrawingImport'
 import { DrawingViewer } from './DrawingViewer'
@@ -226,8 +226,8 @@ function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => v
 /* ================================================================ Project page */
 type PTab = 'overview' | 'walks' | 'team'
 const PTABS: IconTabItem<PTab>[] = [
+  { value: 'overview', label: 'Floor Plans', icon: <AccountTreeOutlinedIcon /> },
   { value: 'walks', label: 'Walks', icon: <VideoFileOutlinedIcon /> },
-  { value: 'overview', label: 'Site configuration', icon: <AccountTreeOutlinedIcon /> },
   { value: 'team', label: 'Team & access', icon: <GroupOutlinedIcon /> },
 ]
 
@@ -240,7 +240,8 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
   if (!p) return <TmCard title="Project"><Typography color="textSecondary">This project no longer exists.</Typography><Button onClick={onBack} sx={{ mt: 1 }}>Back to projects</Button></TmCard>
   return (
     <Stack spacing={1.5}>
-      <Box sx={{ position: 'relative' }}>
+      {/* While adding or reviewing a walk, the drawing and the video get the space. */}
+      {!busy && <Box sx={{ position: 'relative' }}>
         <Signature p={p} h={132} radius={TOKENS.radius.lg} />
         <Stack direction="row" spacing={1.5} sx={{ position: 'absolute', inset: 0, p: 2, alignItems: 'flex-end', color: '#FFFFFF' }}>
           <Tooltip title="All projects"><IconButton aria-label="All projects" onClick={onBack} sx={{ position: 'absolute', top: 12, left: 12, bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><ArrowBackRoundedIcon /></IconButton></Tooltip>
@@ -257,15 +258,17 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
               { label: p.archived ? 'Bring back to active' : 'Archive (stays searchable)', icon: p.archived ? <UnarchiveOutlinedIcon /> : <ArchiveOutlinedIcon />, onClick: () => projectActions.archive(p.id, !p.archived) },
               { label: 'Delete project', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${p.name}?`, 'Its walks and drawings stay in the system but leave this project. This cannot be undone.', 'Delete project')) { projectActions.remove(p.id); onBack() } } },
             ]} />
-            {!busy && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setTab('walks'); setWalkScreen({ kind: 'new' }) }} sx={{ ml: 0.5, bgcolor: '#FFFFFF', color: TOKENS.light.text, '&:hover': { bgcolor: '#ECEFF1' } }}>Add walk</Button>}
           </Stack>
           <input ref={photoRef} hidden type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) projectActions.update(p.id, { photo: await fileToPicture(f, 900) }) }} />
         </Stack>
-      </Box>
-      <IconTabs value={tab} onChange={(t) => { setWalkScreen({ kind: 'list' }); setTab(t) }} items={PTABS} />
+      </Box>}
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', borderBottom: 1, borderColor: 'divider', '& .MuiTabs-root': { flex: 1, minWidth: 0, mb: 0 } }}>
+        <IconTabs value={tab} onChange={(t) => { setWalkScreen({ kind: 'list' }); setTab(t) }} items={PTABS} />
+        {!busy && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setTab('walks'); setWalkScreen({ kind: 'new' }) }} sx={{ flexShrink: 0 }}>Add walk</Button>}
+      </Stack>
       {tab === 'overview' && <SiteTree p={p} />}
       {tab === 'walks' && !busy && <WalkStats p={p} />}
-      {tab === 'walks' && <WalksSetup scope={projectDrawingIds(p)} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} title={`Walks · ${p.name}`} ctl={[walkScreen, setWalkScreen]} />}
+      {tab === 'walks' && <WalksSetup scope={projectDrawingIds(p)} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} ctl={[walkScreen, setWalkScreen]} />}
       {tab === 'team' && <Team p={p} />}
       <AskHost />
       <ImportHost p={p} />
@@ -325,26 +328,6 @@ function DrawingThumb({ d, h = 64 }: { d?: WalkDrawing; h?: number }) {
   )
 }
 
-interface MoreItem { label: string; icon: ReactNode; onClick: (el: HTMLElement) => void; danger?: boolean }
-/** Everything that changes a thing sits behind one ⋮ button; what people open every day stays outside it. */
-function MoreMenu({ label, items, onDark }: { label: string; items: MoreItem[]; onDark?: boolean }) {
-  const [el, setEl] = useState<HTMLElement | null>(null)
-  return (
-    <>
-      {onDark
-        ? <Tooltip title={label}><IconButton aria-label={label} onClick={(e) => setEl(e.currentTarget)} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><MoreVertRoundedIcon /></IconButton></Tooltip>
-        : <IconBtn label={label} onClick={(e) => setEl(e.currentTarget)}><MoreVertRoundedIcon /></IconBtn>}
-      <Menu anchorEl={el} open={!!el} onClose={() => setEl(null)}>
-        {items.map((x) => (
-          <MenuItem key={x.label} onClick={() => { const at = el!; setEl(null); x.onClick(at) }} sx={{ color: (t) => (x.danger ? readable(S.danger, t.palette.mode) : undefined), '& .MuiListItemIcon-root': { color: 'inherit' } }}>
-            <ListItemIcon>{x.icon}</ListItemIcon><ListItemText>{x.label}</ListItemText>
-          </MenuItem>
-        ))}
-      </Menu>
-    </>
-  )
-}
-
 /** Tree lines: a vertical rule per depth and an elbow into the row. */
 function Indent({ depth, last }: { depth: number; last: boolean }) {
   return (
@@ -374,7 +357,7 @@ function SiteTree({ p }: { p: Project }) {
   const pick = (levelId: string | null) => { target.current = levelId; fileRef.current?.click() }
   const row = (sx?: object) => ({ alignItems: 'center', minHeight: 52, pr: 1, ...sx })
   return (
-    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Site</Typography><InfoTip label="About: site">The project as a tree: buildings and outside blocks, then their levels. Each level carries its drawing with every version; walks stay on the version they were processed on. A level not walked for {STALE_DAYS} days during construction is marked.</InfoTip></Stack>}
+    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Buildings and floors</Typography><InfoTip label="About: buildings and floors">The project as a tree: buildings and outside blocks, then their levels. Each level carries its drawing with every version; walks stay on the version they were processed on. A level not walked for {STALE_DAYS} days during construction is marked.</InfoTip></Stack>}
       actions={<><Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => pick(null)}>Add drawings</Button><IconBtn label="Add a building or outside block" onClick={() => setAddB(true)}><AddRoundedIcon /></IconBtn></>}>
       <input ref={fileRef} hidden multiple type="file" accept={DRAWING_TYPES} aria-label="Drawings for this project" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; importDrawings({ projectId: p.id, files, levelId: target.current ?? undefined }) }} />
       <Box onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)} onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); importDrawings({ projectId: p.id, files: [...e.dataTransfer.files] }) }}
@@ -482,21 +465,23 @@ function SiteTree({ p }: { p: Project }) {
       )}
       <DrawingViewer p={p} id={viewing} onOpen={setViewing} onCompare={(l, kind) => setCompare({ l, kind })} />
       <AddLevelDialog p={p} buildingId={addL} onClose={() => setAddL(null)} />
-      <CompareVersions level={compare?.l ?? null} kind={compare?.kind ?? 'Floor plan'} byId={byId} onClose={() => setCompare(null)} />
+      <CompareVersions level={compare?.l ?? null} kind={compare?.kind ?? 'Floor plan'} byId={byId} walks={walks} onClose={() => setCompare(null)} />
       <AddBuildingDialog open={addB} onClose={() => setAddB(false)} onAdd={(n, levels, outside, files) => { const buildingId = projectActions.addBuilding(p.id, n, levels, outside); importDrawings({ projectId: p.id, files, buildingId }); setAddB(false) }} />
     </TmCard>
   )
 }
 
 /** Two versions of a level: side by side, or one over the other with a slider (walls added / removed show as the slider moves). */
-function CompareVersions({ level, kind, byId, onClose }: { level: Level | null; kind: SheetKind; byId: (id: string) => WalkDrawing | undefined; onClose: () => void }) {
+function CompareVersions({ level, kind, byId, walks, onClose }: { level: Level | null; kind: SheetKind; byId: (id: string) => WalkDrawing | undefined; walks: Walk[]; onClose: () => void }) {
   const vs = level ? versionsOf(level, kind) : []
   const [a, setA] = useState(0)
   const [b, setB] = useState(1)
   const [mode, setMode] = useState<'side' | 'swipe'>('swipe')
   const [cut, setCut] = useState(50)
   const A = vs.at(Math.min(a, vs.length - 1)), B = vs.at(Math.min(b, vs.length - 1))
-  const pic = (id?: string) => { const d = id ? byId(id) : undefined; return d?.src ? <img src={d.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} /> : <DrawingThumb d={d} h={300} /> }
+  const lastWalk = (v?: { drawingId: string }) => walks.filter((w) => w.drawingId === v?.drawingId && w.status === 'published').sort((x, y) => y.at.localeCompare(x.at))[0]
+  const wa = lastWalk(A), wb = lastWalk(B), both = !!wa && !!wb && wa.id !== wb.id
+  const pic = (id?: string) => { const d = id ? byId(id) : undefined; return d?.src ? <img src={d.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} /> : <Box sx={{ height: '100%', '& > div': { width: '100%', height: '100%', border: 0 } }}><DrawingThumb d={d} h={300} /></Box> }
   return (
     <Dialog open={!!level} onClose={onClose} maxWidth="lg" fullWidth>
       {level && (
@@ -509,6 +494,7 @@ function CompareVersions({ level, kind, byId, onClose }: { level: Level | null; 
             <TextField select size="small" value={b} onChange={(e) => setB(Number(e.target.value))}>{vs.map((v, i) => <MenuItem key={v.drawingId} value={i}>v{v.version}</MenuItem>)}</TextField>
             <Chip label="Swipe" onClick={() => setMode('swipe')} color={mode === 'swipe' ? 'primary' : 'default'} />
             <Chip label="Side by side" onClick={() => setMode('side')} color={mode === 'side' ? 'primary' : 'default'} />
+            <Tooltip title={both ? 'Both drawings and both recordings, side by side' : 'Needs a published walk on each of these versions'}><span><Button size="small" variant="contained" startIcon={<DirectionsWalkRoundedIcon />} disabled={!both} onClick={() => goTo({ tab: 'walkthrough', walk: { id: wa!.id, versus: wb!.id }, fromSetup: true })}>Compare walks</Button></span></Tooltip>
             <IconBtn close label="Close" onClick={onClose}><CloseRoundedIcon /></IconBtn>
           </Stack>
           <Box sx={{ p: 2 }}>

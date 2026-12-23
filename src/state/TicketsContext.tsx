@@ -9,6 +9,9 @@ import { ALL_DEVICES } from '../data/cameras'
 import {
   DEFAULT_SNAPSHOT_CONFIG,
   createEarthTicket,
+  createWalkTicket,
+  isWalkInput,
+  type WalkRef,
   createTicket,
   isEarthInput,
   isTicketSource,
@@ -223,7 +226,7 @@ function databaseRowForTicket(ticket: Ticket, includeIdentity = false): Database
     priority: ticket.priority,
     reporter: ticket.creator,
     assignee: ticket.assignee || 'Unassigned',
-    camera_name: ticket.cameraId ?? 'Earth',
+    camera_name: ticket.cameraId ?? (ticket.walk ? 'Site walk' : 'Earth'),
     ptz_coordinates: {
       yaw: ticket.yaw,
       pitch: ticket.pitch,
@@ -232,7 +235,9 @@ function databaseRowForTicket(ticket: Ticket, includeIdentity = false): Database
       lat: ticket.lat,
       lng: ticket.lng,
       metadata: {
-        source: ticket.source,
+        // Versions of the app without site walks do not know 'WALK' and would pin the ticket on a wrong camera.
+        source: ticket.source === 'WALK' ? 'CAMERA_360' : ticket.source,
+        walk: ticket.walk,
         cameraId: ticket.cameraId,
         cameraName: ticket.cameraName,
         siteId: ticket.siteId,
@@ -254,6 +259,16 @@ function databaseRowForTicket(ticket: Ticket, includeIdentity = false): Database
   }
 }
 
+function walkFromDatabase(value: unknown): WalkRef | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const w = value as DatabaseRow
+  if (typeof w.walkId !== 'string' || typeof w.drawingId !== 'string') return undefined
+  return {
+    walkId: w.walkId, drawingId: w.drawingId, i: numberValue(w.i, 0), yaw: numberValue(w.yaw, 0), pitch: numberValue(w.pitch, 0),
+    x: numberValue(w.x, 0), y: numberValue(w.y, 0), date: stringValue(w.date, ''), place: stringValue(w.place, 'Site walk'),
+  }
+}
+
 function ticketFromDatabase(value: unknown): Ticket {
   const row = asDatabaseRow(value)
   const ptz = typeof row.ptz_coordinates === 'object' && row.ptz_coordinates !== null
@@ -263,11 +278,12 @@ function ticketFromDatabase(value: unknown): Ticket {
     ? ptz.metadata as DatabaseRow
     : {}
   const parentTicketId = typeof row.parent_ticket_id === 'string' && row.parent_ticket_id ? row.parent_ticket_id : undefined
-  const storedSource = isTicketSource(metadata.source) ? metadata.source : parentTicketId ? 'EARTH' : null
+  const walk = walkFromDatabase(metadata.walk)
+  const storedSource = walk ? 'WALK' : isTicketSource(metadata.source) ? metadata.source : parentTicketId ? 'EARTH' : null
   // Sub-tasks have no location: no camera, no map position.
   const isEarth = storedSource === 'EARTH'
   const matchedCamera = matchingCamera(metadata.cameraId ?? row.camera_name)
-  const camera = isEarth ? null : (matchedCamera ?? (storedSource ? null : legacyCameraForRow(row.camera_name)))
+  const camera = isEarth || walk ? null : (matchedCamera ?? (storedSource ? null : legacyCameraForRow(row.camera_name)))
   const source = storedSource ?? sourceForDevice(camera ?? { kind: '360' })
   const cameraId = isEarth ? null : (camera?.id ?? (stringValue(metadata.cameraId, '') || null))
   const cameraName = isEarth ? null : (camera?.name ?? (stringValue(metadata.cameraName, '') || null))
@@ -346,6 +362,7 @@ function ticketFromDatabase(value: unknown): Ticket {
 
   return {
     id,
+    ...(walk ? { walk } : {}),
     ...(parentTicketId ? { parentTicketId } : {}),
     ...slaFromRow(row, metadata.additional),
     ...(typeof row.approval_worker === 'string' && row.approval_worker ? { approvalWorker: userName(row.approval_worker) } : {}),
@@ -452,7 +469,7 @@ export function TicketsProvider({ children }: { children: ReactNode }) {
   const addTicket = useCallback(async (input: TicketCreateInput) => {
     const createdAtMs = Date.now()
     const uniqueId = `OE-${createdAtMs.toString().slice(-6)}-${crypto.randomUUID()}`
-    const ticket = isEarthInput(input) ? createEarthTicket(input, uniqueId) : createTicket(input, uniqueId)
+    const ticket = isWalkInput(input) ? createWalkTicket(input, uniqueId) : isEarthInput(input) ? createEarthTicket(input, uniqueId) : createTicket(input, uniqueId)
     const row = databaseRowForTicket(ticket, true)
     const data = await postTicketAction({
       action: 'create',

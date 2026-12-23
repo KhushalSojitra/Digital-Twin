@@ -2,9 +2,9 @@ import { ALL_DEVICES, SITES, getSite, siteCenter, type CameraDevice } from './ca
 import { PEOPLE_NAMES } from '../auth/users'
 
 /** Where a ticket was raised. One unified ticket model; the source is the creation context. */
-export type TicketSource = 'EARTH' | 'CAMERA_360' | 'CAMERA_PTZ' | 'CAMERA_CCTV'
+export type TicketSource = 'EARTH' | 'CAMERA_360' | 'CAMERA_PTZ' | 'CAMERA_CCTV' | 'WALK'
 
-export const TICKET_SOURCES: TicketSource[] = ['EARTH', 'CAMERA_360', 'CAMERA_PTZ', 'CAMERA_CCTV']
+export const TICKET_SOURCES: TicketSource[] = ['EARTH', 'CAMERA_360', 'CAMERA_PTZ', 'CAMERA_CCTV', 'WALK']
 
 /** The only ticketing system for now; shown read-only in the Create Ticket dialogs. */
 export const TICKETING_SYSTEM = 'Digital Twin Ticketing'
@@ -14,6 +14,7 @@ export const TICKET_SOURCE_LABEL: Record<TicketSource, string> = {
   CAMERA_360: '360 Camera',
   CAMERA_PTZ: 'PTZ Camera',
   CAMERA_CCTV: 'CCTV Camera',
+  WALK: 'Site walk',
 }
 
 export function isTicketSource(value: unknown): value is TicketSource {
@@ -143,6 +144,23 @@ export interface TicketCompletion {
   notes: string
 }
 
+/** The exact view of a Time Machine walk a ticket was raised in. */
+export interface WalkRef {
+  walkId: string
+  drawingId: string
+  /** Point on the walk's path, and the direction looked at. */
+  i: number
+  yaw: number
+  pitch: number
+  /** The same spot on the drawing. */
+  x: number
+  y: number
+  /** Day of the walk, YYYY-MM-DD. */
+  date: string
+  /** "Villa A · Ground floor · Kitchen" */
+  place: string
+}
+
 export interface Ticket {
   id: string
   /** Set on sub-tasks: the main ticket they were created from. Sub-tasks have no location. */
@@ -194,6 +212,8 @@ export interface Ticket {
   distanceM: number
   lat: number
   lng: number
+  /** Set on tickets raised in a site walk. */
+  walk?: WalkRef
 }
 
 export type NewTicketInput = Pick<
@@ -222,7 +242,22 @@ export type NewEarthTicketInput = Pick<
   creationSnapshot?: Snapshot
 }
 
-export type TicketCreateInput = NewTicketInput | NewEarthTicketInput
+/** A ticket raised in the view of a site walk. */
+export type NewWalkTicketInput = Pick<Ticket, 'title' | 'description' | 'priority' | 'type' | 'zone' | 'assignee' | 'platform' | 'platformName'> & {
+  source: 'WALK'
+  walk: WalkRef
+  creator: string
+  followers?: string[]
+  snapshotConfig: SnapshotConfig
+  additional?: TicketAdditional
+  creationSnapshot?: Snapshot
+}
+
+export type TicketCreateInput = NewTicketInput | NewEarthTicketInput | NewWalkTicketInput
+
+export function isWalkInput(input: TicketCreateInput): input is NewWalkTicketInput {
+  return 'source' in input && input.source === 'WALK'
+}
 
 export function isEarthInput(input: TicketCreateInput): input is NewEarthTicketInput {
   return 'source' in input && input.source === 'EARTH'
@@ -337,6 +372,44 @@ export function createEarthTicket(input: NewEarthTicketInput, id = `OE-${crypto.
     distanceM: 0,
     lat,
     lng,
+  }
+}
+
+export function createWalkTicket(input: NewWalkTicketInput, id = `OE-${crypto.randomUUID()}`): Ticket {
+  const now = new Date().toISOString()
+  const timeline: TicketEvent[] = [{ at: now, by: input.creator, text: `Ticket raised in the site walk of ${input.walk.date}, ${input.walk.place}`, state: 'open' }]
+  if (input.assignee && input.assignee !== 'Unassigned') timeline.push({ at: now, by: input.creator, text: `Assigned to ${input.assignee}` })
+  return {
+    id,
+    title: input.title,
+    description: input.description,
+    status: 'open',
+    priority: input.priority,
+    type: input.type,
+    source: 'WALK',
+    walk: input.walk,
+    cameraId: null,
+    cameraName: input.walk.place,
+    siteId: '',
+    zone: input.zone,
+    assignee: input.assignee,
+    creator: input.creator,
+    platform: input.platform,
+    platformName: input.platformName,
+    followers: [...new Set([input.creator, ...(input.followers ?? [])])],
+    comments: [],
+    createdAt: now,
+    updatedAt: now,
+    snapshots: input.creationSnapshot ? { before: input.creationSnapshot } : {},
+    snapshotConfig: input.snapshotConfig,
+    additional: input.additional,
+    timeline,
+    yaw: input.walk.yaw,
+    pitch: input.walk.pitch,
+    zoom: 1,
+    distanceM: 0,
+    lat: 0,
+    lng: 0,
   }
 }
 
@@ -476,7 +549,8 @@ export function cameraName(cameraId: string) {
 }
 
 /** Camera name for camera tickets, "Earth" for tickets raised on the map. */
-export function ticketContextLabel(t: Pick<Ticket, 'source' | 'cameraId' | 'cameraName'>) {
+export function ticketContextLabel(t: Pick<Ticket, 'source' | 'cameraId' | 'cameraName' | 'walk'>) {
+  if (t.walk) return t.walk.place
   if (t.source === 'EARTH' || !t.cameraId) return TICKET_SOURCE_LABEL.EARTH
   return t.cameraName ?? cameraName(t.cameraId)
 }
@@ -527,6 +601,7 @@ export function summariseBySite(tickets: Ticket[]): SummaryRow[] {
 }
 
 const EARTH_KEY = '__earth__'
+const WALK_KEY = '__walk__'
 const DAY_MS = 24 * 60 * 60 * 1000
 const WEEK_MS = 7 * DAY_MS
 
@@ -584,12 +659,12 @@ export function buildInsights(tickets: Ticket[], now = Date.now(), days = 8): Im
       }
     }),
     topCameras: rank(
-      (t) => t.cameraId ?? EARTH_KEY,
-      (id) => (id === EARTH_KEY ? TICKET_SOURCE_LABEL.EARTH : cameraName(id)),
+      (t) => t.cameraId ?? (t.walk ? WALK_KEY : EARTH_KEY),
+      (id) => (id === EARTH_KEY ? TICKET_SOURCE_LABEL.EARTH : id === WALK_KEY ? TICKET_SOURCE_LABEL.WALK : cameraName(id)),
     ),
     topSites: rank(
-      (t) => t.siteId || EARTH_KEY,
-      (id) => (id === EARTH_KEY ? TICKET_SOURCE_LABEL.EARTH : siteName(id)),
+      (t) => t.siteId || (t.walk ? WALK_KEY : EARTH_KEY),
+      (id) => (id === EARTH_KEY ? TICKET_SOURCE_LABEL.EARTH : id === WALK_KEY ? TICKET_SOURCE_LABEL.WALK : siteName(id)),
     ),
   }
 }

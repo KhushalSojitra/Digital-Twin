@@ -274,10 +274,12 @@ function MoreInfoPanel({ ticket }: { ticket: Ticket }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 3, pt: 1 }}>
       <ReadField label="Source" value={TICKET_SOURCE_LABEL[ticket.source]} />
+      {ticket.walk && <ReadField label="Place" value={ticket.walk.place} />}
+      {ticket.walk && <ReadField label="Walk of" value={ticket.walk.date} />}
       {ticket.cameraId && <ReadField label="Camera Name" value={ticketContextLabel(ticket)} />}
       {site && <ReadField label="Site" value={site} />}
       {ticket.zone && <ReadField label="Zone" value={ticket.zone} />}
-      <ReadField label={ticket.cameraId ? 'Pin Orientation' : 'Coordinates'} value={coords} copy />
+      {!ticket.walk && <ReadField label={ticket.cameraId ? 'Pin Orientation' : 'Coordinates'} value={coords} copy />}
       <ReadField label="Reporter" value={ticket.creator} />
       <ReadField label="Inspection Management System" value={ticket.platformName ?? TICKETING_SYSTEM} />
       <ReadField label="Created" value={formatDateTime(ticket.createdAt)} />

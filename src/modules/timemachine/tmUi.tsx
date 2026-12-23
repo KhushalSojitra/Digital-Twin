@@ -237,15 +237,21 @@ interface ViewerProps {
   /** Show the snapshot button (default on). */
   snapshot?: boolean
   corner?: ReactNode
+  /** Right-click (or press and hold) in the view: where, in which direction, and the picture with a pin there. */
+  onMenu?: (m: ViewMenu) => void
+  /** Gives a picture of the view on screen. */
+  shotRef?: { current: (() => ViewMenu) | null }
 }
+export interface ViewMenu { x: number; y: number; dir: { yaw: number; pitch: number }; shot: () => string | null }
 
 /**
  * The one 360 viewer used by every Time Machine screen (592i / 991z): the app's PanoramaViewer plus the
  * same toolbar everywhere — zoom, first-person / equirectangular, snapshot, info, full screen.
  */
-export function TmViewer({ src, filter, view, onViewChange, info, height = 440, arrows = [], overlay, fadeKey, corner, snapshot: showSnapshot = true }: ViewerProps) {
+export function TmViewer({ src, filter, view, onViewChange, info, height = 440, arrows = [], overlay, fadeKey, corner, snapshot: showSnapshot = true, onMenu, shotRef }: ViewerProps) {
   const host = useRef<HTMLDivElement>(null)
   const api = useRef<ViewerApi | null>(null)
+  if (shotRef) shotRef.current = () => ({ x: 0, y: 0, dir: { yaw: view.yaw, pitch: view.pitch }, shot: () => api.current?.captureAt({ yaw: view.yaw, pitch: view.pitch }, view.fov, undefined, undefined, true) ?? null })
   const [flat, setFlat] = useState(false)
   const [showInfo, setShowInfo] = useState(true)
   const zoom = (d: number) => onViewChange({ ...view, fov: Math.min(FOV_RANGE[1], Math.max(FOV_RANGE[0], view.fov + d)) })
@@ -283,7 +289,8 @@ export function TmViewer({ src, filter, view, onViewChange, info, height = 440, 
         {flat ? (
           <Box component="img" src={src} alt="" sx={{ width: '100%', height: '100%', objectFit: 'fill', filter }} />
         ) : (
-          <PanoramaViewer src={src} view={view} fovRange={FOV_RANGE} pitchRange={PITCH_RANGE} smoothing={7} onViewChange={onViewChange} cssFilter={filter} apiRef={api} />
+          <PanoramaViewer src={src} view={view} fovRange={FOV_RANGE} pitchRange={PITCH_RANGE} smoothing={7} onViewChange={onViewChange} cssFilter={filter} apiRef={api}
+            onPointContextMenu={onMenu ? (dir, at) => onMenu({ x: at.clientX, y: at.clientY, dir, shot: () => api.current?.captureAt(dir, view.fov, undefined, [dir]) ?? null }) : undefined} />
         )}
       </Box>
 

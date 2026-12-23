@@ -225,7 +225,7 @@ export default function TicketDetailsContent({ ticket, onClose, onGoToLocation, 
               <Box sx={{ gridColumn: '1 / -1' }}>
                 <Field
             label={ticket.cameraId ? 'Camera' : 'Location'}
-            value={ticket.cameraId ? ticketContextLabel(ticket) : `Earth · ${ticket.lat.toFixed(5)}, ${ticket.lng.toFixed(5)}`}
+            value={ticket.cameraId || ticket.walk ? ticketContextLabel(ticket) : `Earth · ${ticket.lat.toFixed(5)}, ${ticket.lng.toFixed(5)}`}
           />
               </Box>
               <Field label="PTZ pan" value={`${ticket.yaw.toFixed(1)}°`} />

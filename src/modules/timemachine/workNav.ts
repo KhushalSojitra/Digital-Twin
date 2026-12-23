@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /** Where the Time Machine screens are sent from anywhere (assistant, timeline, proof): one small store, no router change. */
-export interface Nav { tab?: 'progress' | 'walkthrough' | 'proof'; project?: string; /** Tab inside a project's progress. */ view?: 'work' | 'levels' | 'photos'; walk?: { id: string; i?: number; yaw?: number; /** Open with the time-lapse running. */ lapse?: boolean }; /** Came from the project page: Back returns there. */ fromSetup?: boolean; item?: string; claim?: string; /** Counts moves to another place, not opening or closing details on top. */ go: number }
+export interface Nav { tab?: 'progress' | 'walkthrough' | 'proof'; project?: string; /** Tab inside a project's progress. */ view?: 'work' | 'levels' | 'photos'; walk?: { id: string; i?: number; yaw?: number; /** Open with the time-lapse running. */ lapse?: boolean; /** Open next to this walk, made on another version of the drawing. */ versus?: string }; /** Came from the project page: Back returns there. */ fromSetup?: boolean; item?: string; claim?: string; /** Counts moves to another place, not opening or closing details on top. */ go: number }
 const q = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
 let nav: Nav = {
   go: 0,

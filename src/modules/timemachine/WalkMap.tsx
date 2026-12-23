@@ -41,6 +41,8 @@ export function WalkMap({
   marks,
   others,
   issues,
+  tickets,
+  onTicketClick,
   photos,
   onPhotoClick,
   onIssueClick,
@@ -56,6 +58,9 @@ export function WalkMap({
   others?: { id: string; path: PathPoint[]; color: string; label?: string }[]
   /** Unsure stretches as "!" icons on the drawing; click opens details (Sir, 17 Dec). */
   issues?: { id: string; x: number; y: number; severe?: boolean; label?: string }[]
+  /** Tickets raised on this drawing, coloured by status. */
+  tickets?: { id: string; x: number; y: number; label: string; color: string; closed?: boolean; /** Place in the stack when several share a spot. */ row?: number }[]
+  onTicketClick?: (id: string, el: Element) => void
   /** Still photos on the path: camera icons; click opens the photo. */
   photos?: { id: string; x: number; y: number; label: string }[]
   onPhotoClick?: (id: string) => void
@@ -284,9 +289,18 @@ export function WalkMap({
               <text y={4.5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={TOKENS.weight.medium}>!</text>
             </g></Tip>
           ))}
-          {marks && marks.length === 2 && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={2} strokeDasharray="6 5" {...NS} />}
+          {tickets?.map((q) => (
+            <Tip key={q.id} title={`Ticket: ${q.label}`}><g transform={at_(q.x, q.y)} opacity={q.closed ? 0.55 : 1} style={{ cursor: 'pointer' }} role="button" aria-label={`Ticket: ${q.label}`} filter="url(#tmShadow)"
+              onClick={(e) => { e.stopPropagation(); onTicketClick?.(q.id, e.currentTarget) }}>
+              {/* Above the spot, so the walker's own dot never covers it; more tickets on one spot stack up. */}
+              {!q.row && <path d="M0 -4V-18" stroke={q.color} strokeWidth={2.5} />}
+              <rect x={-13} y={-34 - (q.row ?? 0) * 21} width={26} height={18} rx={4} fill={q.color} stroke="#FFFFFF" strokeWidth={2.5} />
+              <path d={`M3 ${-31 - (q.row ?? 0) * 21}v12`} stroke="#FFFFFF" strokeWidth={1.8} strokeDasharray="2.4 2.4" />
+            </g></Tip>
+          ))}
+          {marks && marks.length === 2 && marks[0].label === 'A' && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={2} strokeDasharray="6 5" {...NS} />}
           {marks?.map((m) => (
-            <Tip key={m.label} title={`Calibration corner ${m.label}${onMarkDrag ? ': drag to correct' : ''}`}><g transform={at_(m.x, m.y)} filter="url(#tmShadow)" style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
+            <Tip key={m.label} title={/\d/.test(m.label) ? `Same place ${m.label}` : `Calibration corner ${m.label}${onMarkDrag ? ': drag to correct' : ''}`}><g transform={at_(m.x, m.y)} filter="url(#tmShadow)" style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
               <circle r={10} fill={m.color} stroke="#FFFFFF" strokeWidth={2.5} />
               <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={TOKENS.weight.medium}>{m.label}</text>
             </g></Tip>

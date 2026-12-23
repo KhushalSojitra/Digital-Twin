@@ -77,9 +77,11 @@ export function RecordingSearch() {
     return <WalkthroughScreen key={`${opened.id}-${nav.go}`} scope={scope} initialWalk={opened.id} initialAt={nav.walk?.id === opened.id ? nav.walk : undefined} onBack={() => { const setup = nav.fromSetup; setOpen(null); goTo({ tab: 'walkthrough' }); if (setup) navigate('/time-machine-setup') }} backLabel={nav.fromSetup ? 'Back to the project' : undefined} />
   }
 
+  const lost = nav.walk && !pub.some((w) => w.id === nav.walk!.id)
   const sel = { size: 'small' as const, sx: { minWidth: 190 } }
   return (
     <Stack spacing={2}>
+      {lost && <Typography variant="body2" color="error">That walk is not on this computer. In the prototype, walks stay in the browser where they were added.</Typography>}
       <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <TextField select label="Project" value={project ? pid : 'all'} onChange={(e) => { setPid(e.target.value); setLid('all') }} {...sel}>
           <MenuItem value="all">All projects</MenuItem>

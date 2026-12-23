@@ -202,12 +202,15 @@ export const workActions = {
   addClaim(c: Omit<Claim, 'id'>) { const id = uid('c'); emit({ ...state, claims: [{ ...c, id }, ...state.claims] }); return id },
   updateClaim(id: string, patch: Partial<Claim>) { emit({ ...state, claims: state.claims.map((c) => (c.id === id ? { ...c, ...patch } : c)) }) },
   removeClaim(id: string) { emit({ ...state, claims: state.claims.filter((c) => c.id !== id) }) },
+  removeWalkMarks(walkId: string) { emit({ ...state, items: state.items.map((i) => (i.sightings.some((s) => s.walkId === walkId) ? { ...i, sightings: i.sightings.filter((s) => s.walkId !== walkId) } : i)) }) },
   reset() { emit(seed()) },
 }
 
 /* ---------------------------------------------------------------- reading the record */
 /** Sightings that count, oldest first. */
-export const counted = (it: WorkItem) => it.sightings.filter((s) => !s.suggested).sort((a, b) => a.date.localeCompare(b.date))
+/** Marks made while a walk is still in review wait until that walk is published. */
+const inReview = (s: Sighting) => !!s.walkId && getWalkState().walks.some((w) => w.id === s.walkId && w.status !== 'published')
+export const counted = (it: WorkItem) => it.sightings.filter((s) => !s.suggested && !inReview(s)).sort((a, b) => a.date.localeCompare(b.date))
 const inRoom = (s: Sighting, room: string) => s.room === room || s.room === WHOLE
 /** Everything seen of one room, oldest first. */
 export const roomSightings = (it: WorkItem, room: string) => counted(it).filter((s) => inRoom(s, room))

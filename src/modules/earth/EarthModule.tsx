@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge, Box, IconButton, Paper, Stack, Tooltip, Typography, useTheme } from '@mui/material'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import AddLocationAltRoundedIcon from '@mui/icons-material/AddLocationAltRounded'
@@ -9,6 +9,7 @@ import { isHistoricalTicket, type Ticket } from '../../data/tickets'
 import { useCameraSelection } from '../../state/CameraSelectionContext'
 import { useTickets } from '../../state/TicketsContext'
 import { useAuth } from '../../auth/AuthContext'
+import { goTo } from '../timemachine/workNav'
 import EarthMap from './EarthMap'
 import EarthTicketCreateDialog, { type EarthLocation } from './EarthTicketCreateDialog'
 import LiveView, { type TicketFocus } from './LiveView'
@@ -26,6 +27,7 @@ export default function EarthModule() {
   // Sub-tasks have no location: they never appear on the map.
   const tickets = useMemo(() => allTickets.filter((t) => !t.parentTicketId), [allTickets])
   const { currentUser } = useAuth()
+  const navigate = useNavigate()
   const me = currentUser?.displayName ?? 'Ava Sharma'
   const canEdit = currentUser?.role !== 'Viewer'
   const site = selection ? (getSite(selection.siteId) ?? null) : null
@@ -99,6 +101,11 @@ export default function EarthModule() {
 
   /** Earth ticket: close the dialogs, leave any camera view and fly to the ticket's pin. */
   const openEarthLocation = (ticket: Ticket) => {
+    if (ticket.walk) {
+      goTo({ tab: 'walkthrough', walk: { id: ticket.walk.walkId, i: ticket.walk.i, yaw: ticket.walk.yaw } })
+      navigate('/time-machine')
+      return
+    }
     setEditorOpen(false)
     setManageOpen(false)
     select(null)

@@ -10,6 +10,9 @@ let inflight: Promise<string | null> | null = null
 /** Bumped when the signed-in user changes, so a token requested for the previous user is never kept. */
 let generation = 0
 let lastFailure: string | null = null
+/** After a refusal the server is left alone for a while: half a minute, then longer each time, at most 10 minutes. */
+let failures = 0
+let waitUntil = 0
 
 async function requestToken(): Promise<string | null> {
   const requestedFor = generation
@@ -42,10 +45,39 @@ export function getDbTokenFailure(): string | null {
   return lastFailure
 }
 
+/** The session answer already carries a token, so a page load needs no extra call for it. */
+export function setDbToken(token: string, expiresAt: number): void {
+  cached = { token, expiresAt }
+  lastFailure = null
+  failures = 0
+  waitUntil = 0
+}
+
+let signedIn: boolean | null = null
+let known: () => void = () => undefined
+const sessionKnown = new Promise<void>((resolve) => { known = resolve })
+/** The session check answered. Until then nobody asks for a token, and without a signed-in user nobody asks at all. */
+export function setSignedIn(value: boolean | null): void {
+  signedIn = value
+  known()
+}
+
+/** The person pressed Retry: ask again now. */
+export function retryDbToken(): void {
+  waitUntil = 0
+}
+
 /** Short-lived read-only database token for the signed-in user, or null when signed out. Shared across callers. */
-export function getDbToken(): Promise<string | null> {
-  if (cached && cached.expiresAt - Date.now() > REFRESH_MARGIN_MS) return Promise.resolve(cached.token)
-  inflight ??= requestToken().finally(() => {
+export async function getDbToken(): Promise<string | null> {
+  await sessionKnown
+  if (signedIn === false) return null
+  if (cached && cached.expiresAt - Date.now() > REFRESH_MARGIN_MS) return cached.token
+  if (Date.now() < waitUntil) return null
+  inflight ??= requestToken().then((token) => {
+    if (token) failures = 0
+    else waitUntil = Date.now() + Math.min(600_000, 30_000 * 2 ** failures++)
+    return token
+  }).finally(() => {
     inflight = null
   })
   return inflight
@@ -56,4 +88,6 @@ export function clearDbToken(): void {
   cached = null
   inflight = null
   generation += 1
+  failures = 0
+  waitUntil = 0
 }

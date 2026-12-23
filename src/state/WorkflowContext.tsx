@@ -1,6 +1,7 @@
 import { mayRunAction } from '../data/permissions'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../supabaseClient'
+import { useAuth } from '../auth/AuthContext'
 import { postTicketTypeAction } from '../auth/authApi'
 import { STATUS_LABEL, TYPE_LABEL, type Ticket } from '../data/tickets'
 import {
@@ -107,9 +108,11 @@ export function WorkflowProvider({ children }: { children: ReactNode }) {
     setLoading(false)
   }, [])
 
+  // Only for a signed-in user: on the sign-in page the read is refused, and it would not run again afterwards.
+  const me = useAuth().currentUser?.id
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    if (me) void refresh()
+  }, [refresh, me])
 
   const saveTicketType = useCallback<WorkflowValue['saveTicketType']>(async (typeKey, label, description, config) => {
     let savedKey = typeKey ?? ''

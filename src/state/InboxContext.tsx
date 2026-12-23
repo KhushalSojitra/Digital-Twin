@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { supabase } from '../supabaseClient'
 import { useAuth } from '../auth/AuthContext'
 import { whenAuthSettled } from '../auth/authApi'
 import {
@@ -12,9 +11,6 @@ import {
   type InboxTicket,
   type RelatedReason,
 } from '../data/inbox'
-
-/** Fallback polling interval — realtime handles most updates, this is the safety net. */
-const POLL_MS = 300_000
 
 /** All triggers within this window collapse into a single load. */
 const DEBOUNCE_MS = 2_000
@@ -112,34 +108,11 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     void loadNow() // Initial load is immediate, not debounced.
     if (!userId) return
 
-    // Realtime: reload inbox only when this user's notifications change.
-    const channel = supabase
-      .channel('inbox-notifications')
-      .on(
-        'postgres_changes',
-        // INSERT only: the email sender updates each new row (emailed_at / email_error), which must not
-        // trigger extra inbox reloads. Items resolved by my own actions already request a refresh.
-        { event: 'INSERT', schema: 'public', table: 'notifications', filter: `for_user=eq.${userId}` },
-        () => load(),
-      )
-      .subscribe()
-
-    // Fallback polling at a much longer interval (realtime handles the fast path).
-    const timer = window.setInterval(load, POLL_MS)
-    // Coming back to the tab reloads at most once a minute (realtime covers anything new meanwhile).
-    let lastVisibleLoad = Date.now()
-    const onVisible = () => {
-      if (document.visibilityState !== 'visible' || Date.now() - lastVisibleLoad < 60_000) return
-      lastVisibleLoad = Date.now()
-      load()
-    }
-    document.addEventListener('visibilitychange', onVisible)
+    // No timer: the inbox is asked for once at the start, after my own actions, and when a ticket changed
+    // (TicketsContext sees that on the live connection, also when it catches up after a sleep).
     const stopListening = onInboxRefreshRequested(load)
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current)
-      void supabase.removeChannel(channel)
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', onVisible)
       stopListening()
     }
   }, [loadNow, load, userId])

@@ -8,7 +8,7 @@ import { useAuth } from '../auth/AuthContext'
  * They live in the `user_preferences` table keyed by the signed-in user, so the same experience
  * follows that user to any browser or device and is restored on every sign-in.
  */
-const SAVE_DELAY_MS = 400
+const SAVE_DELAY_MS = 1500
 const RETRY_DELAY_MS = 1500
 
 type PreferenceValues = Record<string, unknown>
@@ -17,6 +17,7 @@ interface PendingSave {
   user: string
   key: string
   value: unknown
+  tries?: number
 }
 
 interface PreferencesValue {
@@ -53,7 +54,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         // unless the user has since changed it again.
         if (pending.current[timerKey]) return
         pending.current[timerKey] = entry
-        timers.current[timerKey] = setTimeout(() => saveNow(timerKey), RETRY_DELAY_MS)
+        // A few tries only; after that it is sent with the next change or when the tab is left.
+        entry.tries = (entry.tries ?? 0) + 1
+        if (entry.tries <= 4) timers.current[timerKey] = setTimeout(() => saveNow(timerKey), RETRY_DELAY_MS * 2 ** entry.tries)
       })
   }, [])
 

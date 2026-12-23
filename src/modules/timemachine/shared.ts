@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from 'react'
 import { supabase } from '../../supabaseClient'
 import { getDbToken, getDbTokenFailure } from '../../dbToken'
+import { isAwake, keepLive, onAwake } from '../../live'
 
 export interface Rec { id: string; kind: string; site?: string; /** The store's own object; a new object means a change. */ ref: unknown; /** What is kept in the database, when it differs from `ref`. */ value?: unknown }
 export interface Source {
@@ -55,11 +56,12 @@ function dirty() {
 
 let timer: number | undefined
 let busy = false
+let fails = 0
 /** A store changed: save soon. */
 export function touched() {
   if (st.mode !== 'shared') return
   window.clearTimeout(timer)
-  timer = window.setTimeout(() => void flush(), 500)
+  timer = window.setTimeout(() => void flush(), 1500)
 }
 async function flush() {
   if (busy) { touched(); return }
@@ -75,9 +77,12 @@ async function flush() {
   if (error) {
     if (error.code === '42501') { await undo(batch.map((x) => x.rec.id)); put({ saving: false, problem: undefined, notice: error.message }); return }
     put({ saving: true, problem: 'Not saved yet, trying again' })
-    timer = window.setTimeout(() => void flush(), 4000)
+    // Longer pauses each time, and none while the app sleeps: waking tries again.
+    window.clearTimeout(timer)
+    if (isAwake()) timer = window.setTimeout(() => void flush(), Math.min(120_000, 4000 * 2 ** fails++))
     return
   }
+  fails = 0
   const lost: string[] = []
   for (const r of (data ?? []) as { id: string; ok: boolean; rev: number }[]) {
     const x = batch.find((b) => b.rec.id === r.id)!
@@ -164,10 +169,11 @@ async function start(userId: string) {
   top = rows.at(-1)?.rev ?? 0
   put({ mode: 'shared', problem: undefined })
   sources.forEach((s) => s.joined?.())
-  supabase.channel('tm-records').on('postgres_changes', { event: '*', schema: 'public', table: 'tm_records' }, pullSoon).subscribe((s) => { if (s === 'SUBSCRIBED') pullSoon() })
+  keepLive('tm-records', (c) => { c.on('postgres_changes', { event: '*', schema: 'public', table: 'tm_records' }, pullSoon).subscribe((s) => { if (s === 'SUBSCRIBED') pullSoon() }) })
 }
 if (typeof window !== 'undefined') {
-  document.addEventListener('visibilitychange', () => { if (st.mode !== 'shared') return; if (document.visibilityState === 'visible') pullSoon(); else void flush() })
+  document.addEventListener('visibilitychange', () => { if (st.mode !== 'shared') return; if (document.visibilityState === 'hidden') void flush(); else pullSoon() }) // one small read on coming back, in case the live connection is blocked
+  onAwake((on) => { if (on && st.mode === 'shared') void flush() }) // what could not be saved before the sleep
   window.addEventListener('beforeunload', (e) => { if (st.mode === 'shared' && (busy || dirty().length)) { void flush(); e.preventDefault() } })
 }
 

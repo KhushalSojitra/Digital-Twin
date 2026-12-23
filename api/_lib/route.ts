@@ -1,4 +1,5 @@
 import { getPublicUser, getSessionSecret, getSessionTtlMs, listUsers, loadUsers, type PublicUser } from './config.js'
+import { mintDbToken, readDbTokenSecret } from './dbToken.js'
 import {
   BodyError,
   firstHeader,
@@ -40,6 +41,8 @@ export interface SessionView {
   activeUserId: string | null
   /** Active user directory, for name display, pickers and @mentions. Sent only to signed-in browsers. */
   directory: PublicUser[]
+  /** Same token as /api/db-token, for the active user: saves the browser a second call. */
+  dbToken: { token: string; expiresAt: number } | null
 }
 
 type Handler = (ctx: RouteContext) => Promise<void>
@@ -72,7 +75,10 @@ export function respondWithSession(ctx: RouteContext, nextState: SessionPayload,
     const user = getPublicUser(entry.u)
     return user ? [{ user, signedInAt: new Date(entry.iat).toISOString() }] : []
   })
-  const view: SessionView = { csrfToken: ctx.csrfToken, sessions, activeUserId: state.a, directory: sessions.length > 0 ? listUsers() : [] }
+  const active = state.a ? getPublicUser(state.a) : null
+  const dbSecret = readDbTokenSecret()
+  const dbToken = active && dbSecret ? mintDbToken({ id: active.id, role: active.role, userName: active.id }, dbSecret, ctx.now) : null
+  const view: SessionView = { csrfToken: ctx.csrfToken, sessions, activeUserId: state.a, directory: sessions.length > 0 ? listUsers() : [], dbToken }
   sendJson(ctx.res, status, view)
 }
 

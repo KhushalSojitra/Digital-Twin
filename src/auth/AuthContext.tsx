@@ -52,10 +52,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   useEffect(() => {
-    // Re-check the session when the tab comes back, but at most once a minute (each check is a serverless call).
+    // Re-check the session when the tab comes back, but at most every 30 minutes (each check is a serverless call).
     let last = Date.now()
     const onVisible = () => {
-      if (document.visibilityState !== 'visible' || Date.now() - last < 60_000) return
+      if (document.visibilityState !== 'visible' || Date.now() - last < 30 * 60_000) return
       last = Date.now()
       void refresh()
     }

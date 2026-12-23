@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, useEffect, useRef, type ReactNode } from 'react'
 import { supabase } from '../supabaseClient'
-import { getDbToken, getDbTokenFailure } from '../dbToken'
+import { getDbToken, getDbTokenFailure, retryDbToken } from '../dbToken'
+import { keepLive } from '../live'
 import { useAuth } from '../auth/AuthContext'
 import { userName } from '../auth/users'
 import { postTicketAction, postTicketTypeAction, type TicketAction } from '../auth/authApi'
@@ -28,6 +29,16 @@ import {
   type TicketCreateInput,
   type TicketLink,
 } from '../data/tickets'
+
+/** What tells that a ticket changed. The pictures (about 200 KB a ticket) are left out; only their dates are read. */
+const LIGHT = 'ticket_id, title, description, priority, status, assignee, reporter, sla_time, replies, history_log, completed_at, workflow_state, ticket_type_key, parent_ticket_id, approval_worker, followers:ptz_coordinates->metadata->followers, before_at:ptz_coordinates->metadata->snapshots->before->at, after_at:ptz_coordinates->metadata->snapshots->after->at'
+const LIGHT_KEYS = ['title', 'description', 'priority', 'status', 'assignee', 'reporter', 'sla_time', 'replies', 'history_log', 'completed_at', 'workflow_state', 'ticket_type_key', 'parent_ticket_id', 'approval_worker']
+/** The same text for a full row and for one read with LIGHT. */
+function lightKey(row: Record<string, unknown>): string {
+  const meta = (row.ptz_coordinates as { metadata?: { followers?: unknown; snapshots?: Record<string, { at?: unknown } | null> } } | null | undefined)?.metadata
+  const extra = 'ptz_coordinates' in row ? [meta?.followers, meta?.snapshots?.before?.at, meta?.snapshots?.after?.at] : [row.followers, row.before_at, row.after_at]
+  return JSON.stringify([...LIGHT_KEYS.map((key) => row[key] ?? null), ...extra.map((value) => value ?? null)])
+}
 
 export interface WorkflowActionInput {
   by: string
@@ -427,9 +438,11 @@ export function TicketsProvider({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
   const ticketsRef = useRef<Ticket[]>([])
+  /** Small columns of each ticket at the last read; null before the first. */
+  const light = useRef<Map<string, string> | null>(null)
   const savedWhileLoading = useRef(new Set<string>())
   const writeQueues = useRef(new Map<string, Promise<void>>())
-  const reloadTickets = useCallback(() => setReloadNonce((nonce) => nonce + 1), [])
+  const reloadTickets = useCallback(() => { retryDbToken(); setReloadNonce((nonce) => nonce + 1) }, [])
 
   useEffect(() => {
     ticketsRef.current = tickets
@@ -500,6 +513,7 @@ export function TicketsProvider({ children }: { children: ReactNode }) {
     ticketsRef.current = []
     setTickets([])
     setLoadError(null)
+    light.current = null
     if (!userId) {
       setLoadStatus('idle')
       return
@@ -548,6 +562,7 @@ export function TicketsProvider({ children }: { children: ReactNode }) {
       const justSaved = ticketsRef.current.filter((ticket) => savedWhileLoading.current.has(ticket.id) && !fetchedIds.has(ticket.id))
       const next = [...fetchedTickets, ...justSaved].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       ticketsRef.current = next
+      light.current = new Map((data ?? []).map((row) => [String(row.ticket_id), lightKey(row)]))
       setTickets(next)
       setLoadError(null)
       setLoadStatus('ready')
@@ -556,12 +571,36 @@ export function TicketsProvider({ children }: { children: ReactNode }) {
     // The read does not wait for realtime: a realtime failure must not hide tickets that are in the database.
     void loadTickets()
 
-    const channel = supabase
-      .channel('schema-db-changes')
+    /** After a sleep or a lost connection: compare the small columns, and fetch only the tickets that changed. */
+    const catchUp = async () => {
+      if (!light.current) return // the first read is still running, or failed
+      const { data, error } = await supabase.from('tickets').select(LIGHT)
+      if (!active || error || !data) return
+      const rows = data as unknown as DatabaseRow[]
+      const now = new Map(rows.map((row) => [String(row.ticket_id), lightKey(row)]))
+      const before = light.current
+      const changed = [...now].filter(([id, key]) => before.get(id) !== key).map(([id]) => id)
+      let fresh: Ticket[] = []
+      if (changed.length) {
+        const full = await supabase.from('tickets').select('*').in('ticket_id', changed)
+        if (!active || full.error) return
+        fresh = (full.data ?? []).flatMap((row) => { try { return [ticketFromDatabase(row)] } catch { return [] } })
+      }
+      light.current = now
+      if (!changed.length && ticketsRef.current.every((ticket) => now.has(ticket.id))) return
+      const got = new Set(fresh.map((ticket) => ticket.id))
+      const next = [...fresh, ...ticketsRef.current.filter((ticket) => !got.has(ticket.id) && now.has(ticket.id))].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      ticketsRef.current = next
+      setTickets(next)
+      if (changed.length) requestInboxRefresh()
+    }
+
+    const stopLive = keepLive('schema-db-changes', (channel) => { channel
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'tickets' },
         (payload) => {
+          requestInboxRefresh() // a change can mention or assign me
           const { eventType, new: newRow, old: oldRow } = payload as { eventType: string; new: unknown; old: unknown }
           try {
             if (eventType === 'INSERT') {
@@ -632,16 +671,16 @@ export function TicketsProvider({ children }: { children: ReactNode }) {
       )
       .subscribe((status, error) => {
         if (status === 'SUBSCRIBED') {
-          // Closes the gap between the first read and the live feed starting.
-          void loadTickets()
+          // Closes the gap since the last read, without reading every ticket again.
+          void catchUp()
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           console.error('Supabase ticket realtime subscription error:', error?.message ?? status)
         }
-      })
+      }) })
 
     return () => {
       active = false
-      void supabase.removeChannel(channel)
+      stopLive()
     }
   }, [userId, reloadNonce])
 

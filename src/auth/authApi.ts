@@ -1,4 +1,4 @@
-import { clearDbToken } from '../dbToken'
+import { clearDbToken, setDbToken, setSignedIn } from '../dbToken'
 import { setDirectory, type User } from './users'
 
 export interface Session {
@@ -11,6 +11,8 @@ export interface SessionState {
   sessions: Session[]
   activeUserId: string | null
   directory?: User[]
+  /** Database token of the active user, sent along to save a second call. */
+  dbToken?: { token: string; expiresAt: number } | null
 }
 
 export type AuthResult = { ok: true; state: SessionState } | { ok: false; error: string; status: number }
@@ -36,10 +38,13 @@ export async function fetchSession(): Promise<AuthResult> {
   try {
     const response = await fetch('/api/session', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
     const { state, error } = await parse(response)
-    if (!state) return { ok: false, error: error ?? 'Unable to verify your session.', status: response.status }
+    if (!state) { setSignedIn(null); return { ok: false, error: error ?? 'Unable to verify your session.', status: response.status } }
+    setSignedIn(!!state.activeUserId)
     csrfToken = state.csrfToken
+    if (state.dbToken) setDbToken(state.dbToken.token, state.dbToken.expiresAt)
     return { ok: true, state }
   } catch {
+    setSignedIn(null)
     return { ok: false, error: NETWORK_ERROR, status: 0 }
   }
 }
@@ -162,6 +167,8 @@ async function runAuth(path: '/api/login' | '/api/logout' | '/api/switch', body:
       if (state) {
         csrfToken = state.csrfToken
         clearDbToken()
+        setSignedIn(!!state.activeUserId)
+        if (state.dbToken) setDbToken(state.dbToken.token, state.dbToken.expiresAt)
         return { ok: true, state }
       }
       if (code === 'csrf_invalid' && attempt === 0) {

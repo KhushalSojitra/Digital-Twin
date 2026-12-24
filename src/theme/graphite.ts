@@ -66,6 +66,8 @@ export const TOKENS = {
     severe: T.errorHex,
     calibration: '#AD1457',
     door: '#8D6E63',
+    /** Work further than the plan says. */
+    ahead: '#7E57C2',
     neutral: T.secondaryHex,
     ink: '#263238',
     white: '#FFFFFF',

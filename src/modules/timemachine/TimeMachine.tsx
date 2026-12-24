@@ -11,7 +11,7 @@ import { IconTabs, PageHeader, closeButtonSx, type IconTabItem } from '../../com
 import { usePreference } from '../../state/PreferencesContext'
 import { monitoringSettings, setupSettings, type ScreenSet } from './ScreenSettings'
 import { ProjectPage, ProjectsHome } from './ProjectScreens'
-import { projectDrawingIds, useProjects, type Project } from './projectData'
+import { PHASE_VIEW, projectDrawingIds, useProjects, type Phase, type Project } from './projectData'
 import { SiteWalks } from './SiteWalks'
 import { ProofScreen, SitesHome, SiteWork, WorkDialog } from './WorkScreens'
 import { goTo, useNav, type Nav, type SiteView } from './workNav'
@@ -19,7 +19,8 @@ import { PTABS, type PTab } from './setupLink'
 import { AiButton } from './aiAssistant'
 import { IconBtn } from './tmWizard'
 import { getWalkState } from './walkData'
-import { getWork } from './workData'
+import { getWork, useWork } from './workData'
+import { useDocs } from './siteData'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
 import ChecklistRoundedIcon from '@mui/icons-material/ChecklistRounded'
 import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined'
@@ -88,6 +89,8 @@ const GROUPS: (IconTabItem<Group> & { pages: { id: Page; label: string }[] })[] 
   { value: 'reports', label: 'Handover', icon: <SummarizeOutlinedIcon />, pages: [{ id: 'handover', label: 'Handover' }] },
 ]
 
+const START: Record<Phase, Page> = { design: 'work', construction: 'work', handover: 'handover', maintenance: 'walkthrough' }
+
 /** The site a move belongs to: named, or found from its walk or its proof (shared links carry only those). */
 function siteOf(nav: Nav, sites: Project[]) {
   const drawing = nav.walk && getWalkState().walks.find((w) => w.id === nav.walk!.id)?.drawingId
@@ -104,6 +107,7 @@ export default function TimeMachine() {
 function Monitoring() {
   const nav = useNav()
   const p = siteOf(nav, useProjects())
+  const docs = useDocs(), { claims } = useWork()
   const [home, setHome] = usePreference<'sites' | 'today'>('tm.home.tab', 'sites', (v) => v === 'sites' || v === 'today')
   if (!p) return (
     <Shell title="Time Machine" tagline={TAGLINE} icon={<HistoryRoundedIcon />} ai={{ where: 'All sites' }} settings={monitoringSettings(home)} tabs={[{ value: 'sites', label: 'Sites', icon: <WorkspacesOutlinedIcon /> }, { value: 'today', label: 'Today', icon: <TodayRoundedIcon /> }]} tab={home} setTab={setHome}>
@@ -112,16 +116,19 @@ function Monitoring() {
       <AskHost />
     </Shell>
   )
-  const page: Page = nav.tab === 'walkthrough' || nav.tab === 'proof' ? nav.tab : nav.view ?? 'work'
+  const page: Page = nav.tab === 'walkthrough' || nav.tab === 'proof' ? nav.tab : nav.view ?? START[p.phase]
   const open = (t: Page) => goTo(t === 'walkthrough' || t === 'proof' ? { tab: t, project: p.id } : { tab: 'progress', project: p.id, view: t })
   const group = GROUPS.find((g) => g.pages.some((x) => x.id === page))!
+  // The phase hides tabs, but never one that is open or that holds a bill or proof nobody decided yet.
+  const undecided = docs.some((d) => d.kind === 'bill' && d.siteId === p.id && d.decision === 'open') || claims.some((c) => c.verdict === 'open' && c.itemId.startsWith(`${p.id}|`))
+  const tabs = GROUPS.filter((g) => g === group || !PHASE_VIEW[p.phase].hide.some((h) => h === g.value) || (g.value === 'money' && undecided))
   const inside = page === 'walkthrough' && !!nav.walk // the picture needs the height
   const key = `${p.id}${nav.open ?? ''}`
   const body = page === 'walkthrough' ? <SiteWalks key={p.id} p={p} /> : page === 'proof' ? <ProofScreen p={p} /> : page === 'plan' ? <WalkPlanPage key={key} p={p} />
     : page === 'cameras' ? <CamerasPage key={key} p={p} /> : page === 'checks' ? <ChecksPage key={key} p={p} /> : page === 'contractors' ? <ContractorsPage key={key} p={p} /> : page === 'bills' ? <BillsPage key={key} p={p} />
       : page === 'handover' ? <HandoverPage key={key} p={p} /> : <SiteWork key={p.id} p={p} view={page} />
   return (
-    <Shell title="Time Machine · Sites" page={p.name} icon={<HistoryRoundedIcon />} back={{ label: 'All sites', on: () => goTo({ tab: 'progress' }) }} settings={monitoringSettings(page, p)} ai={{ where: p.name, project: p.id }} tabs={GROUPS} tab={group.value} setTab={(g) => open(GROUPS.find((x) => x.value === g)!.pages[0].id)}>
+    <Shell title="Time Machine · Sites" page={p.name} icon={<HistoryRoundedIcon />} back={{ label: 'All sites', on: () => goTo({ tab: 'progress' }) }} settings={monitoringSettings(page, p)} ai={{ where: p.name, project: p.id }} tabs={tabs} tab={group.value} setTab={(g) => open(GROUPS.find((x) => x.value === g)!.pages[0].id)}>
       {group.pages.length > 1 && !inside && (
         <ToggleButtonGroup size="small" exclusive value={page} onChange={(_, v: Page | null) => v && open(v)} aria-label={`${group.label} pages`} sx={{ mb: 1.5, mt: -1 }}>
           {group.pages.map((x) => <ToggleButton key={x.id} value={x.id} sx={{ px: 2 }}>{x.label}</ToggleButton>)}

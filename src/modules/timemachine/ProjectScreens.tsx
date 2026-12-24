@@ -1,11 +1,10 @@
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined'
-import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined'
 import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
-import { WalkPlanSetup, WorkListPage } from './PlanPages'
+import { WalkPlanSetup } from './PlanPages'
+import { WorkSetup } from './WorkSetup'
 import { ChecklistSetup } from './CheckPages'
 import { CamerasPage } from './CamerasPage'
-import { ContractorsPage } from './MoneyPages'
 import { PapersTable, ReportPage } from './OutPages'
 import type { PTab } from './setupLink'
 import CallSplitRoundedIcon from '@mui/icons-material/CallSplitRounded'
@@ -67,7 +66,7 @@ import { Meta, WalksSetup, type WalkScreen } from './WalkScreens'
 import { goTo } from './workNav'
 import { fmtAt, useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
 import {
-  allLevels, allPlaces, drawingsUnder, floorsOf, leafSections, MAX_DEPTH, PATH, placesDown, sectionsIn, currentVersion, getProjects, kindOf, MEMBER_ROLES, PHASES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
+  allLevels, allPlaces, drawingsUnder, floorsOf, leafSections, MAX_DEPTH, PATH, placesDown, sectionsIn, currentVersion, getProjects, kindOf, MEMBER_ROLES, PHASE_VIEW, PHASES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
   type Building, type CompanyRole, type DrawingVersion, type Level, type MemberRole, type Phase, type Project, type ProjectType, type SheetKind,
 } from './projectData'
 
@@ -285,14 +284,13 @@ function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => v
 }
 
 /* ================================================================ Project page */
-type PGroup = 'overview' | 'walks' | 'work' | 'cameras' | 'contractors' | 'reports' | 'team'
+type PGroup = 'overview' | 'walks' | 'work' | 'cameras' | 'reports' | 'team'
 /** Setup of one site. The pages of a tab are the small buttons under it, as in Time Machine. */
 const PGROUPS: (IconTabItem<PGroup> & { pages: { id: PTab; label: string }[] })[] = [
   { value: 'overview', label: 'Floor Plans', icon: <AccountTreeOutlinedIcon />, pages: [{ id: 'overview', label: 'Floor Plans' }] },
   { value: 'walks', label: 'Walks', icon: <VideoFileOutlinedIcon />, pages: [{ id: 'walks', label: 'All walks' }, { id: 'plan', label: 'Planned walks' }] },
-  { value: 'work', label: 'Work', icon: <EventNoteOutlinedIcon />, pages: [{ id: 'dates', label: 'Work list' }, { id: 'lists', label: 'Checklists' }] },
+  { value: 'work', label: 'Work & contractors', icon: <EventNoteOutlinedIcon />, pages: [{ id: 'dates', label: 'Work list' }, { id: 'lists', label: 'Checklists' }] },
   { value: 'cameras', label: 'Cameras', icon: <VideocamOutlinedIcon />, pages: [{ id: 'cameras', label: 'Cameras' }] },
-  { value: 'contractors', label: 'Contractors', icon: <EngineeringOutlinedIcon />, pages: [{ id: 'contractors', label: 'Contractors' }] },
   { value: 'reports', label: 'Reports', icon: <SummarizeOutlinedIcon />, pages: [{ id: 'report', label: 'Daily report' }, { id: 'papers', label: 'Handover papers' }] },
   { value: 'team', label: 'Team & access', icon: <GroupOutlinedIcon />, pages: [{ id: 'team', label: 'Team & access' }] },
 ]
@@ -338,10 +336,9 @@ export function ProjectPage({ id, review, onBack, tab, setTab }: { id: string; /
       )}
       {tab === 'overview' && <FloorPlans p={p} />}
       {tab === 'plan' && <WalkPlanSetup p={p} />}
-      {tab === 'dates' && <WorkListPage p={p} />}
+      {tab === 'dates' && <WorkSetup p={p} />}
       {tab === 'lists' && <ChecklistSetup p={p} />}
       {tab === 'cameras' && <CamerasPage p={p} setup />}
-      {tab === 'contractors' && <ContractorsPage p={p} setup />}
       {tab === 'report' && <ReportPage p={p} />}
       {tab === 'papers' && <PapersTable p={p} setup />}
       {tab === 'walks' && !busy && <WalkStats p={p} />}
@@ -363,7 +360,7 @@ function PhaseMenu({ p }: { p: Project }) {
     <>
       <Tooltip title={canEdit ? 'Change the phase of this site' : 'Phase of this site'}><span><Button aria-label={`Phase: ${now.label}`} disabled={!canEdit} onClick={(e) => setEl(e.currentTarget)} endIcon={canEdit ? <ExpandMoreRoundedIcon /> : undefined} sx={{ height: 36, bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover }, '&.Mui-disabled': { color: '#FFFFFF' } }}>{now.label}</Button></span></Tooltip>
       <Menu anchorEl={el} open={!!el} onClose={() => setEl(null)}>
-        {PHASES.map((x) => <MenuItem key={x.id} selected={x.id === p.phase} onClick={() => { projectActions.update(p.id, { phase: x.id }); setEl(null) }}><ListItemText primary={x.label} secondary={x.id === 'construction' ? 'Warns when a floor is not walked for some days' : undefined} /></MenuItem>)}
+        {PHASES.map((x) => <MenuItem key={x.id} selected={x.id === p.phase} onClick={() => { projectActions.update(p.id, { phase: x.id }); setEl(null) }}><ListItemText primary={x.label} secondary={PHASE_VIEW[x.id].says} /></MenuItem>)}
       </Menu>
     </>
   )

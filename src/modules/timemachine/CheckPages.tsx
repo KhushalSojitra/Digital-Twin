@@ -9,7 +9,7 @@ import InfoTip from '../tickets/InfoTip'
 import { DataTable, type Col } from './DataTable'
 import { EmptyPage, Sheet, softBox, useMe } from './pageParts'
 import type { Project } from './projectData'
-import { checkRows, docActions, docsOf, newId, STARTERS, useDocs, type Answer, type Check, type Checklist, type CheckRow } from './siteData'
+import { checkRows, pointsLeft, docActions, docsOf, newId, STARTERS, useDocs, type Answer, type Check, type Checklist, type CheckRow } from './siteData'
 import { IconBtn } from './tmWizard'
 import { Dot } from './WalksTable'
 import { fmtDay, tradeLabel, tradesOf, useWork } from './workData'
@@ -17,7 +17,7 @@ import { SetupButton } from './setupLink'
 import { openItem, useNav } from './workNav'
 
 const S = TOKENS.status
-export const CHECK_STATE: Record<CheckRow['state'], { t: string; c: string; o: number }> = { gap: { t: 'Work went ahead, not checked', c: S.danger, o: 0 }, bad: { t: 'Checked: not OK', c: S.warning, o: 1 }, open: { t: 'To be checked', c: TOKENS.data.neutral, o: 2 }, ok: { t: 'Checked: all OK', c: S.success, o: 3 } }
+export const CHECK_STATE: Record<CheckRow['state'], { t: string; c: string; o: number }> = { gap: { t: 'Started without all checks', c: S.danger, o: 0 }, bad: { t: 'Checked: not OK', c: S.warning, o: 1 }, open: { t: 'To be checked', c: TOKENS.data.neutral, o: 2 }, ok: { t: 'Checked: all OK', c: S.success, o: 3 } }
 const whenText = (r: { list: Checklist }) => (r.list.when === 'before' ? `Before ${tradeLabel(r.list.trade).toLowerCase()} starts` : `When ${tradeLabel(r.list.trade).toLowerCase()} is done`)
 const key = (r: CheckRow) => `${r.list.id}|${r.levelId}`
 
@@ -55,15 +55,15 @@ export function ChecksPage({ p }: { p: Project }) {
     { id: 'building', label: 'Building', width: 130, value: (r) => r.building, sort: (r) => r.order, hidden: p.buildings.length < 2 },
     { id: 'floor', label: 'Floor', width: 140, value: (r) => r.level, sort: (r) => r.order },
     { id: 'list', label: 'Checklist', width: 180, value: (r) => r.list.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.list.name}</Typography> },
-    { id: 'when', label: 'Check it', width: 230, value: whenText },
+    { id: 'state', label: 'Status', width: 210, value: (r) => CHECK_STATE[r.state].t, sort: (r) => CHECK_STATE[r.state].o, render: (r) => <Dot color={CHECK_STATE[r.state].c}>{CHECK_STATE[r.state].t}</Dot> },
     { id: 'done', label: 'Points checked', type: 'number', width: 130, value: (r) => r.done, text: (r) => `${r.done} of ${r.list.items.length}` },
-    { id: 'state', label: 'Status', width: 250, value: (r) => CHECK_STATE[r.state].t, sort: (r) => CHECK_STATE[r.state].o, render: (r) => <Dot color={CHECK_STATE[r.state].c}>{CHECK_STATE[r.state].t}</Dot> },
+    { id: 'left', label: 'Still open', width: 420, value: pointsLeft },
   ]
   return (
     <Stack spacing={1}>
-      <Typography variant="body2">Before a work hides something (plaster covers pipes and wires), a person on site checks a few points. Click a floor to tick them. Red: a walk shows the work went ahead without that check. <InfoTip label="About: work that went ahead unchecked">Found by comparing the checklist with what the walks show. No AI is used yet. Once a vision model is connected, its marks go through the same comparison, so this appears without a person marking the work.</InfoTip></Typography>
-      <DataTable id="checks" title={`Checklists ${p.name}`} cols={cols} rows={rows} rowKey={key} onOpen={(r) => setOpen(key(r))} quick={['building', 'floor', 'list', 'state']} sort={[{ col: 'state', dir: 'asc' }]} offset={340} empty="No floors here."
-        left={gaps ? <Dot color={S.danger}>{gaps} went ahead unchecked</Dot> : undefined} />
+      <Typography variant="body2">Before a work hides something (plaster covers pipes and wires), a person on site checks a few points. Click a floor to tick them. Red: work started, but not all points are OK. <InfoTip label="About: started without all checks">Found by comparing the checklist with what the walks show. No AI is used yet. Once a vision model is connected, its marks go through the same comparison, so this appears without a person marking the work.</InfoTip></Typography>
+      <DataTable id="checks" title={`Checklists ${p.name}`} cols={cols} rows={rows} rowKey={key} onOpen={(r) => setOpen(key(r))} quick={['building', 'list', 'state']} sort={[{ col: 'state', dir: 'asc' }]} offset={340} empty="No floors here."
+        left={gaps ? <Dot color={S.danger}>{gaps} started without all checks</Dot> : undefined} />
       {row && <CheckSheet p={p} row={row} check={docsOf(docs, p.id, 'check').find((c) => c.listId === row.list.id && c.levelId === row.levelId)} onClose={() => setOpen(null)} />}
     </Stack>
   )
@@ -74,7 +74,7 @@ function CheckSheet({ p, row, check, onClose }: { p: Project; row: CheckRow; che
   const { name, canEdit } = useMe()
   return (
     <Sheet open title={`${row.list.name} · ${row.level}`} sub={whenText(row)} onClose={onClose} actions={<><Button onClick={() => { onClose(); openItem(`${p.id}|${row.levelId}|${row.list.trade}`) }}>See the work in pictures</Button><Button variant="contained" onClick={onClose}>Done</Button></>}>
-      {row.why && <Box sx={softBox}><Dot color={S.danger}>{row.why}</Dot></Box>}
+      {row.state === 'gap' && <Box sx={softBox}><Typography variant="body2"><strong>{tradeLabel(row.list.trade)} {row.list.when === 'before' ? 'has already started' : 'is already done'} here</strong> (seen on a walk). Please check the points that are still open or not OK.</Typography></Box>}
       {row.list.items.map((i) => {
         const a = check?.answers[i.id]
         const put = (v: Partial<{ a: Answer; note: string }>) => { const next = { a: v.a ?? a?.a, note: v.note ?? a?.note }; if (next.a) docActions.answer(p.id, row.list.id, row.levelId, i.id, { a: next.a, note: next.note || undefined, by: name }) }

@@ -140,9 +140,11 @@ function villa(): WorkItem[] {
 function tower(p: Project, from: string, step: number, len: number, seenUntil: string, slow: number): WorkItem[] {
   const order: TradeId[] = ['structure', 'brick', 'plumbing', 'electrical', 'plaster', 'tiling', 'painting', 'doors']
   return p.buildings.flatMap((b) => b.levels.flatMap((l, li) => order.map((trade, ti) => {
+    // Tower B of the hotel runs ahead of its plan, so the demo shows both.
+    const lag = b.id === 'hB' ? -Math.round(li * 1.6) - 10 : Math.round(li * slow)
     const plannedStart = addDays(from, li * step + ti * len)
     const plannedEnd = addDays(plannedStart, len)
-    const s0 = addDays(plannedStart, Math.round(li * slow)), s1 = addDays(plannedEnd, Math.round(li * slow) + 4)
+    const s0 = addDays(plannedStart, lag), s1 = addDays(plannedEnd, lag + 4)
     const sightings: Sighting[] = []
     const see = (date: string, stage: Stage) => { if (date <= seenUntil) sightings.push({ id: `${l.id}-${trade}-${stage}`, date, room: WHOLE, stage, by: 'Site reviewer' }) }
     see(addDays(s0, -6), 'none'); see(s0, 'active'); see(s1, 'done')
@@ -363,6 +365,23 @@ const plannedShare = (it: WorkItem, d = today()) => (!it.plannedStart || !it.pla
 export function isBehind(it: WorkItem, d = today()) {
   const st = itemStage(it)
   return (!!it.plannedEnd && it.plannedEnd < d && st !== 'done') || (!!it.plannedStart && it.plannedStart < d && st === 'none')
+}
+/** Further than the plan says today: begun before its start, or done before its finish. */
+export function isAhead(it: WorkItem, d = today()) {
+  const st = itemStage(it)
+  return (!!it.plannedStart && d < it.plannedStart && st !== 'none') || (!!it.plannedEnd && d < it.plannedEnd && st === 'done')
+}
+export interface Mix { ok: number; ahead: number; late: number }
+/** All work as parts of 100: done as planned, done ahead of plan, and what should be done by now but is not. */
+export function workMix(its: WorkItem[], d = today()): Mix {
+  const m = { ok: 0, ahead: 0, late: 0 }
+  for (const i of its) {
+    const n = itemShare(i)
+    m[isAhead(i, d) ? 'ahead' : 'ok'] += n
+    if (isBehind(i, d)) m.late += Math.max(0, plannedShare(i, d) - n)
+  }
+  const k = 100 / (its.length || 1)
+  return { ok: m.ok * k, ahead: m.ahead * k, late: m.late * k }
 }
 export interface Progress { items: WorkItem[]; done: number; planned: number | null; behind: WorkItem[]; now: TradeId[]; asOf?: string }
 export function projectProgress(projectId: string, items = state.items): Progress {

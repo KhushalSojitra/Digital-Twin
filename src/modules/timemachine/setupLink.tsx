@@ -8,8 +8,8 @@ import { useMe } from './pageParts'
  * Rule (Khushal, 24 Dec): Time Machine is for watching a site and getting its data. Everything that is set up once
  * (floors, dates, checklists, planned walks, cameras, contractors, reports, settings) is in Time Machine Setup.
  */
-export type PTab = 'overview' | 'walks' | 'plan' | 'dates' | 'lists' | 'cameras' | 'contractors' | 'report' | 'papers' | 'team'
-export const PTABS: PTab[] = ['overview', 'walks', 'plan', 'dates', 'lists', 'cameras', 'contractors', 'report', 'papers', 'team']
+export type PTab = 'overview' | 'walks' | 'plan' | 'dates' | 'lists' | 'cameras' | 'report' | 'papers' | 'team'
+export const PTABS: PTab[] = ['overview', 'walks', 'plan', 'dates', 'lists', 'cameras', 'report', 'papers', 'team']
 
 /** Opens a page of a site in Time Machine Setup. */
 export function useOpenSetup() {

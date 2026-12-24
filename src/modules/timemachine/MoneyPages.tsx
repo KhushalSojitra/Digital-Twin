@@ -32,38 +32,36 @@ function given(p: Project, its: { levelId: string; trade: string }[]) {
   const name = ({ b, l }: (typeof levels)[number]) => (p.buildings.length > 1 ? `${b.name} ${l.name}` : l.name)
   return [...new Set(its.map((i) => i.trade))].map((trade) => { const on = new Set(its.filter((i) => i.trade === trade).map((i) => i.levelId)), names = levels.filter((x) => on.has(x.l.id)).map(name); return { trade, names, t: `${tradeLabel(trade)}: ${names.length === levels.length && names.length > 1 ? 'all floors' : names.length > 3 ? `${names.length} floors` : names.join(', ')}` } })
 }
-/** Setup: company and contact details. Time Machine: how each one is doing. */
-export function ContractorsPage({ p, setup }: { p: Project; setup?: boolean }) {
-  const { canEdit } = useMe()
+/** Time Machine: how each contractor is doing. They are set up with the work list (WorkSetup). */
+export function ContractorsPage({ p }: { p: Project }) {
   const docs = useDocs(), w = useWork()
   const all = useMemo(() => contractorsOf(p, docs, w.items), [p, docs, w])
   const [open, setOpen] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
   const rows = all.map((c) => ({ ...c, done: c.its.length ? Math.round((c.its.reduce((n, i) => n + itemShare(i), 0) / c.its.length) * 100) : null, now: c.its.filter((i) => itemStage(i) === 'active').length, late: c.its.filter((i) => ['late', 'over'].includes(pace(i).kind)).length }))
   type Row = (typeof rows)[number]
-  const cols = ([
+  const cols: Col<Row>[] = [
     { id: 'name', label: 'Contractor', width: 200, value: (r) => r.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.name}</Typography> },
-    setup ? { id: 'works', label: 'Works given', width: 420, value: (r) => given(p, r.its).map((g) => g.t).join(' · ') } : { id: 'works', label: 'Works', type: 'number', width: 80, value: (r) => r.its.length },
+    { id: 'works', label: 'Works', type: 'number', width: 80, value: (r) => r.its.length },
     { id: 'done', label: 'Done %', type: 'number', width: 90, value: (r) => r.done, text: (r) => (r.done === null ? '' : `${r.done}%`) },
     { id: 'now', label: 'In progress', type: 'number', width: 100, value: (r) => r.now, text: (r) => (r.now ? String(r.now) : '') },
     { id: 'late', label: 'Late', type: 'number', width: 90, value: (r) => r.late, text: (r) => (r.late ? String(r.late) : ''), render: (r) => (r.late ? <Dot color={S.danger}>{r.late}</Dot> : '—') },
     { id: 'person', label: 'Contact person', width: 160, value: (r) => r.doc?.person ?? '' },
     { id: 'phone', label: 'Phone', width: 150, value: (r) => r.doc?.phone ?? '' },
     { id: 'email', label: 'Email', width: 220, value: (r) => r.doc?.email ?? '' },
-  ] as Col<Row>[]).filter((c) => !setup || !['done', 'now', 'late'].includes(c.id))
+  ]
   const row = all.find((c) => c.name === open)
-  const add = setup && canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setAdding(true)}>Contractor</Button>
   return (
     <>
-      {all.length ? <DataTable id="contractors" title={`Contractors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.name} onOpen={(r) => setOpen(r.name)} sort={[setup ? { col: 'name', dir: 'asc' } : { col: 'late', dir: 'desc' }]} offset={355} empty="" right={add} />
-        : <EmptyPage icon={<EngineeringOutlinedIcon />} title="No contractors yet" text={setup ? 'Add a contractor and choose the works and floors given to them.' : 'The works and delays of each contractor are shown here.'} action={setup ? add : <SetupButton site={p.id} page="contractors" label="Add contractors in Setup" main />} />}
-      {(row || adding) && <ContractorSheet setup={setup} p={p} c={row} onClose={() => { setOpen(null); setAdding(false) }} />}
+      {all.length ? <DataTable id="contractors" title={`Contractors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.name} onOpen={(r) => setOpen(r.name)} sort={[{ col: 'late', dir: 'desc' }]} offset={355} empty="" />
+        : <EmptyPage icon={<EngineeringOutlinedIcon />} title="No contractors yet" text="The works and delays of each contractor are shown here." action={<SetupButton site={p.id} page="dates" label="Add contractors in Setup" main />} />}
+      {row && <ContractorSheet p={p} c={row} onClose={() => setOpen(null)} />}
     </>
   )
 }
-function ContractorSheet({ setup, p, c, onClose }: { setup?: boolean; p: Project; c?: ReturnType<typeof contractorsOf>[number]; onClose: () => void }) {
+export function ContractorSheet({ setup, p, c, onClose, onSaved }: { onSaved?: (name: string | null) => void; setup?: boolean; p: Project; c?: ReturnType<typeof contractorsOf>[number]; onClose: () => void }) {
   const { canEdit } = useMe()
-  const taken = contractorsOf(p, useDocs(), useWork().items).map((x) => x.name.toLowerCase())
+  const docs = useDocs()
+  const taken = contractorsOf(p, docs, useWork().items).map((x) => x.name.toLowerCase()).filter((x) => x !== c?.name.toLowerCase())
   const [name, setName] = useState(c?.name ?? ''), [person, setPerson] = useState(c?.doc?.person ?? ''), [phone, setPhone] = useState(c?.doc?.phone ?? ''), [email, setEmail] = useState(c?.doc?.email ?? '')
   const w = useWork()
   const key = (i: { levelId: string; trade: string }) => `${i.levelId}|${i.trade}`
@@ -77,18 +75,21 @@ function ContractorSheet({ setup, p, c, onClose }: { setup?: boolean; p: Project
   const save = () => {
     docActions.put({ kind: 'contractor', id: c?.doc?.id ?? newId('con'), siteId: p.id, name: name.trim(), person: person.trim(), phone: phone.trim(), email: email.trim() })
     const old = c?.its ?? []
-    const changes = [...works.filter((x) => !old.some((y) => key(y) === key(x))).map((x) => ({ ...x, patch: { contractor: name.trim() } })), ...old.filter((x) => !works.some((y) => key(y) === key(x))).map((x) => ({ levelId: x.levelId, trade: x.trade, patch: { contractor: '' } }))]
+    const renamed = !!c && c.name !== name.trim()
+    if (renamed) for (const b of docsOf(docs, p.id, 'bill')) if (b.contractor.toLowerCase() === c.name.toLowerCase()) docActions.put({ ...b, contractor: name.trim() })
+    const changes = [...works.filter((x) => renamed || !old.some((y) => key(y) === key(x))).map((x) => ({ ...x, patch: { contractor: name.trim() } })), ...old.filter((x) => !works.some((y) => key(y) === key(x))).map((x) => ({ levelId: x.levelId, trade: x.trade, patch: { contractor: '' } }))]
     if (changes.length) workActions.setMany(p, changes)
+    onSaved?.(name.trim())
     onClose()
   }
-  const twin = !c && taken.includes(name.trim().toLowerCase())
+  const twin = taken.includes(name.trim().toLowerCase())
   return (
     <Sheet open wide={setup || !!c?.its.length} title={c?.name ?? 'New contractor'} sub={p.name} onClose={onClose} actions={<>
-      {setup && c && !c.its.length && c.doc && canEdit && <Button color="error" sx={{ mr: 'auto' }} onClick={() => { docActions.remove(c.doc!.id); onClose() }}>Delete</Button>}
+      {setup && c && !c.its.length && c.doc && canEdit && <Button color="error" sx={{ mr: 'auto' }} onClick={() => { docActions.remove(c.doc!.id); onSaved?.(null); onClose() }}>Delete</Button>}
       {!setup && <Button variant="contained" onClick={onClose}>Close</Button>}
       {setup && <Button variant="contained" disabled={!canEdit || !name.trim() || twin || kinds.length > 0} onClick={save}>Save</Button>}</>}>
       <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-        {!c && <TextField size="small" label="Company" value={name} error={twin} helperText={twin ? 'Already in the list' : undefined} onChange={(e) => setName(e.target.value)} />}
+        {setup && <TextField size="small" label="Company" value={name} error={twin} helperText={twin ? 'Already in the list' : undefined} onChange={(e) => setName(e.target.value)} />}
         {!setup && <Typography variant="body2" sx={{ flex: 1 }}>{[c?.doc?.person, c?.doc?.phone, c?.doc?.email].filter(Boolean).join(' · ') || 'No contact details yet'}</Typography>}
         {setup && <><TextField size="small" label="Contact person" value={person} onChange={(e) => setPerson(e.target.value)} />
         <TextField size="small" label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />

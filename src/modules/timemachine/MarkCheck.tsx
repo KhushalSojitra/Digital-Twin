@@ -25,7 +25,7 @@ export function MarkCheck({ items, max = 50 }: { items: WorkItem[]; max?: number
     <Stack spacing={1}>
       {list.slice(0, max).map((x) => <Row key={x.s.id} {...x} canEdit={canEdit} onOpen={() => setOpen(x.s.id)} onYes={() => yes(x)} onNo={() => no(x)} />)}
       {now && (
-        <Sheet open wide title={asks(now.it, now.s)} sub="Suggested by AI. Turn the 360 picture and compare with the drawing before you decide." onClose={() => setOpen(null)} actions={<>
+        <Sheet open wide title={asks(now.it, now.s)} sub="Suggested by AI. The 360 picture has the whole room: drag it to see every wall." onClose={() => setOpen(null)} actions={<>
           <Button startIcon={<CloseRoundedIcon />} disabled={!canEdit} onClick={() => no(now)}>No, remove it</Button>
           <Button variant="contained" startIcon={<CheckRoundedIcon />} disabled={!canEdit} onClick={() => yes(now)}>Yes, count it</Button></>}>
           <EvidencePane key={now.s.id} it={now.it} focus={now.s} />

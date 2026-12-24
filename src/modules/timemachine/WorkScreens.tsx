@@ -19,7 +19,7 @@ import InfoTip from '../tickets/InfoTip'
 import { askConfirm } from '../../components/AskDialog'
 import { IconBtn } from './tmWizard'
 import { TmCard } from './tmUi'
-import { BuildingIcon, Signature } from './projectLook'
+import { BuildingIcon, BuildingLegend, Signature } from './projectLook'
 import { allLevels, drawingsUnder, PHASES, projectDrawingIds, useProjects, type Project } from './projectData'
 import { DataTable, type Col } from './DataTable'
 import { Dot } from './WalksTable'
@@ -33,8 +33,8 @@ import TableRowsRoundedIcon from '@mui/icons-material/TableRowsRounded'
 import { closeItem, goTo, openItem, useNav } from './workNav'
 import { fingerprint, saveProof } from './proofFile'
 import {
-  counted, finding, fmtDay, isBehind, itemPlace, itemShare, itemStage, levelProgress, longestGap, pace, projectProgress, STAGE_LABEL, today, tradeLabel, tradesOf, settingsOf,
-  useWork, VERDICT_LABEL, workActions, type Claim, type Stage, type Verdict, type WorkItem,
+  counted, finding, fmtDay, isAhead, isBehind, itemPlace, itemShare, itemStage, levelProgress, longestGap, pace, projectProgress, STAGE_LABEL, today, tradeLabel, tradesOf, settingsOf,
+  useWork, workMix, VERDICT_LABEL, workActions, type Claim, type Stage, type Verdict, type WorkItem,
 } from './workData'
 
 const S = TOKENS.status
@@ -71,12 +71,13 @@ export function SitesHome() {
     const ids = new Set(projectDrawingIds(p))
     return { p, pr: projectProgress(p.id, w.items), walks: walks.filter((x) => x.status === 'published' && ids.has(x.drawingId)).length, tickets: tickets.filter((t) => t.walk && ids.has(t.walk.drawingId) && !isCompleted(t)).length }
   }).sort((a, b) => b.pr.behind.length - a.pr.behind.length)
-  const open = (p: Project) => goTo({ tab: 'progress', project: p.id })
+  const open = (p: Project) => goTo({ tab: 'progress', project: p.id }) // its phase decides the first page
   return (
     <Stack spacing={2}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <Typography variant="h6">{rows.length} site{rows.length === 1 ? '' : 's'}</Typography>
         <InfoTip label="About: progress">Each trade on each level counts the same. A room counts half when work is in progress and full when it is seen done on a walk. The thin mark is where the plan says the work should be today. This measures work seen, not money spent.</InfoTip>
+        {view === 'cards' && <Box sx={{ pl: 1 }}><BuildingLegend /></Box>}
         <Box sx={{ flex: 1 }} />
         <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && setView(v)} aria-label="Show sites as">
           <ToggleButton value="cards" aria-label="Cards"><Tooltip title="Cards"><GridViewRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
@@ -101,7 +102,7 @@ export function SitesHome() {
               {pr.items.length ? (
                 <>
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75 }}>
-                    <BuildingIcon done={pr.done} house={p.type === 'Villa'} />
+                    <BuildingIcon mix={workMix(pr.items)} house={p.type === 'Villa'} size={48} />
                     <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: TOKENS.size.title1, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
                     <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>done</Typography>
                     {pr.behind.length > 0 ? <Tag color={S.warning}>{`${pr.behind.length} job${pr.behind.length === 1 ? '' : 's'} behind plan`}</Tag> : pr.planned !== null && pr.done > 0 && pr.done < 100 ? <Tag color={S.success}>On plan</Tag> : null}
@@ -135,7 +136,7 @@ const SITE_COLS: Col<SiteRow>[] = [
 ]
 
 const FLOOR_TEXT: Record<Stage, string> = { done: 'Completed', active: 'In progress', none: 'Not started' }
-type Only = Stage | 'late' | null
+type Only = Stage | 'late' | 'ahead' | null
 /** Everything about the work on one page: buildings on top, floors down, kinds of work across. A cell opens its pictures. */
 function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
   const { walks } = useWalks()
@@ -149,13 +150,13 @@ function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
   type Row = (typeof rows)[number]
   const tracked = rows.filter((r) => r.its.length), missing = rows.length - tracked.length
   const inB = tracked.filter((r) => !building || r.b.id === building)
-  const pick = (r: Row, k: Only) => (k === null ? true : k === 'late' ? r.behind > 0 : r.stage === k)
+  const pick = (r: Row, k: Only) => (k === null ? true : k === 'late' ? r.behind > 0 : k === 'ahead' ? r.its.some((i) => isAhead(i)) : r.stage === k)
   const doneOf = (rs: Row[]) => { const its = rs.flatMap((r) => r.its); const n = its.reduce((k, i) => k + itemShare(i), 0) / (its.length || 1); return its.every((i) => itemStage(i) === 'done') ? 100 : Math.min(99, Math.round(n * 100)) }
   const cell = (it: WorkItem, label: string, floor: string) => {
-    const st = itemStage(it), share = Math.round(itemShare(it) * 100), late = isBehind(it), c = late ? S.warning : STAGE_COLOR[st], n = pace(it).days
-    const text = st === 'done' ? 'Done' : late ? (st === 'none' ? `${n} d late` : `${share}% · ${n} d`) : st === 'none' ? '—' : `${share}%`
+    const st = itemStage(it), share = Math.round(itemShare(it) * 100), late = isBehind(it), early = isAhead(it), c = late ? S.warning : early ? TOKENS.data.ahead : STAGE_COLOR[st], n = pace(it).days
+    const text = early ? (st === 'done' ? 'Done early' : `${share}% early`) : st === 'done' ? 'Done' : late ? (st === 'none' ? `${n} d late` : `${share}% · ${n} d`) : st === 'none' ? '—' : `${share}%`
     return (
-      <Tooltip title={`${label}, ${floor}: ${STAGE_LABEL[st].toLowerCase()}${late ? `, ${n} days behind plan` : ''}${it.plannedStart ? ` · planned ${fmtDay(it.plannedStart)} to ${fmtDay(it.plannedEnd)}` : ''}${it.contractor ? ` · ${it.contractor}` : ''}. Click for pictures`}>
+      <Tooltip title={`${label}, ${floor}: ${STAGE_LABEL[st].toLowerCase()}${late ? `, ${n} days behind plan` : early ? ', ahead of plan' : ''}${it.plannedStart ? ` · planned ${fmtDay(it.plannedStart)} to ${fmtDay(it.plannedEnd)}` : ''}${it.contractor ? ` · ${it.contractor}` : ''}. Click for pictures`}>
         <Box component="button" aria-label={`${label}, ${floor}: ${text === '—' ? 'not started' : text}`} onClick={(e) => { e.stopPropagation(); openItem(it.id) }}
           sx={(th) => ({ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', width: '100%', height: 28, px: 0.75, borderRadius: `${TOKENS.radius.sm}px`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: st === 'none' && !late ? 'text.secondary' : readable(c, th.palette.mode), background: `linear-gradient(90deg, ${alpha(c, 0.3)} ${share}%, ${alpha(c, st === 'none' && !late ? 0.05 : 0.1)} ${share}%)`, '&:hover, &:focus-visible': { outline: `2px solid ${alpha(c, 0.6)}`, outlineOffset: -2 } })}>{text}</Box>
       </Tooltip>
@@ -175,7 +176,7 @@ function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
     { id: 'planned', label: 'Planned finish', type: 'date', width: 130, value: (r) => r.plannedEnd ?? '', text: (r) => (r.plannedEnd ? fmtDay(r.plannedEnd) : ''), hidden: true },
     { id: 'seen', label: 'Last seen', type: 'date', width: 120, value: (r) => r.asOf ?? '', text: (r) => (r.asOf ? fmtDay(r.asOf) : 'Never'), hidden: true },
   ]
-  const FILTERS: { k: Only; t: string; c?: string }[] = [{ k: null, t: 'All' }, { k: 'done', t: FLOOR_TEXT.done, c: S.success }, { k: 'active', t: FLOOR_TEXT.active, c: S.info }, { k: 'none', t: FLOOR_TEXT.none, c: TOKENS.data.neutral }, { k: 'late', t: 'Behind plan', c: S.warning }]
+  const FILTERS: { k: Only; t: string; c?: string }[] = [{ k: null, t: 'All' }, { k: 'done', t: FLOOR_TEXT.done, c: S.success }, { k: 'active', t: FLOOR_TEXT.active, c: S.info }, { k: 'none', t: FLOOR_TEXT.none, c: TOKENS.data.neutral }, { k: 'late', t: 'Late', c: S.warning }, { k: 'ahead', t: 'Ahead', c: TOKENS.data.ahead }]
   return (
     <Stack spacing={1.5}>
       {p.buildings.length > 1 && (
@@ -186,7 +187,7 @@ function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
             return (
               <Tooltip key={b.id} title={on ? 'Show all buildings' : `Show only ${b.name}`}>
                 <Stack component="button" direction="row" spacing={1} aria-pressed={on} onClick={() => setBuilding(on ? null : b.id)} sx={(t) => ({ all: 'unset', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer', px: 1.25, py: 0.75, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), outline: on ? 2 : 0, outlineStyle: 'solid', outlineColor: 'primary.main', '&:focus-visible': { outline: 2, outlineColor: 'primary.main' } })}>
-                  <BuildingIcon quiet done={n} house={b.outside} size={32} /><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{b.name}</Typography><Typography variant="body2">{n}%</Typography>
+                  <BuildingIcon quiet mix={workMix(mine.flatMap((r) => r.its))} house={b.outside} size={36} /><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{b.name}</Typography><Typography variant="body2">{n}%</Typography>
                 </Stack>
               </Tooltip>
             )
@@ -196,7 +197,7 @@ function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
       <DataTable id="progress" title={`Progress ${p.name}`} cols={cols} rows={inB.filter((r) => pick(r, only))} rowKey={(r) => r.l.id} sort={[{ col: 'floor', dir: 'desc' }]} group={p.buildings.length > 1 ? ['building'] : []} offset={p.buildings.length > 1 ? 425 : 370} empty="No floors here."
         actionsWidth={52} actions={!rows.some((r) => r.walk) ? undefined : (r) => (r.walk ? <IconBtn label={`Walk through ${r.l.name}, ${fmtDay(r.walk.at)}`} onClick={() => goTo({ tab: 'walkthrough', project: p.id, walk: { id: r.walk!.id } })}><DirectionsWalkRoundedIcon /></IconBtn> : null)}
         left={FILTERS.map((f) => <Chip key={f.k ?? 'all'} label={`${f.t} · ${inB.filter((r) => pick(r, f.k)).length}`} icon={f.c ? <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: f.c, ml: '10px !important' }} /> : undefined} aria-pressed={only === f.k} onClick={() => setOnly(only === f.k ? null : f.k)} color={only === f.k ? 'primary' : 'default'} variant={only === f.k ? 'filled' : 'outlined'} />)}
-        right={<InfoTip label="About: progress">Each kind of work on a floor counts the same: in progress is half, seen done is full. A cell shows how far that work is, and in orange how many days it is behind plan. Click a cell for its pictures beside the drawing. More columns are under the column icon.</InfoTip>} />
+        right={<InfoTip label="About: progress">Each kind of work on a floor counts the same: in progress is half, seen done is full. A cell shows how far that work is, in orange how many days it is late, and in violet that it is ahead of plan. Click a cell for its pictures beside the drawing. More columns are under the column icon.</InfoTip>} />
       {missing > 0 && (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Typography variant="body2" color="textSecondary">{missing === 1 ? '1 floor has no work listed yet.' : `${missing} floors have no work listed yet.`}</Typography>
@@ -220,7 +221,7 @@ export function SiteWork({ p, view }: { p: Project; view: 'work' | 'photos' }) {
   return (
     <Stack spacing={1.5}>
       <Stack direction="row" spacing={2} sx={(t) => ({ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 2, py: 1, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode) })}>
-        <BuildingIcon done={pr.done} house={p.type === 'Villa'} size={44} />
+        <BuildingIcon mix={workMix(pr.items)} house={p.type === 'Villa'} size={48} />
         <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: 36, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
         <Box sx={{ flex: 1, minWidth: 220 }}><ProgressBar done={pr.done} planned={pr.planned} h={12} /></Box>
         <Typography variant="body2" color="textSecondary">{[pr.planned !== null && `Plan today: ${pr.planned}%`, pr.asOf && `Last seen ${fmtDay(pr.asOf)}`, mode === 'ai' && 'AI marks count'].filter(Boolean).join(' · ')}</Typography>

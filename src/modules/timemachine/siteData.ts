@@ -110,7 +110,7 @@ export function dueWalks(p: Project, docs: Doc[], walks: Walk[], back = 14): Due
 export const person = (username: string): User | undefined => DIRECTORY.find((u) => u.username === username)
 
 /* ---------------------------------------------------------------- checklists */
-export interface CheckRow { list: Checklist; levelId: string; building: string; level: string; order: number; done: number; bad: number; state: 'ok' | 'open' | 'bad' | 'gap'; /** Why it is a gap. */ why?: string }
+export interface CheckRow { list: Checklist; levelId: string; building: string; level: string; order: number; done: number; bad: number; state: 'ok' | 'open' | 'bad' | 'gap'; /** Points nobody answered, and points answered Not OK. */ wait: string[]; wrong: string[] }
 /**
  * One row per checklist and floor. A gap is work seen on a walk although its checklist is not finished: found by comparing the
  * two records. The same comparison will take AI marks once a model is connected.
@@ -126,11 +126,13 @@ export function checkRows(p: Project, docs: Doc[], items: WorkItem[]): CheckRow[
     const it = work.get(`${lv.id}|${l.trade}`), stage = it ? itemStage(it) : 'none'
     const begun = l.when === 'before' ? stage !== 'none' : stage === 'done'
     const full = done === l.items.length && !bad
-    return { list: l, levelId: lv.id, building: b.name, level: lv.name, order, done, bad, state: full ? 'ok' : begun ? 'gap' : bad ? 'bad' : 'open', why: !full && begun ? (l.when === 'before' ? 'A walk shows this work started before the points below were checked' : 'A walk shows this work done, but the points below are not checked') : undefined }
+    return { list: l, levelId: lv.id, building: b.name, level: lv.name, order, done, bad, state: full ? 'ok' : begun ? 'gap' : bad ? 'bad' : 'open', wait: l.items.filter((i) => !a[i.id]).map((i) => i.text), wrong: l.items.filter((i) => a[i.id]?.a === 'no').map((i) => i.text) }
   }))
 }
 
 /* ---------------------------------------------------------------- contractors */
+/** "Not OK: … · Not checked: …" */
+export const pointsLeft = (r: CheckRow) => [r.wrong.length && `Not OK: ${r.wrong.join(', ')}`, r.wait.length && `Not checked: ${r.wait.join(', ')}`].filter(Boolean).join(' · ')
 /** Everyone named on a work of the site or added by hand, with their contact and works. */
 export function contractorsOf(p: Project, docs: Doc[], items: WorkItem[]) {
   const by = new Map<string, { name: string; doc?: Contractor; its: WorkItem[] }>()

@@ -10,7 +10,7 @@
  * are hidden, wait for a person, or count by themselves (Khushal, 23 Dec). No language model decides anything here.
  */
 import { useSyncExternalStore } from 'react'
-import { allLevels, currentVersion, getProjects, type Project } from './projectData'
+import { allLevels, currentVersion, floorsOf, getProjects, leafSections, PATH, type Project } from './projectData'
 import { getWalkState, roomAt, walkPath } from './walkData'
 import { addSource, isShared, touched, type Rec } from './shared'
 
@@ -227,7 +227,9 @@ function roomsOf(levelId: string, p: Project) {
   const l = allLevels(p).find((x) => x.l.id === levelId)?.l
   const v = l && currentVersion(l)
   const names = getWalkState().drawings.find((d) => d.id === v?.drawingId)?.rooms?.filter((r) => !r.outdoor).map((r) => r.name)
-  return names?.length ? names : [WHOLE]
+  if (names?.length) return names
+  const parts = leafSections(p, levelId)
+  return parts.length ? parts : [WHOLE]
 }
 const blank = (p: Project, levelId: string, trade: TradeId): WorkItem => ({ id: `${p.id}|${levelId}|${trade}`, projectId: p.id, levelId, trade, contractor: '', rooms: roomsOf(levelId, p), sightings: [] })
 
@@ -254,7 +256,7 @@ export const workActions = {
   mark(p: Project, levelId: string, trade: TradeId, s: Omit<Sighting, 'id'>) {
     const id = `${p.id}|${levelId}|${trade}`
     const old = state.items.find((i) => i.id === id) ?? blank(p, levelId, trade)
-    const rooms = old.rooms.includes(s.room) || s.room === WHOLE ? old.rooms : [...old.rooms, s.room] // "Whole level" stays: one room seen done never makes the level done
+    const rooms = old.rooms.includes(s.room) || s.room === WHOLE || old.rooms.some((r) => r.startsWith(s.room + PATH)) ? old.rooms : [...old.rooms, s.room] // "Whole level" stays: one room seen done never makes the level done
     const next = { ...old, rooms, sightings: [...old.sightings, { ...s, id: uid('s') }] }
     emit({ ...state, items: [...state.items.filter((i) => i.id !== id), next] })
     return id
@@ -264,6 +266,16 @@ export const workActions = {
   addClaim(c: Omit<Claim, 'id'>) { const id = uid('c'); emit({ ...state, claims: [{ ...c, id }, ...state.claims] }); return id },
   updateClaim(id: string, patch: Partial<Claim>) { emit({ ...state, claims: state.claims.map((c) => (c.id === id ? { ...c, ...patch } : c)) }) },
   removeClaim(id: string) { emit({ ...state, claims: state.claims.filter((c) => c.id !== id) }) },
+  /** After the sections of a floor changed: its work is followed over the sections it now has. Floors with drawn rooms keep their rooms. */
+  fitSections(p: Project, floorId: string, before: string[]) {
+    const now = leafSections(p, floorId), known = new Set([WHOLE, ...before])
+    emit({ ...state, items: state.items.map((i) => (i.projectId === p.id && i.levelId === floorId && i.rooms.every((r) => known.has(r)) ? { ...i, rooms: now.length ? now : [WHOLE] } : i)) })
+  },
+  /** A renamed section keeps its marks. */
+  renameSection(projectId: string, floorId: string, from: string, to: string) {
+    const f = (r: string) => (r === from ? to : r.startsWith(from + PATH) ? to + r.slice(from.length) : r)
+    emit({ ...state, items: state.items.map((i) => (i.projectId === projectId && i.levelId === floorId ? { ...i, rooms: i.rooms.map(f), sightings: i.sightings.map((s) => ({ ...s, room: f(s.room) })) } : i)) })
+  },
   removeWalkMarks(walkId: string) { emit({ ...state, items: state.items.map((i) => (i.sightings.some((s) => s.walkId === walkId) ? { ...i, sightings: i.sightings.filter((s) => s.walkId !== walkId) } : i)) }) },
   reset() { settings = {}; if (!isShared()) try { localStorage.removeItem(SETTINGS_KEY) } catch { /* nothing kept */ } emit(seed()) },
   /** Dates and contractors of many works at once (Excel, or a whole column). Makes the work when it is not followed yet. */
@@ -279,7 +291,8 @@ export const workActions = {
 const inReview = (s: Sighting) => !!s.walkId && getWalkState().walks.some((w) => w.id === s.walkId && w.status !== 'published')
 /** Sightings that count under the site's setting, oldest first. An AI mark counts by itself only when the site chose that. */
 export const counted = (it: WorkItem) => it.sightings.filter((s) => (!s.suggested || settingsOf(it.projectId).mode === 'ai') && !inReview(s)).sort((a, b) => a.date.localeCompare(b.date))
-const inRoom = (s: Sighting, room: string) => s.room === room || s.room === WHOLE
+/** A mark on a whole floor or section covers everything inside it. */
+const inRoom = (s: Sighting, room: string) => s.room === room || s.room === WHOLE || room.startsWith(s.room + PATH)
 /** Everything seen of one room, oldest first. */
 export const roomSightings = (it: WorkItem, room: string) => counted(it).filter((s) => inRoom(s, room))
 export function roomState(it: WorkItem, room: string): { stage: Stage; seen?: Sighting } {
@@ -362,7 +375,7 @@ export function projectProgress(projectId: string, items = state.items): Progres
 }
 /** One level: how far all its tracked work is, and what is left. */
 export function levelProgress(p: Project, items: WorkItem[]) {
-  return p.buildings.flatMap((b) => [...b.levels].reverse().map((l) => {
+  return p.buildings.flatMap((b) => [...floorsOf(b)].reverse().map((l) => {
     const its = tradesOf(p.id).flatMap((t) => items.filter((i) => i.levelId === l.id && i.trade === t.id))
     const left = its.filter((i) => itemStage(i) !== 'done')
     const share = its.length ? its.reduce((n, i) => n + itemShare(i), 0) / its.length : 0

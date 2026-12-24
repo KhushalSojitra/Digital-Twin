@@ -11,7 +11,7 @@ import { TOKENS, readable } from '../../theme/graphite'
 import { DataTable, type Col } from './DataTable'
 import { canPoll, checkResults, loadResultFile, reloadResult } from './localUi'
 import { MoreMenu } from './MoreMenu'
-import type { Project } from './projectData'
+import { allPlaces, type Project } from './projectData'
 import { IconBtn } from './tmWizard'
 import { cameraName, dateLook, pictureAt, fmtAt, fmtSec, stepOf, useWalks, walkActions, walkPath, type Walk, type WalkDrawing, type WalkStatus } from './walkData'
 import { tradeLabel, useWork, workActions } from './workData'
@@ -49,7 +49,7 @@ function WalkPreview({ w }: { w: Walk }) {
     : <Box sx={{ width: 50, height: 31, borderRadius: '4px', bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'text.secondary', '& svg': { fontSize: 18 } }}><DirectionsWalkRoundedIcon /></Box>
 }
 
-interface Row { w: Walk; building: string; floor: string; order: number; version?: number; camera: string; seconds: number; unsure: number; tickets: number; work: string }
+interface Row { w: Walk; building: string; floor: string; bi: number; order: number; version?: number; camera: string; seconds: number; unsure: number; tickets: number; work: string }
 
 /** Every walk of a site in one list. In Setup with its status and Review; in Time Machine only the published ones. */
 export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right }: { p: Project; drawings: WalkDrawing[]; walks: Walk[]; onReview?: (id: string) => void; onOpen: (w: Walk) => void; offset?: number; right?: ReactNode }) {
@@ -57,7 +57,7 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
   const { tickets } = useTickets()
   const work = useWork()
   const rows = useMemo(() => {
-    const place = new Map(p.buildings.flatMap((b, bi) => b.levels.flatMap((l, li) => l.versions.map((v) => [v.drawingId, { b: b.name, l: l.name, order: bi * 1000 + li, v: l.versions.length > 1 ? v.version : undefined }] as const))))
+    const place = new Map(allPlaces(p).flatMap(({ b, l }, li) => l.versions.map((v) => [v.drawingId, { b: b.name, bi: p.buildings.indexOf(b), l: l.name, order: li, v: l.versions.length > 1 ? v.version : undefined }] as const)))
     const count = new Map<string, number>()
     for (const t of tickets) if (t.walk) count.set(t.walk.walkId, (count.get(t.walk.walkId) ?? 0) + 1)
     const seen = new Map<string, Set<string>>()
@@ -68,7 +68,7 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
       const busy = w.status === 'queued' || w.status === 'processing'
       const path = busy ? [] : walkPath(w)
       return {
-        w, building: at?.b ?? 'Not placed', floor: at?.l ?? drawings.find((d) => d.id === w.drawingId)?.name ?? 'Not placed', order: at?.order ?? 1e9, version: at?.v,
+        w, building: at?.b ?? 'Not placed', floor: at?.l ?? drawings.find((d) => d.id === w.drawingId)?.name ?? 'Not placed', bi: at?.bi ?? 1e9, order: at?.order ?? 1e9, version: at?.v,
         camera: cameraName(camera.get(w.files[0]) ?? ''), seconds: path.at(-1)?.t ?? 0, unsure: path.filter((q) => q.conf < 0.6).length, tickets: count.get(w.id) ?? 0, work: [...(seen.get(w.id) ?? [])].join(', '),
       }
     })
@@ -81,8 +81,8 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
       : <Dot color={status(r).color}>{status(r).label}</Dot>) }] : []),
     { id: 'photo', label: 'Picture', width: 76, visual: true, value: () => '', render: (r) => <WalkPreview w={r.w} /> },
     { id: 'date', label: 'Date', type: 'date', width: 185, value: (r) => r.w.at, text: (r) => fmtAt(r.w.at) },
-    { id: 'building', label: 'Building', width: 140, value: (r) => r.building, sort: (r) => Math.floor(r.order / 1000), hidden: p.buildings.length < 2 },
-    { id: 'floor', label: 'Floor', width: 150, value: (r) => r.floor, sort: (r) => r.order },
+    { id: 'building', label: 'Building', width: 140, value: (r) => r.building, sort: (r) => r.bi, hidden: p.buildings.length < 2 },
+    { id: 'floor', label: 'Floor', width: 190, value: (r) => r.floor, sort: (r) => r.order },
     { id: 'version', label: 'Drawing', width: 90, value: (r) => (r.version ? `v${r.version}` : ''), hidden: !rows.some((r) => r.version) },
     { id: 'camera', label: 'Camera', width: 150, value: (r) => r.camera },
     { id: 'length', label: 'Length', type: 'number', width: 85, value: (r) => r.seconds, text: (r) => (r.seconds ? fmtSec(r.seconds) : '') },

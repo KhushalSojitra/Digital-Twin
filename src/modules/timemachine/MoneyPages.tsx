@@ -17,6 +17,7 @@ import { BILL_LABEL, billLines, contractorsOf, docActions, docsOf, newId, unchec
 import { IconBtn } from './tmWizard'
 import { Dot } from './WalksTable'
 import { fmtDay, itemPlace, itemShare, itemStage, pace, today, tradeLabel, useWork, workActions, type WorkItem } from './workData'
+import { SetupButton } from './setupLink'
 import { goTo, openItem, useNav } from './workNav'
 import { PACE_COLOR, paceText } from './PlanPages'
 
@@ -25,7 +26,8 @@ export const BILL_COLOR: Record<BillState, string> = { open: TOKENS.data.neutral
 const workName = (i: WorkItem) => `${tradeLabel(i.trade)} · ${itemPlace(i).level}`
 
 /* ================================================================ contractors */
-export function ContractorsPage({ p }: { p: Project }) {
+/** Setup: company and contact details. Time Machine: how each one is doing. */
+export function ContractorsPage({ p, setup }: { p: Project; setup?: boolean }) {
   const { canEdit } = useMe()
   const docs = useDocs(), w = useWork()
   const all = useMemo(() => contractorsOf(p, docs, w.items), [p, docs, w])
@@ -34,7 +36,7 @@ export function ContractorsPage({ p }: { p: Project }) {
   const [adding, setAdding] = useState(false)
   const rows = all.map((c) => ({ ...c, done: c.its.length ? Math.round((c.its.reduce((n, i) => n + itemShare(i), 0) / c.its.length) * 100) : null, now: c.its.filter((i) => itemStage(i) === 'active').length, late: c.its.filter((i) => ['late', 'over'].includes(pace(i).kind)).length, bills: bills.filter((b) => b.contractor.toLowerCase() === c.name.toLowerCase() && b.decision === 'open').length }))
   type Row = (typeof rows)[number]
-  const cols: Col<Row>[] = [
+  const cols = ([
     { id: 'name', label: 'Contractor', width: 200, value: (r) => r.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.name}</Typography> },
     { id: 'works', label: 'Works', type: 'number', width: 80, value: (r) => r.its.length },
     { id: 'done', label: 'Done %', type: 'number', width: 90, value: (r) => r.done, text: (r) => (r.done === null ? '' : `${r.done}%`) },
@@ -43,36 +45,38 @@ export function ContractorsPage({ p }: { p: Project }) {
     { id: 'bills', label: 'Bills to decide', type: 'number', width: 120, value: (r) => r.bills, text: (r) => (r.bills ? String(r.bills) : '') },
     { id: 'person', label: 'Contact person', width: 160, value: (r) => r.doc?.person ?? '' },
     { id: 'phone', label: 'Phone', width: 150, value: (r) => r.doc?.phone ?? '' },
-  ]
+    { id: 'email', label: 'Email', width: 220, value: (r) => r.doc?.email ?? '' },
+  ] as Col<Row>[]).filter((c) => !setup || !['done', 'now', 'late', 'bills'].includes(c.id))
   const row = all.find((c) => c.name === open)
-  const add = canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setAdding(true)}>Contractor</Button>
+  const add = setup && canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setAdding(true)}>Contractor</Button>
   return (
     <>
-      {all.length ? <DataTable id="contractors" title={`Contractors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.name} onOpen={(r) => setOpen(r.name)} sort={[{ col: 'late', dir: 'desc' }]} offset={355} empty="" right={add} />
-        : <EmptyPage icon={<EngineeringOutlinedIcon />} title="No contractors yet" text="Add a contractor here, or write the name beside each work under Progress, Dates." action={add} />}
-      {(row || adding) && <ContractorSheet p={p} c={row} onClose={() => { setOpen(null); setAdding(false) }} />}
+      {all.length ? <DataTable id="contractors" title={`Contractors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.name} onOpen={(r) => setOpen(r.name)} sort={[setup ? { col: 'name', dir: 'asc' } : { col: 'late', dir: 'desc' }]} offset={355} empty="" right={add} />
+        : <EmptyPage icon={<EngineeringOutlinedIcon />} title="No contractors yet" text={setup ? 'Add a contractor here, or write the name beside each work under Work, Dates.' : 'The works, delays and bills of each contractor are shown here.'} action={setup ? add : <SetupButton site={p.id} page="contractors" label="Add contractors in Setup" main />} />}
+      {(row || adding) && <ContractorSheet setup={setup} p={p} c={row} onClose={() => { setOpen(null); setAdding(false) }} />}
     </>
   )
 }
-function ContractorSheet({ p, c, onClose }: { p: Project; c?: ReturnType<typeof contractorsOf>[number]; onClose: () => void }) {
+function ContractorSheet({ setup, p, c, onClose }: { setup?: boolean; p: Project; c?: ReturnType<typeof contractorsOf>[number]; onClose: () => void }) {
   const { canEdit } = useMe()
   const taken = contractorsOf(p, useDocs(), useWork().items).map((x) => x.name.toLowerCase())
   const [name, setName] = useState(c?.name ?? ''), [person, setPerson] = useState(c?.doc?.person ?? ''), [phone, setPhone] = useState(c?.doc?.phone ?? ''), [email, setEmail] = useState(c?.doc?.email ?? '')
   const twin = !c && taken.includes(name.trim().toLowerCase())
   return (
-    <Sheet open wide={!!c?.its.length} title={c?.name ?? 'New contractor'} sub={p.name} onClose={onClose} actions={<>
-      {c && !c.its.length && c.doc && canEdit && <Button color="error" sx={{ mr: 'auto' }} onClick={() => { docActions.remove(c.doc!.id); onClose() }}>Delete</Button>}
-      {c && <Button onClick={() => goTo({ tab: 'progress', project: p.id, view: 'bills' })}>Bills</Button>}
-      <Button variant="contained" disabled={!canEdit || !name.trim() || twin} onClick={() => { docActions.put({ kind: 'contractor', id: c?.doc?.id ?? newId('con'), siteId: p.id, name: name.trim(), person: person.trim(), phone: phone.trim(), email: email.trim() }); onClose() }}>Save</Button></>}>
+    <Sheet open wide={!setup && !!c?.its.length} title={c?.name ?? 'New contractor'} sub={p.name} onClose={onClose} actions={<>
+      {setup && c && !c.its.length && c.doc && canEdit && <Button color="error" sx={{ mr: 'auto' }} onClick={() => { docActions.remove(c.doc!.id); onClose() }}>Delete</Button>}
+      {!setup && <><SetupButton site={p.id} page="contractors" label="Change details in Setup" /><Button onClick={() => goTo({ tab: 'progress', project: p.id, view: 'bills' })}>Bills</Button><Button variant="contained" onClick={onClose}>Close</Button></>}
+      {setup && <Button variant="contained" disabled={!canEdit || !name.trim() || twin} onClick={() => { docActions.put({ kind: 'contractor', id: c?.doc?.id ?? newId('con'), siteId: p.id, name: name.trim(), person: person.trim(), phone: phone.trim(), email: email.trim() }); onClose() }}>Save</Button>}</>}>
       <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
         {!c && <TextField size="small" label="Company" value={name} error={twin} helperText={twin ? 'Already in the list' : undefined} onChange={(e) => setName(e.target.value)} />}
-        <TextField size="small" label="Contact person" value={person} onChange={(e) => setPerson(e.target.value)} />
+        {!setup && <Typography variant="body2" sx={{ flex: 1 }}>{[c?.doc?.person, c?.doc?.phone, c?.doc?.email].filter(Boolean).join(' · ') || 'No contact details yet'}</Typography>}
+        {setup && <><TextField size="small" label="Contact person" value={person} onChange={(e) => setPerson(e.target.value)} />
         <TextField size="small" label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <TextField size="small" label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <TextField size="small" label="Email" value={email} onChange={(e) => setEmail(e.target.value)} /></>}
         {c?.doc?.phone && <IconBtn label={`Call ${c.name}`} onClick={() => { window.location.href = `tel:${c.doc!.phone.replace(/[^\d+]/g, '')}` }}><CallOutlinedIcon /></IconBtn>}
         {c?.doc?.email && <IconBtn label={`Email ${c.name}`} onClick={() => { window.location.href = `mailto:${c.doc!.email}` }}><MailOutlineRoundedIcon /></IconBtn>}
       </Stack>
-      {c && <Box>{[...c.its].sort((a, b) => pace(b).days - pace(a).days).map((i) => (
+      {!setup && c && <Box>{[...c.its].sort((a, b) => pace(b).days - pace(a).days).map((i) => (
         <Stack key={i.id} direction="row" spacing={2} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && openItem(i.id)} onClick={() => openItem(i.id)} sx={{ py: 1, borderBottom: 1, borderColor: 'divider', cursor: 'pointer', alignItems: 'center' }}>
           <Typography variant="body2" sx={{ flex: 1, fontWeight: TOKENS.weight.medium }}>{workName(i)}</Typography>
           <Typography variant="body2" sx={{ width: 60, textAlign: 'right' }}>{Math.round(itemShare(i) * 100)}%</Typography>

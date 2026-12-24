@@ -4,7 +4,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { useAuth } from '../../auth/AuthContext'
 import { DIRECTORY } from '../../auth/users'
 import { TOKENS, cardShadow } from '../../theme/graphite'
-import { allLevels, type Project } from './projectData'
+import { allPlaces, type Project } from './projectData'
 import { DAYS } from './siteData'
 import { IconBtn } from './tmWizard'
 
@@ -38,7 +38,7 @@ export function PersonField({ label, value, onChange }: { label: string; value: 
 }
 
 export function FloorsField({ p, value, onChange, label, empty }: { p: Project; value: string[]; onChange: (ids: string[]) => void; label: string; empty?: string }) {
-  const all = allLevels(p).map(({ b, l }) => ({ id: l.id, b: b.name, name: l.name }))
+  const all = allPlaces(p).map(({ b, l }) => ({ id: l.id, b: b.name, name: l.name }))
   return (
     <Autocomplete multiple size="small" limitTags={3} disableCloseOnSelect options={all} groupBy={p.buildings.length > 1 ? (o) => o.b : undefined} value={all.filter((o) => value.includes(o.id))} getOptionLabel={(o) => o.name} isOptionEqualToValue={(a, b) => a.id === b.id} onChange={(_, v) => onChange(v.map((o) => o.id))}
       renderInput={(q) => <TextField {...q} label={label} placeholder={value.length ? '' : empty} slotProps={{ ...q.slotProps, inputLabel: { ...q.slotProps?.inputLabel, shrink: true } }} />} />

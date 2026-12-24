@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { alpha, Box, Button, Stack, Tooltip, Typography, useTheme } from '@mui/material'
 import { TOKENS, cardShadow, readable } from '../../theme/graphite'
 import { TmCard } from './tmUi'
-import { currentVersion, versionsOf, type Project } from './projectData'
+import { currentVersion, drawingsUnder, type Project } from './projectData'
 import { useWalks, type Room } from './walkData'
 import { PACE_COLOR, paceText } from './PlanPages'
 import { fmtDay, itemShare, itemStage, levelProgress, pace, roomState, STAGE_LABEL, tradeLabel, WHOLE, worstPace, type LevelProgress, type PaceKind, type WorkItem } from './workData'
@@ -131,7 +131,7 @@ function Plan({ rooms, done, color }: { rooms: Room[]; done: (n: string) => numb
 
 function FloorCard({ p, r }: { p: Project; r: LevelProgress }) {
   const { walks } = useWalks()
-  const ids = new Set(versionsOf(r.l).map((v) => v.drawingId))
+  const ids = drawingsUnder(p, r.l.id)
   const walk = walks.filter((w) => w.status === 'published' && ids.has(w.drawingId)).sort((a, b) => b.at.localeCompare(a.at))[0]
   const its = [...r.its].sort((a, b) => Number(itemStage(a) === 'done') - Number(itemStage(b) === 'done') || pace(b).days - pace(a).days)
   return (

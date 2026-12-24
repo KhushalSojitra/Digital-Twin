@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { DIRECTORY, type User } from '../../auth/users'
-import { allLevels, currentVersion, type Project } from './projectData'
+import { allLevels, allPlaces, currentVersion, type Project } from './projectData'
 import { addSource, isShared, touched, type Rec } from './shared'
 import type { Walk } from './walkData'
 import { itemStage, personShare, settingsOf, type TradeId, type WorkItem } from './workData'
@@ -91,11 +91,11 @@ export const docActions = {
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export function day(d: Date) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 export interface DueWalk { plan: WalkPlan; date: string; /** Floors nobody walked that day. */ missed: { id: string; name: string }[]; total: number; state: 'done' | 'missed' | 'today' }
-export const planLevels = (p: Project, plan: WalkPlan) => allLevels(p).filter(({ l }) => (plan.levels.length ? plan.levels.includes(l.id) : !!currentVersion(l)))
+export const planLevels = (p: Project, plan: WalkPlan) => allPlaces(p).filter(({ l }) => (plan.levels.length ? plan.levels.includes(l.id) : !!currentVersion(l)))
 /** Every planned walk of the last days, and whether somebody (anybody) walked the floor on that day. */
 export function dueWalks(p: Project, docs: Doc[], walks: Walk[], back = 14): DueWalk[] {
   const now = day(new Date())
-  const level = new Map(allLevels(p).flatMap(({ l }) => l.versions.map((v) => [v.drawingId, l.id] as const)))
+  const level = new Map(allPlaces(p).flatMap(({ l }) => l.versions.map((v) => [v.drawingId, l.id] as const)))
   const walked = new Set(walks.flatMap((w) => { const l = level.get(w.drawingId); return l ? [`${l}|${w.at.slice(0, 10)}`] : [] }))
   return docsOf(docs, p.id, 'plan').flatMap((plan) => {
     const levels = planLevels(p, plan)

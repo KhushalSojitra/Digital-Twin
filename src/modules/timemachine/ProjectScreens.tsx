@@ -1,7 +1,22 @@
+import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined'
+import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined'
+import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined'
+import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
+import { DatesPage, WalkPlanSetup } from './PlanPages'
+import { ChecklistSetup } from './CheckPages'
+import { ProgressSettings } from './ProgressSettings'
+import { CamerasPage } from './CamerasPage'
+import { ContractorsPage } from './MoneyPages'
+import { PapersTable, ReportPage } from './OutPages'
+import type { PTab } from './setupLink'
+import CallSplitRoundedIcon from '@mui/icons-material/CallSplitRounded'
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded'
+import SubdirectoryArrowRightRoundedIcon from '@mui/icons-material/SubdirectoryArrowRightRounded'
+import { CopySectionsDialog, SectionsDialog } from './Sections'
 import { useMe } from './pageParts'
 import { docActions } from './siteData'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import { AiButton } from './aiAssistant'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
@@ -49,7 +64,7 @@ import { Meta, WalksSetup, type WalkScreen } from './WalkScreens'
 import { goTo } from './workNav'
 import { useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
 import {
-  allLevels, currentVersion, getProjects, kindOf, MEMBER_ROLES, PHASES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
+  allLevels, allPlaces, drawingsUnder, floorsOf, leafSections, MAX_DEPTH, PATH, placesDown, sectionsIn, currentVersion, getProjects, kindOf, MEMBER_ROLES, PHASES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
   type Building, type CompanyRole, type DrawingVersion, type Level, type MemberRole, type Phase, type Project, type ProjectType, type SheetKind,
 } from './projectData'
 
@@ -72,8 +87,9 @@ function useProjectStats(p: Project) {
     const last = dates.at(-1)
     const months = dates.length ? Math.max(1, Math.round((new Date(dates.at(-1)!).getTime() - new Date(dates[0]).getTime()) / (30 * DAY))) : 0
     const levels = allLevels(p)
-    const withDrawing = levels.filter(({ l }) => l.versions.length > 0)
-    const recent = withDrawing.filter(({ l }) => walks.some((w) => l.versions.some((v) => v.drawingId === w.drawingId) && daysSince(w.at) <= STALE_DAYS))
+    const under = new Map(levels.map(({ l }) => [l.id, drawingsUnder(p, l.id)]))
+    const withDrawing = levels.filter(({ l }) => under.get(l.id)!.size > 0)
+    const recent = withDrawing.filter(({ l }) => walks.some((w) => under.get(l.id)!.has(w.drawingId) && daysSince(w.at) <= STALE_DAYS))
     return { walks, published, review, processing, last, months, levels, withDrawing, recent }
   }, [p, s.walks])
 }
@@ -223,11 +239,16 @@ function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => v
 }
 
 /* ================================================================ Project page */
-type PTab = 'overview' | 'walks' | 'team'
-const PTABS: IconTabItem<PTab>[] = [
-  { value: 'overview', label: 'Floor Plans', icon: <AccountTreeOutlinedIcon /> },
-  { value: 'walks', label: 'Walks', icon: <VideoFileOutlinedIcon /> },
-  { value: 'team', label: 'Team & access', icon: <GroupOutlinedIcon /> },
+type PGroup = 'overview' | 'walks' | 'work' | 'cameras' | 'contractors' | 'reports' | 'team'
+/** Setup of one site. The pages of a tab are the small buttons under it, as in Time Machine. */
+const PGROUPS: (IconTabItem<PGroup> & { pages: { id: PTab; label: string }[] })[] = [
+  { value: 'overview', label: 'Floor Plans', icon: <AccountTreeOutlinedIcon />, pages: [{ id: 'overview', label: 'Floor Plans' }] },
+  { value: 'walks', label: 'Walks', icon: <VideoFileOutlinedIcon />, pages: [{ id: 'walks', label: 'All walks' }, { id: 'plan', label: 'Planned walks' }] },
+  { value: 'work', label: 'Work', icon: <EventNoteOutlinedIcon />, pages: [{ id: 'dates', label: 'Dates' }, { id: 'lists', label: 'Checklists' }, { id: 'progress', label: 'Progress settings' }] },
+  { value: 'cameras', label: 'Cameras', icon: <VideocamOutlinedIcon />, pages: [{ id: 'cameras', label: 'Cameras' }] },
+  { value: 'contractors', label: 'Contractors', icon: <EngineeringOutlinedIcon />, pages: [{ id: 'contractors', label: 'Contractors' }] },
+  { value: 'reports', label: 'Reports', icon: <SummarizeOutlinedIcon />, pages: [{ id: 'report', label: 'Daily report' }, { id: 'papers', label: 'Handover papers' }] },
+  { value: 'team', label: 'Team & access', icon: <GroupOutlinedIcon />, pages: [{ id: 'team', label: 'Team & access' }] },
 ]
 
 export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: () => void; tab: PTab; setTab: (t: PTab) => void }) {
@@ -236,6 +257,8 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
   const [editing, setEditing] = useState(false)
   const [walkScreen, setWalkScreen] = useState<WalkScreen>({ kind: 'list' })
   const busy = tab === 'walks' && walkScreen.kind !== 'list'
+  const group = PGROUPS.find((g) => g.pages.some((x) => x.id === tab)) ?? PGROUPS[0]
+  const go = (t: PTab) => { setWalkScreen({ kind: 'list' }); setTab(t) }
   if (!p) return <TmCard title="Site"><Typography color="textSecondary">This site no longer exists.</Typography><Button onClick={onBack} sx={{ mt: 1 }}>Back to sites</Button></TmCard>
   return (
     <Stack spacing={1.5}>
@@ -260,10 +283,23 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
         </Stack>
       </Box>}
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center', borderBottom: 1, borderColor: 'divider', '& .MuiTabs-root': { flex: 1, minWidth: 0, mb: 0 } }}>
-        <IconTabs value={tab} onChange={(t) => { setWalkScreen({ kind: 'list' }); setTab(t) }} items={PTABS} />
+        <IconTabs value={group.value} onChange={(g) => go(PGROUPS.find((x) => x.value === g)!.pages[0].id)} items={PGROUPS} />
         {!busy && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setTab('walks'); setWalkScreen({ kind: 'new' }) }} sx={{ flexShrink: 0 }}>Add walk</Button>}
       </Stack>
+      {group.pages.length > 1 && !busy && (
+        <ToggleButtonGroup size="small" exclusive value={tab} onChange={(_, v: PTab | null) => v && go(v)} aria-label={`${group.label} pages`} sx={{ alignSelf: 'flex-start' }}>
+          {group.pages.map((x) => <ToggleButton key={x.id} value={x.id} sx={{ px: 2 }}>{x.label}</ToggleButton>)}
+        </ToggleButtonGroup>
+      )}
       {tab === 'overview' && <FloorPlans p={p} />}
+      {tab === 'plan' && <WalkPlanSetup p={p} />}
+      {tab === 'dates' && <DatesPage p={p} />}
+      {tab === 'lists' && <ChecklistSetup p={p} />}
+      {tab === 'progress' && <ProgressSettings p={p} />}
+      {tab === 'cameras' && <CamerasPage p={p} setup />}
+      {tab === 'contractors' && <ContractorsPage p={p} setup />}
+      {tab === 'report' && <ReportPage p={p} />}
+      {tab === 'papers' && <PapersTable p={p} setup />}
       {tab === 'walks' && !busy && <WalkStats p={p} />}
       {tab === 'walks' && <WalksSetup project={p} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} ctl={[walkScreen, setWalkScreen]} />}
       {tab === 'team' && <Team p={p} />}
@@ -273,7 +309,6 @@ export function ProjectPage({ id, onBack, tab, setTab }: { id: string; onBack: (
     </Stack>
   )
 }
-export type { PTab }
 
 function PhaseStepper({ p }: { p: Project }) {
   const at = PHASES.findIndex((x) => x.id === p.phase)
@@ -318,7 +353,7 @@ function WalkStats({ p }: { p: Project }) {
 
 function DrawingThumb({ d, h = 64 }: { d?: WalkDrawing; h?: number }) {
   return (
-    <Box sx={(t) => ({ width: h * 1.6, height: h, borderRadius: `${TOKENS.radius.lg}px`, overflow: 'hidden', flexShrink: 0, border: `1px solid ${t.palette.divider}`, bgcolor: '#FFFFFF', display: 'grid', placeItems: 'center' })}>
+    <Box sx={(t) => ({ width: h * 1.6, height: h, borderRadius: `${TOKENS.radius.lg}px`, overflow: 'hidden', flexShrink: 0, border: `1px solid ${t.palette.divider}`, bgcolor: d?.src || d?.rooms ? '#FFFFFF' : 'transparent', display: 'grid', placeItems: 'center' })}>
       {d?.src ? <img src={d.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         : d?.rooms ? <svg viewBox="0 0 1000 600" width="100%" height="100%">{d.rooms.map((r) => <rect key={r.name} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke={TOKENS.data.ink} strokeWidth={8} />)}</svg>
           : <PictureAsPdfOutlinedIcon sx={{ color: 'text.disabled', fontSize: 18 }} />}
@@ -326,9 +361,10 @@ function DrawingThumb({ d, h = 64 }: { d?: WalkDrawing; h?: number }) {
   )
 }
 
-interface FloorRow { b: Building; l: Level; order: number; v?: DrawingVersion; n: number; drawings: number; latest?: Walk; last?: string; lapse?: Walk[]; two?: SheetKind; state: FloorState }
-type FloorState = 'nodrawing' | 'never' | 'stale' | 'ok'
+interface FloorRow { b: Building; bi: number; l: Level; /** Its own name, and how deep it is: 1 = floor. */ own: string; depth: number; floor: Level; section: string; order: number; v?: DrawingVersion; n: number; drawings: number; latest?: Walk; last?: string; lapse?: Walk[]; two?: SheetKind; state: FloorState }
+type FloorState = 'parts' | 'nodrawing' | 'never' | 'stale' | 'ok'
 const FLOOR_STATE: Record<FloorState, { label: string; color: string; order: number }> = {
+  parts: { label: 'In its sections', color: TOKENS.data.neutral, order: 4 },
   nodrawing: { label: 'No drawing', color: TOKENS.data.neutral, order: 2 },
   never: { label: 'Not walked', color: S.warning, order: 1 },
   stale: { label: `No walk for ${STALE_DAYS} days`, color: S.warning, order: 0 },
@@ -343,6 +379,9 @@ function FloorPlans({ p }: { p: Project }) {
   const [viewing, setViewing] = useState<string | null>(null)
   const [addB, setAddB] = useState(false)
   const [addL, setAddL] = useState<string | null>(null)
+  const [parts, setParts] = useState(true)
+  const [addS, setAddS] = useState<FloorRow | null>(null)
+  const [copyS, setCopyS] = useState<FloorRow | null>(null)
   const [over, setOver] = useState(false)
   const [menu, setMenu] = useState<{ el: HTMLElement; levelId: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -354,17 +393,18 @@ function FloorPlans({ p }: { p: Project }) {
   const rows = useMemo(() => {
     const by = new Map<string, Walk[]>()
     for (const w of [...s.walks].sort((x, y) => y.at.localeCompare(x.at))) by.set(w.drawingId, [...(by.get(w.drawingId) ?? []), w])
-    return p.buildings.flatMap((b, bi) => b.levels.map((l, li): FloorRow => {
+    const list = placesDown(p)
+    return list.map(({ b, l, own, depth, floor, section }, i): FloorRow => {
       const ws = l.versions.flatMap((v) => by.get(v.drawingId) ?? []).sort((x, y) => y.at.localeCompare(x.at))
       const v = currentVersion(l) ?? l.versions.at(-1), last = ws[0]?.at
       // Walks line up only on the same drawing, so the time-lapse uses the version with the most of them.
       const lapse = l.versions.map((x) => (by.get(x.drawingId) ?? []).filter((w) => w.status === 'published')).filter((x) => x.length > 1).sort((x, y) => y.length - x.length)[0]
-      return { b, l, order: bi * 1000 + li, v, n: ws.length, drawings: l.versions.length, latest: ws.find((w) => w.status === 'published'), last, lapse, two: sheetKindsOf(l).find((k) => versionsOf(l, k).length > 1), state: !v ? 'nodrawing' : !last ? 'never' : daysSince(last) > STALE_DAYS && p.phase === 'construction' ? 'stale' : 'ok' }
-    }))
+      return { b, bi: p.buildings.indexOf(b), l, own, depth, floor, section, order: list.length - i, v, n: ws.length, drawings: l.versions.length, latest: ws.find((w) => w.status === 'published'), last, lapse, two: sheetKindsOf(l).find((k) => versionsOf(l, k).length > 1), state: !v ? (list.some((x) => x.l.id !== l.id && x.floor === floor && (depth === 1 || x.section.startsWith(section + PATH)) && x.l.versions.length) ? 'parts' : 'nodrawing') : !last ? 'never' : daysSince(last) > STALE_DAYS && p.phase === 'construction' ? 'stale' : 'ok' }
+    })
   }, [p, s.walks])
   const cols: Col<FloorRow>[] = [
-    { id: 'building', label: 'Building', width: 150, value: (r) => r.b.name, sort: (r) => Math.floor(r.order / 1000), hidden: true },
-    { id: 'floor', label: 'Floor', width: 170, value: (r) => r.l.name, sort: (r) => r.order, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.l.name}</Typography> },
+    { id: 'building', label: 'Building', width: 150, value: (r) => r.b.name, sort: (r) => r.bi, hidden: true },
+    { id: 'floor', label: 'Floor and section', width: 230, value: (r) => r.l.name, sort: (r) => r.order, render: (r) => <Tooltip title={r.depth > 1 ? r.l.name : ''}><Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', pl: (r.depth - 1) * 2.5, minWidth: 0 }}>{r.depth > 1 && <SubdirectoryArrowRightRoundedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />}<Typography variant="body2" noWrap sx={{ fontWeight: r.depth === 1 ? TOKENS.weight.medium : undefined }}>{r.own}</Typography></Stack></Tooltip> },
     { id: 'drawing', label: 'Drawing', width: 90, visual: true, value: () => '', render: (r) => <Tooltip title={r.v ? 'Open drawing' : 'Add a drawing'}><Box component="button" aria-label={r.v ? `Open the drawing of ${r.l.name}` : `Add a drawing to ${r.l.name}`} onClick={() => (r.v ? setViewing(r.v.drawingId) : pick(r.l.id))} sx={{ all: 'unset', display: 'inline-flex', cursor: 'pointer', borderRadius: `${TOKENS.radius.sm}px`, '&:hover, &:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}><DrawingThumb d={r.v ? byId(r.v.drawingId) : undefined} h={28} /></Box></Tooltip> },
     { id: 'versions', label: 'Versions', width: 220, value: (r) => r.l.versions.map((x) => `${x.sheet ? `${x.sheet} ` : ''}v${x.version}`).join(', '), render: (r) => (
       <Stack direction="row" spacing={0.5}>
@@ -377,25 +417,28 @@ function FloorPlans({ p }: { p: Project }) {
     { id: 'walks', label: 'Walks', type: 'number', width: 80, value: (r) => r.n, text: (r) => (r.n ? String(r.n) : '') },
     { id: 'last', label: 'Last walk', type: 'date', width: 120, value: (r) => r.last ?? '', text: (r) => (r.last ? fmtDay(r.last) : '') },
   ]
-  const levelActions = ({ l, latest, lapse, two }: FloorRow) => (
+  const divided = rows.some((r) => r.depth > 1)
+  const levelActions = (r: FloorRow) => { const { l, own, depth, latest, lapse, two, b, floor, section } = r; const what = depth === 1 ? 'level' : 'section'; const before = leafSections(p, floor.id); const fit = () => { const q = getProjects().find((x) => x.id === p.id); if (q) workActions.fitSections(q, floor.id, before) }; return (
     <>
       {latest && <Tooltip title={`Open the walk of ${fmtDay(latest.at)}`}><Button size="small" startIcon={<DirectionsWalkRoundedIcon />} onClick={() => goTo({ tab: 'walkthrough', walk: { id: latest.id }, fromSetup: true })} sx={{ whiteSpace: 'nowrap' }}>Walk through</Button></Tooltip>}
       {lapse && <IconBtn label={`Time-lapse: one spot over ${lapse.length} walks`} onClick={() => goTo({ tab: 'walkthrough', walk: { id: lapse[0].id, lapse: true }, fromSetup: true })}><TimelapseRoundedIcon /></IconBtn>}
       {two && <IconBtn label="Compare two versions of the drawing" onClick={() => setCompare({ l, kind: two })}><CompareRoundedIcon /></IconBtn>}
       <MoreMenu label={`Options for ${l.name}`} items={[
         { label: 'Add drawings', icon: <UploadFileRoundedIcon />, onClick: () => pick(l.id) },
+        ...(depth < MAX_DEPTH ? [{ label: depth === 1 ? 'Divide into sections' : 'Divide into sub-sections', icon: <CallSplitRoundedIcon />, onClick: () => setAddS(r) }] : []),
+        ...(depth === 1 && sectionsIn(b, l.id).length ? [{ label: 'Use these sections on other floors', icon: <ContentCopyRoundedIcon />, onClick: () => setCopyS(r) }] : []),
         ...(free.length ? [{ label: 'Use a drawing already uploaded', icon: <PictureAsPdfOutlinedIcon />, onClick: (el: HTMLElement) => setMenu({ el, levelId: l.id }) }] : []),
-        { label: 'Rename level', icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText('Rename level', 'Level name', l.name); if (n) projectActions.renameLevel(p.id, l.id, n) } },
+        { label: `Rename ${what}`, icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText(`Rename ${what}`, 'Name', own); if (!n || n === own) return; projectActions.renameLevel(p.id, l.id, n); if (depth > 1) workActions.renameSection(p.id, floor.id, section, [...section.split(PATH).slice(0, -1), n].join(PATH)) } },
         ...sheetKindsOf(l).flatMap((k) => versionsOf(l, k)).map((x) => ({ label: `Remove ${kindOf(x).toLowerCase()} v${x.version}`, icon: <RemoveCircleOutlineRoundedIcon />, onClick: async () => { if (await askConfirm(`Remove ${kindOf(x).toLowerCase()} v${x.version} from ${l.name}?`, 'It moves to "Not placed"; its walks are kept.', 'Remove')) projectActions.withdrawVersion(p.id, l.id, x.drawingId) } })),
-        { label: 'Delete level', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${l.name}?`, 'Its drawings move to "Not placed"; walks are kept.', 'Delete level')) projectActions.deleteLevel(p.id, l.id) } },
+        { label: `Delete ${what}`, icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { const inside = sectionsIn(b, l.id).length; if (!await askConfirm(`Delete ${l.name}?`, `${inside ? 'The sections inside it go too. ' : ''}Drawings move to "Not placed"; walks are kept.${depth > 1 ? ' Work marked only in this section no longer counts for the floor.' : ''}`, `Delete ${what}`)) return; projectActions.deleteLevel(p.id, l.id); if (depth > 1) fit() } },
       ]} />
     </>
-  )
+  ) }
   const buildingMenu = (b: Building) => (
     <MoreMenu label={`Options for ${b.name}`} items={[
       { label: 'Add a level', icon: <AddRoundedIcon />, onClick: () => setAddL(b.id) },
       { label: 'Rename', icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText('Rename building', 'Building name', b.name); if (n) projectActions.renameBuilding(p.id, b.id, n) } },
-      { label: 'Delete building', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${b.name}?`, `Its ${b.levels.length} levels go too. Drawings move to "Not placed"; walks are kept.`, 'Delete building')) projectActions.deleteBuilding(p.id, b.id) } },
+      { label: 'Delete building', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${b.name}?`, `Its ${floorsOf(b).length} levels go too. Drawings move to "Not placed"; walks are kept.`, 'Delete building')) projectActions.deleteBuilding(p.id, b.id) } },
     ]} />
   )
   return (
@@ -403,7 +446,8 @@ function FloorPlans({ p }: { p: Project }) {
       <input ref={fileRef} hidden multiple type="file" accept={DRAWING_TYPES} aria-label="Drawings for this site" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; importDrawings({ projectId: p.id, files, levelId: target.current ?? undefined }) }} />
       <Box onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)} onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); importDrawings({ projectId: p.id, files: [...e.dataTransfer.files] }) }}
         sx={{ borderRadius: `${TOKENS.radius.lg}px`, outline: over ? '2px dashed' : 'none', outlineColor: 'primary.main', outlineOffset: 4 }}>
-        <DataTable id="floors" title={`Floors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.l.id} quick={['building', 'state']} sort={[{ col: 'floor', dir: 'desc' }]} group={['building']} offset={400}
+        <DataTable id="floors" title={`Floors ${p.name}`} cols={cols} rows={parts || !divided ? rows : rows.filter((r) => r.depth === 1)} rowKey={(r) => r.l.id} quick={['building', 'state']}
+          left={divided ? <Chip label={parts ? 'Hide sections' : 'Show sections'} onClick={() => setParts(!parts)} variant="outlined" /> : undefined} sort={[{ col: 'floor', dir: 'desc' }]} group={['building']} offset={400}
           groupActions={(c, g) => (c === 'building' ? buildingMenu(g[0].b) : null)} actions={levelActions} actionsWidth={250}
           right={<><IconBtn label="Add a building or outside block" onClick={() => setAddB(true)}><DomainAddOutlinedIcon /></IconBtn><Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => pick(null)}>Add drawings</Button></>}
           empty="No floors yet. Add a building, or drop drawings here." />
@@ -435,6 +479,8 @@ function FloorPlans({ p }: { p: Project }) {
       )}
       <DrawingViewer p={p} id={viewing} onOpen={setViewing} onCompare={(l, kind) => setCompare({ l, kind })} />
       <AddLevelDialog p={p} buildingId={addL} onClose={() => setAddL(null)} />
+      {addS && <SectionsDialog p={p} b={addS.b} at={addS.l} inside={addS.depth > 1} onClose={() => setAddS(null)} />}
+      {copyS && <CopySectionsDialog p={p} b={copyS.b} from={copyS.l} onClose={() => setCopyS(null)} />}
       <CompareVersions level={compare?.l ?? null} kind={compare?.kind ?? 'Floor plan'} byId={byId} walks={walks} onClose={() => setCompare(null)} />
       <AddBuildingDialog open={addB} onClose={() => setAddB(false)} onAdd={(n, levels, outside, files) => { const buildingId = projectActions.addBuilding(p.id, n, levels, outside); importDrawings({ projectId: p.id, files, buildingId }); setAddB(false) }} />
     </Stack>
@@ -521,7 +567,7 @@ function AddBuildingDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
 /* ---------- team & access */
 function Team({ p }: { p: Project }) {
   const [add, setAdd] = useState(false)
-  const scopes = ['Whole site', ...p.buildings.map((b) => b.name), ...allLevels(p).map(({ b, l }) => `${b.name} · ${l.name}`)]
+  const scopes = ['Whole site', ...p.buildings.map((b) => b.name), ...allPlaces(p).map(({ b, l }) => `${b.name} · ${l.name}`)]
   return (
     <Stack spacing={2}>
       <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">People with access</Typography><InfoTip label="About: access">Access is given per site, then narrowed to a building or level, and optionally until a date (for contractors). Lists, search, dashboards, shared links and exports all follow it. Every view, change and download is logged.</InfoTip></Stack>}

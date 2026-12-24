@@ -57,7 +57,7 @@ export async function readPlanFile(data: ArrayBuffer, p: Project, monthFirst: bo
     if (hits.length > 1) return no('More than one building has this floor: add the building')
     const w = word('work').toLowerCase()
     const trade = trades.find((t) => t.label.toLowerCase() === w) ?? trades.find((t) => t.words.test(w))
-    if (!trade) return no('Unknown kind of work: add it in Progress settings')
+    if (!trade) return no('Unknown kind of work: add it under Work, Progress settings')
     const s = toDay(cell('start'), monthFirst), f = toDay(cell('finish'), monthFirst)
     if (s.day === null || f.day === null) return no('A date could not be read')
     if (s.day && f.day && f.day < s.day) return no('Finish is before start')

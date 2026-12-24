@@ -21,6 +21,7 @@ import { IconBtn } from './tmWizard'
 import { useWalks } from './walkData'
 import { Dot } from './WalksTable'
 import { fmtDay, itemStage, pace, PACE_LABEL, STAGE_LABEL, today, tradeLabel, tradesOf, useWork, workActions, type PaceKind, type TradeId, type WorkItem } from './workData'
+import { SetupButton } from './setupLink'
 import { openItem } from './workNav'
 import { readPlanFile, type PlanRow } from './planFile'
 
@@ -29,6 +30,13 @@ export const PACE_COLOR: Record<PaceKind, string> = { late: S.danger, over: S.wa
 export const paceText = (x: { kind: PaceKind; days: number }) => (x.days ? `${PACE_LABEL[x.kind]} · ${x.days} day${x.days === 1 ? '' : 's'}` : PACE_LABEL[x.kind])
 
 /* ================================================================ planned dates of the work */
+/** A date as text; a click turns it into a field. A page of ready calendar fields takes seconds to draw. */
+function DateCell({ value, label, disabled, wrong, onSave }: { value?: string; label: string; disabled: boolean; wrong: boolean; onSave: (v?: string) => void }) {
+  const [edit, setEdit] = useState(false)
+  if (edit) return <TextField autoFocus type="date" variant="standard" defaultValue={value ?? ''} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLElement).blur()} onBlur={(e) => { const v = e.target.value || undefined; setEdit(false); if (v !== value) onSave(v) }} slotProps={{ htmlInput: { 'aria-label': label }, input: { disableUnderline: true, sx: { fontSize: 14 } } }} />
+  return <Box component="button" disabled={disabled} aria-label={`${label}: ${value ? fmtDay(value) : 'no date'}`} onClick={() => setEdit(true)} sx={{ all: 'unset', boxSizing: 'border-box', width: '100%', py: 0.5, cursor: disabled ? 'default' : 'text', color: wrong ? 'error.main' : value ? 'text.primary' : 'text.disabled', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}>{value ? fmtDay(value) : 'Add'}</Box>
+}
+
 interface Row { it?: WorkItem; id: string; levelId: string; trade: TradeId; building: string; floor: string; order: number }
 export function DatesPage({ p }: { p: Project }) {
   const { canEdit } = useMe()
@@ -47,10 +55,9 @@ export function DatesPage({ p }: { p: Project }) {
     try { const data = await f.arrayBuffer(); setFile({ name: f.name, data, swap, rows: await readPlanFile(data, p, swap) }) } catch (e) { setError(e instanceof Error ? e.message : 'This file could not be read.') }
   }
   const sample = () => void downloadTable({ title: `Work dates ${p.name}`, headers: ['Building', 'Floor', 'Work', 'Contractor', 'Start', 'Finish'], rows: rows.map((r) => [r.building, r.floor, tradeLabel(r.trade), r.it?.contractor ?? '', r.it?.plannedStart ?? '', r.it?.plannedEnd ?? '']) }, 'xlsx')
-  const box = (r: Row, k: 'plannedStart' | 'plannedEnd', label: string) => {
-    const wrong = !!r.it?.plannedStart && !!r.it.plannedEnd && r.it.plannedEnd < r.it.plannedStart
-    return <TextField key={`${r.id}${r.it?.[k] ?? ''}`} type="date" variant="standard" disabled={!canEdit} error={wrong && k === 'plannedEnd'} defaultValue={r.it?.[k] ?? ''} onBlur={(e) => { const v = e.target.value || undefined; if (v !== r.it?.[k]) save(r, { [k]: v }) }} slotProps={{ htmlInput: { 'aria-label': `${label}, ${tradeLabel(r.trade)}, ${r.floor}` }, input: { disableUnderline: true, sx: { fontSize: 14 } } }} />
-  }
+  const box = (r: Row, k: 'plannedStart' | 'plannedEnd', label: string) => (
+    <DateCell key={`${r.id}${r.it?.[k] ?? ''}`} value={r.it?.[k]} label={`${label}, ${tradeLabel(r.trade)}, ${r.floor}`} disabled={!canEdit} wrong={k === 'plannedEnd' && !!r.it?.plannedStart && !!r.it.plannedEnd && r.it.plannedEnd < r.it.plannedStart} onSave={(v) => save(r, { [k]: v })} />
+  )
   const cols: Col<Row>[] = [
     { id: 'building', label: 'Building', width: 130, value: (r) => r.building, sort: (r) => r.order, hidden: p.buildings.length < 2 },
     { id: 'floor', label: 'Floor', width: 130, value: (r) => r.floor, sort: (r) => r.order },
@@ -65,7 +72,7 @@ export function DatesPage({ p }: { p: Project }) {
     <>
       <input ref={pick} hidden type="file" accept=".xlsx,.xls,.csv" aria-label="Excel file with work dates" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
       {error && <Typography variant="body2" color="error" sx={{ mb: 1 }}>{error}</Typography>}
-      <DataTable id="dates" title={`Work dates ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.id} quick={['building', 'floor', 'work', 'pace']} sort={[{ col: 'floor', dir: 'asc' }]} offset={355} empty="No floors here."
+      <DataTable id="dates" title={`Work dates ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.id} quick={['building', 'floor', 'work', 'pace']} sort={[{ col: 'floor', dir: 'asc' }]} offset={450} empty="No floors here."
         actions={(r) => (r.it ? <IconBtn label="Pictures and dates seen" onClick={() => openItem(r.it!.id)}><PhotoLibraryOutlinedIcon /></IconBtn> : null)}
         right={<><InfoTip label="About: work dates">Type a date in the table, or bring all of them from Excel. "Running over" means the work is still going on after its planned finish. What was really seen comes from the walks and never changes here.</InfoTip>
           {canEdit && <Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => pick.current?.click()}>From Excel</Button>}
@@ -118,15 +125,35 @@ export function Contact({ username, text }: { username: string; text: string }) 
 }
 export const missedText = (p: Project, d: DueWalk) => `The walk "${d.plan.name}" at ${p.name} on ${fmtDay(d.date)} was missed${d.missed.length < d.total ? ` on ${d.missed.length} of ${d.total} floors` : ''}. When can you walk it?`
 
-export function WalkPlanPage({ p }: { p: Project }) {
+/** Setup: who walks what, and when. */
+export function WalkPlanSetup({ p }: { p: Project }) {
   const { canEdit } = useMe()
+  const plans = docsOf(useDocs(), p.id, 'plan')
+  const [edit, setEdit] = useState<WalkPlan | null>(null)
+  const add = canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setEdit({ kind: 'plan', id: newId('plan'), siteId: p.id, name: '', levels: [], who: '', days: [1], from: today() })}>Plan a walk</Button>
+  const cols: Col<WalkPlan>[] = [
+    { id: 'name', label: 'Walk', width: 200, value: (x) => x.name, render: (x) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{x.name}</Typography> },
+    { id: 'who', label: 'Person', width: 180, value: (x) => person(x.who)?.displayName ?? 'Nobody chosen' },
+    { id: 'days', label: 'Days', width: 220, value: (x) => (x.days.length === 7 ? 'Every day' : x.days.map((d) => DAYS[d]).join(', ')) },
+    { id: 'floors', label: 'Floors and sections', width: 280, value: (x) => (x.levels.length ? planLevels(p, x).map(({ l }) => l.name).join(', ') : 'All with a drawing') },
+    { id: 'from', label: 'From', type: 'date', width: 120, value: (x) => x.from, text: (x) => fmtDay(x.from) },
+    { id: 'until', label: 'Until', type: 'date', width: 120, value: (x) => x.until ?? '', text: (x) => (x.until ? fmtDay(x.until) : '') },
+  ]
+  return (
+    <>
+      {plans.length ? <DataTable id="plans" title={`Planned walks ${p.name}`} cols={cols} rows={plans} rowKey={(x) => x.id} onOpen={canEdit ? setEdit : undefined} offset={400} empty="" right={add} />
+        : <EmptyPage icon={<EventRepeatRoundedIcon />} title="No planned walks" text="Anyone can walk any time. Plan a walk only if a floor must be recorded on fixed days. Time Machine then shows who missed it, with buttons to contact them." action={add} />}
+      {edit && <PlanSheet p={p} first={edit} onClose={() => setEdit(null)} />}
+    </>
+  )
+}
+
+/** Time Machine: which planned walks were done, and who missed one. */
+export function WalkPlanPage({ p }: { p: Project }) {
   const docs = useDocs()
   const walks = useWalks().walks
-  const [edit, setEdit] = useState<WalkPlan | null>(null)
-  const plans = docsOf(docs, p.id, 'plan')
   const due = useMemo(() => dueWalks(p, docs, walks, 30), [p, docs, walks])
-  const fresh = () => setEdit({ kind: 'plan', id: newId('plan'), siteId: p.id, name: '', levels: [], who: '', days: [1], from: today() })
-  if (!plans.length) return <><EmptyPage icon={<EventRepeatRoundedIcon />} title="No planned walks" text="Anyone can walk any time. Plan a walk only if a floor must be recorded on fixed days; you then see here who missed it and can contact them." action={canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={fresh}>Plan a walk</Button>} />{edit && <PlanSheet p={p} first={edit} onClose={() => setEdit(null)} />}</>
+  if (!docsOf(docs, p.id, 'plan').length) return <EmptyPage icon={<EventRepeatRoundedIcon />} title="No planned walks" text="Anyone can walk any time. When walks are planned, you see here who did them, who missed one, and how to contact them." action={<SetupButton site={p.id} page="plan" label="Plan walks in Setup" main />} />
   const state = { done: { t: 'Done', c: S.success, o: 2 }, missed: { t: 'Missed', c: S.danger, o: 0 }, today: { t: 'Due today', c: S.info, o: 1 } } as const
   const cols: Col<DueWalk>[] = [
     { id: 'state', label: 'Status', width: 130, value: (d) => state[d.state].t, sort: (d) => state[d.state].o, render: (d) => <Dot color={state[d.state].c}>{state[d.state].t}</Dot> },
@@ -137,17 +164,8 @@ export function WalkPlanPage({ p }: { p: Project }) {
     { id: 'missed', label: 'Not walked', width: 260, value: (d) => d.missed.map((m) => m.name).join(', ') },
     { id: 'contact', label: 'Contact', width: 170, visual: true, value: () => '', render: (d) => (d.state === 'missed' ? <Contact username={d.plan.who} text={missedText(p, d)} /> : null) },
   ]
-  return (
-    <Stack spacing={1.5}>
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-        {plans.map((x) => <Chip key={x.id} icon={<EventRepeatRoundedIcon />} label={`${x.name} · ${x.days.length === 7 ? 'every day' : x.days.map((d) => DAYS[d]).join(', ')} · ${person(x.who)?.displayName ?? 'nobody chosen'} · ${planLevels(p, x).length} floor${planLevels(p, x).length === 1 ? '' : 's'}`} onClick={canEdit ? () => setEdit(x) : undefined} />)}
-        {canEdit && <Button size="small" startIcon={<AddRoundedIcon />} onClick={fresh}>Plan a walk</Button>}
-        <InfoTip label="About: planned walks">A floor counts as walked when anybody recorded it on that day. Walks without a plan are always allowed.</InfoTip>
-      </Stack>
-      <DataTable id="due" title={`Planned walks ${p.name}`} cols={cols} rows={due} rowKey={(d) => `${d.plan.id}${d.date}`} quick={['state', 'who']} sort={[{ col: 'date', dir: 'desc' }]} offset={405} empty="Nothing was due in the last 30 days." />
-      {edit && <PlanSheet p={p} first={edit} onClose={() => setEdit(null)} />}
-    </Stack>
-  )
+  return <DataTable id="due" title={`Planned walks ${p.name}`} cols={cols} rows={due} rowKey={(d) => `${d.plan.id}${d.date}`} quick={['state', 'who']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty="Nothing was due in the last 30 days."
+    right={<InfoTip label="About: planned walks">A floor or section counts as walked when anybody recorded it on that day. Walks without a plan are always allowed.</InfoTip>} />
 }
 function PlanSheet({ p, first, onClose }: { p: Project; first: WalkPlan; onClose: () => void }) {
   const [d, set] = useState(first)
@@ -159,13 +177,13 @@ function PlanSheet({ p, first, onClose }: { p: Project; first: WalkPlan; onClose
       <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ok} onClick={() => { docActions.put({ ...d, name: d.name.trim() }); onClose() }}>Save</Button></>}>
       <TextField size="small" label="Name" placeholder="Weekly walk" value={d.name} onChange={(e) => set({ ...d, name: e.target.value })} autoFocus />
       <PersonField label="Who walks" value={d.who} onChange={(who) => set({ ...d, who })} />
-      <FloorsField p={p} label="Floors" empty="Every floor with a drawing" value={d.levels} onChange={(levels) => set({ ...d, levels })} />
+      <FloorsField p={p} label="Floors and sections" empty="All with a drawing" value={d.levels} onChange={(levels) => set({ ...d, levels })} />
       <DayPicker value={d.days} onChange={(days) => set({ ...d, days })} />
       <Stack direction="row" spacing={1.5}>
         <TextField size="small" type="date" label="From" value={d.from} onChange={(e) => e.target.value && set({ ...d, from: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
         <TextField size="small" type="date" label="Until (optional)" value={d.until ?? ''} onChange={(e) => set({ ...d, until: e.target.value || undefined })} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
       </Stack>
-      <Box sx={softBox}><Typography variant="body2">No reminder is sent yet. A missed walk appears here and on the Today page, with buttons to contact the person.</Typography></Box>
+      <Box sx={softBox}><Typography variant="body2">No reminder is sent yet. A missed walk appears in Time Machine, also under Today, with buttons to contact the person.</Typography></Box>
     </Sheet>
   )
 }

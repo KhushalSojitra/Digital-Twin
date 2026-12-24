@@ -10,7 +10,7 @@ import InfoTip from '../tickets/InfoTip'
 import { IconBtn } from './tmWizard'
 import { baseName, DRAWING_TYPES, readDrawings, sheetPicture, sheetsOf, type PageRead, type Sheet } from './drawingFiles'
 import { levelKey } from './levelNames'
-import { currentVersion, getProjects, projectActions, SHEET_KINDS, type Project, type SheetKind } from './projectData'
+import { allPlaces, currentVersion, floorsOf, getProjects, placesDown, projectActions, PATH, SHEET_KINDS, type Project, type SheetKind } from './projectData'
 import { walkActions } from './walkData'
 
 /* ---------- one importer, opened from anywhere */
@@ -41,9 +41,9 @@ export function DrawingFiles({ files, onFiles, label = 'Drawings' }: { files: Fi
 
 /* ---------- the dialog */
 /** A level to put the sheet on: one that exists, or one to be made. */
-interface Target { id?: string; name: string; buildingId: string }
+interface Target { id?: string; name: string; buildingId: string; /** Path below the floor, when it is a section of one. */ section?: string; floorId?: string }
 interface Choice { skip?: boolean; targets?: Target[]; kind?: SheetKind }
-const same = (a: Target, b: Target) => a.buildingId === b.buildingId && (a.id && b.id ? a.id === b.id : levelKey(a.name) === levelKey(b.name))
+const same = (a: Target, b: Target) => a.buildingId === b.buildingId && (a.id && b.id ? a.id === b.id : !a.section && !b.section && levelKey(a.name) === levelKey(b.name))
 
 function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: () => void }) {
   const [pages, setPages] = useState<PageRead[]>([])
@@ -57,9 +57,10 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
   const alive = useRef(0)
 
   // Opened from one level: the drawings belong to that level, so there is no level to choose.
-  const fixed = p.buildings.flatMap((b) => b.levels.map((l): Target => ({ id: l.id, name: l.name, buildingId: b.id }))).find((t) => t.id === req.levelId)
+  const fixed = allPlaces(p).map(({ b, l, section, floor }): Target => ({ id: l.id, name: l.name, buildingId: b.id, section, floorId: floor.id })).find((t) => t.id === req.levelId)
+  const fixedFloor = fixed?.name.split(PATH)[0] ?? ''
   // Two plans on one page would become two versions of the same floor, so the page stays whole unless one of its plans names this level.
-  const arrange = (x: PageRead): PageRead => (fixed && x.split && !x.parts.some((y) => y.levels.some((n) => levelKey(n) === levelKey(fixed.name))) ? { ...x, split: false } : x)
+  const arrange = (x: PageRead): PageRead => (fixed && x.split && !x.parts.some((y) => y.levels.some((n) => levelKey(n) === levelKey(fixedFloor))) ? { ...x, split: false } : x)
   const read = async (files: File[]) => {
     const run = alive.current
     const failed = await readDrawings(files, (x) => setPages((all) => (all.some((y) => y.key === x.key) ? all : [...all, arrange(x)])), setText, () => alive.current !== run)
@@ -67,19 +68,27 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
   }
   useEffect(() => { void read(req.files); return () => { alive.current++ } }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const options: Target[] = p.buildings.flatMap((b) => [...b.levels].reverse().map((l) => ({ id: l.id, name: l.name, buildingId: b.id })))
+  const options: Target[] = placesDown(p).map(({ b, l, section, floor }) => ({ id: l.id, name: l.name, buildingId: b.id, section, floorId: floor.id }))
   const sheets = pages.flatMap(sheetsOf)
   const rows = useMemo(() => {
     const taken: { t: Target; kind: SheetKind }[] = []
     // A whole set dropped on one level: when some sheets name this level, the sheets that name another one start unticked.
-    const named = !!fixed && sheets.some((x) => x.levels.some((n) => levelKey(n) === levelKey(fixed.name)))
+    const named = !!fixed && sheets.some((x) => x.levels.some((n) => levelKey(n) === levelKey(fixedFloor)))
     return sheets.map((s) => {
       const c = choice[s.key] ?? {}
       const kind = c.kind ?? s.kind
-      const other = !!fixed && s.levels.length > 0 && !s.levels.some((n) => levelKey(n) === levelKey(fixed.name))
+      const other = !!fixed && s.levels.length > 0 && !s.levels.some((n) => levelKey(n) === levelKey(fixedFloor))
       const skip = c.skip ?? (!s.plan || (named && other))
       const home = p.buildings.find((b) => p.buildings.length > 1 && `${s.title ?? ''} ${s.file.name}`.toLowerCase().includes(b.name.toLowerCase()))?.id ?? buildingId
-      const read = s.levels.map((name): Target => options.find((o) => o.buildingId === home && levelKey(o.name) === levelKey(name)) ?? { name, buildingId: home })
+      const words = ` ${`${s.title ?? ''} ${s.file.name}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `
+      const said = (o: Target) => o.section!.split(PATH).filter((n) => words.includes(` ${n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `)).length
+      // The floor from the title; then its section, when the title or file name also says that.
+      const read = s.levels.map((name): Target => {
+        const f = options.find((o) => o.buildingId === home && !o.section && levelKey(o.name) === levelKey(name))
+        if (!f) return { name, buildingId: home }
+        const best = options.filter((o) => o.section && o.floorId === f.id).map((o) => ({ o, n: said(o), deep: o.section!.split(PATH).length })).filter((x) => x.n === x.deep).sort((a, b) => b.deep - a.deep)
+        return best.length && (best.length === 1 || best[0].deep > best[1].deep) ? best[0].o : f
+      })
       let auto = read, clash = false
       if (fixed) auto = [fixed]
       else if (!c.targets) { auto = read.filter((t) => !taken.some((x) => x.kind === kind && same(x.t, t))); clash = auto.length < read.length }
@@ -113,7 +122,7 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
           if (!t) projectActions.addUnassigned(p.id, id)
           else {
             const now = getProjects().find((x) => x.id === p.id)?.buildings.find((b) => b.id === t.buildingId)
-            const level = t.id ?? now?.levels.find((l) => levelKey(l.name) === levelKey(t.name))?.id ?? projectActions.addLevel(p.id, t.buildingId, t.name)
+            const level = t.id ?? now?.levels.find((l) => !l.in && levelKey(l.name) === levelKey(t.name))?.id ?? projectActions.addLevel(p.id, t.buildingId, t.name)
             projectActions.addVersion(p.id, level, id, r.kind)
           }
         }
@@ -168,7 +177,7 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
                     {!fixed && <Autocomplete<Target, true, false, true> multiple freeSolo selectOnFocus handleHomeEndKeys size="small" sx={{ flex: 1, minWidth: 220 }} disabled={skip}
                       options={options} value={targets} groupBy={p.buildings.length > 1 ? (o) => bName(o.buildingId) : undefined}
                       getOptionLabel={(o) => (typeof o === 'string' ? o : o.name)} isOptionEqualToValue={(a, b) => typeof b !== 'string' && same(a, b)}
-                      onChange={(_, v) => set(s.key, { targets: v.flatMap((x): Target[] => { if (typeof x !== 'string') return [x]; const name = x.trim(); return name ? [options.find((o) => o.buildingId === buildingId && levelKey(o.name) === levelKey(name)) ?? { name, buildingId }] : [] }) })}
+                      onChange={(_, v) => set(s.key, { targets: v.flatMap((x): Target[] => { if (typeof x !== 'string') return [x]; const name = x.trim(); return name ? [options.find((o) => o.buildingId === buildingId && (o.section ? o.name.toLowerCase() === name.toLowerCase() : levelKey(o.name) === levelKey(name))) ?? { name, buildingId }] : [] }) })}
                       renderValue={(v, get) => v.map((x, i) => { const { key, ...rest } = get({ index: i }); const t = x as Target; return <Chip key={key} {...rest} size="small" color={t.id ? 'default' : 'primary'} label={`${p.buildings.length > 1 ? `${bName(t.buildingId)} · ` : ''}${t.name}${t.id ? '' : ' (new)'}`} /> })}
                       renderInput={(q) => <TextField {...q} label="Level" placeholder={targets.length ? '' : 'Choose, or type a new name'} />} />}
                     <TextField select size="small" label="Type" value={kind} disabled={skip} onChange={(e) => set(s.key, { kind: e.target.value as SheetKind })} sx={{ width: fixed ? 220 : 150 }}>{SHEET_KINDS.map((k) => <MenuItem key={k} value={k}>{k}</MenuItem>)}</TextField>
@@ -200,7 +209,7 @@ export function AddLevelDialog({ p, buildingId, onClose }: { p: Project; buildin
   const [name, setName] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const b = p.buildings.find((x) => x.id === buildingId)
-  const twin = b?.levels.find((l) => name.trim() && levelKey(l.name) === levelKey(name))
+  const twin = b && floorsOf(b).find((l) => name.trim() && levelKey(l.name) === levelKey(name))
   const close = () => { setName(''); setFiles([]); onClose() }
   const add = () => {
     if (!b || !name.trim() || twin) return

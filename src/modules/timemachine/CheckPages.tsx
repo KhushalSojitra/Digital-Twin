@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Box, Button, Chip, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Box, Button, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ChecklistRoundedIcon from '@mui/icons-material/ChecklistRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
@@ -13,24 +13,42 @@ import { checkRows, docActions, docsOf, newId, STARTERS, useDocs, type Answer, t
 import { IconBtn } from './tmWizard'
 import { Dot } from './WalksTable'
 import { fmtDay, tradeLabel, tradesOf, useWork } from './workData'
+import { SetupButton } from './setupLink'
 import { openItem, useNav } from './workNav'
 
 const S = TOKENS.status
 export const CHECK_STATE: Record<CheckRow['state'], { t: string; c: string; o: number }> = { gap: { t: 'Possible gap', c: S.danger, o: 0 }, bad: { t: 'Something is not OK', c: S.warning, o: 1 }, open: { t: 'Not finished', c: TOKENS.data.neutral, o: 2 }, ok: { t: 'All OK', c: S.success, o: 3 } }
 const key = (r: CheckRow) => `${r.list.id}|${r.levelId}`
 
-/** Checklists per floor. A gap = the walks show work moving on although its list is not finished. */
-export function ChecksPage({ p }: { p: Project }) {
+/** Setup: the lists themselves. */
+export function ChecklistSetup({ p }: { p: Project }) {
   const { canEdit } = useMe()
+  const lists = docsOf(useDocs(), p.id, 'list')
+  const [edit, setEdit] = useState<Checklist | null>(null)
+  const fresh = () => setEdit({ kind: 'list', id: newId('list'), siteId: p.id, name: '', trade: tradesOf(p.id)[0].id, when: 'before', items: [{ id: newId('i'), text: '' }] })
+  const starters = () => STARTERS.forEach((s) => { const id = newId('list'); docActions.put({ kind: 'list', id, siteId: p.id, name: s.name, trade: s.trade, when: s.when, items: s.items.map((text, i) => ({ id: `${id}-${i}`, text })) }) })
+  const cols: Col<Checklist>[] = [
+    { id: 'name', label: 'Checklist', width: 220, value: (l) => l.name, render: (l) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{l.name}</Typography> },
+    { id: 'work', label: 'Work', width: 150, value: (l) => tradeLabel(l.trade) },
+    { id: 'when', label: 'When', width: 180, value: (l) => (l.when === 'before' ? 'Before the work starts' : 'When the work is done') },
+    { id: 'points', label: 'What is checked', width: 520, value: (l) => l.items.map((i) => i.text).join(' · ') },
+  ]
+  return (
+    <>
+      {lists.length ? <DataTable id="lists" title={`Checklists ${p.name}`} cols={cols} rows={lists} rowKey={(l) => l.id} onOpen={canEdit ? setEdit : undefined} offset={400} empty="" right={canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={fresh}>Checklist</Button>} />
+        : <EmptyPage icon={<ChecklistRoundedIcon />} title="No checklists yet" text="A checklist says what must be ticked before a work starts, for example before plaster. It is then filled in Time Machine, on every floor." action={canEdit && <Stack direction="row" spacing={1}><Button variant="contained" onClick={starters}>Use 3 ready lists</Button><Button onClick={fresh}>Make my own</Button></Stack>} />}
+      {edit && <ListSheet p={p} first={edit} onClose={() => setEdit(null)} />}
+    </>
+  )
+}
+
+/** Time Machine: checklists per floor, filled and watched. A gap = the walks show work moving on although its list is not finished. */
+export function ChecksPage({ p }: { p: Project }) {
   const docs = useDocs(), w = useWork(), nav = useNav()
   const rows = useMemo(() => checkRows(p, docs, w.items), [p, docs, w])
   const [open, setOpen] = useState<string | null>(nav.open ?? null)
-  const [edit, setEdit] = useState<Checklist | null>(null)
-  const lists = docsOf(docs, p.id, 'list')
   const row = rows.find((r) => key(r) === open)
-  const fresh = () => setEdit({ kind: 'list', id: newId('list'), siteId: p.id, name: '', trade: tradesOf(p.id)[0].id, when: 'before', items: [{ id: newId('i'), text: '' }] })
-  const starters = () => STARTERS.forEach((s) => { const id = newId('list'); docActions.put({ kind: 'list', id, siteId: p.id, name: s.name, trade: s.trade, when: s.when, items: s.items.map((text, i) => ({ id: `${id}-${i}`, text })) }) })
-  if (!lists.length) return <><EmptyPage icon={<ChecklistRoundedIcon />} title="No checklists yet" text="A checklist says what must be ticked before a work starts, for example before plaster. If a walk shows the work started and the list is not finished, it is shown as a possible gap." action={canEdit && <Stack direction="row" spacing={1}><Button variant="contained" onClick={starters}>Use 3 ready lists</Button><Button onClick={fresh}>Make my own</Button></Stack>} />{edit && <ListSheet p={p} first={edit} onClose={() => setEdit(null)} />}</>
+  if (!docsOf(docs, p.id, 'list').length) return <EmptyPage icon={<ChecklistRoundedIcon />} title="No checklists yet" text="With checklists, this page shows what is ticked on every floor, and a possible gap when a walk shows work started before its list was finished." action={<SetupButton site={p.id} page="lists" label="Make checklists in Setup" main />} />
   const gaps = rows.filter((r) => r.state === 'gap').length
   const cols: Col<CheckRow>[] = [
     { id: 'building', label: 'Building', width: 130, value: (r) => r.building, sort: (r) => r.order, hidden: p.buildings.length < 2 },
@@ -41,17 +59,12 @@ export function ChecksPage({ p }: { p: Project }) {
     { id: 'why', label: 'Why', width: 400, value: (r) => r.why ?? '' },
   ]
   return (
-    <Stack spacing={1.5}>
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-        {lists.map((l) => <Chip key={l.id} icon={<ChecklistRoundedIcon />} label={`${l.name} · ${l.items.length}`} onClick={canEdit ? () => setEdit(l) : undefined} />)}
-        {canEdit && <Button size="small" startIcon={<AddRoundedIcon />} onClick={fresh}>New checklist</Button>}
-        <InfoTip label="About: possible gaps">Found by comparing the checklist with what the walks show. No AI is used yet. Once a vision model is connected, its marks go through the same comparison, so gaps appear without a person marking the work.</InfoTip>
-      </Stack>
-      <DataTable id="checks" title={`Checklists ${p.name}`} cols={cols} rows={rows} rowKey={key} onOpen={(r) => setOpen(key(r))} quick={['building', 'floor', 'list', 'state']} sort={[{ col: 'state', dir: 'asc' }]} offset={405} empty="No floors here."
-        left={gaps ? <Dot color={S.danger}>{gaps} possible gap{gaps === 1 ? '' : 's'}</Dot> : undefined} />
+    <>
+      <DataTable id="checks" title={`Checklists ${p.name}`} cols={cols} rows={rows} rowKey={key} onOpen={(r) => setOpen(key(r))} quick={['building', 'floor', 'list', 'state']} sort={[{ col: 'state', dir: 'asc' }]} offset={310} empty="No floors here."
+        left={gaps ? <Dot color={S.danger}>{gaps} possible gap{gaps === 1 ? '' : 's'}</Dot> : undefined}
+        right={<InfoTip label="About: possible gaps">Found by comparing the checklist with what the walks show. No AI is used yet. Once a vision model is connected, its marks go through the same comparison, so gaps appear without a person marking the work.</InfoTip>} />
       {row && <CheckSheet p={p} row={row} check={docsOf(docs, p.id, 'check').find((c) => c.listId === row.list.id && c.levelId === row.levelId)} onClose={() => setOpen(null)} />}
-      {edit && <ListSheet p={p} first={edit} onClose={() => setEdit(null)} />}
-    </Stack>
+    </>
   )
 }
 

@@ -4,10 +4,8 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
 import { TOKENS } from '../../theme/graphite'
 import { IconBtn } from './tmWizard'
-import { drawingPlace } from './projectData'
+import { drawingPlace, PATH } from './projectData'
 import { fmtDay, STAGE_LABEL, tradesOf, useWork, WHOLE, workActions, workSaved, type Stage, type TradeId } from './workData'
-import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
-import { ProgressSettings } from './ProgressSettings'
 import { viewThumb } from './workPictures'
 import { openItem } from './workNav'
 import { useMe } from './pageParts'
@@ -23,16 +21,19 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, re
   const [note, setNote] = useState('')
   const [thumb, setThumb] = useState<string>()
   const [full, setFull] = useState(false)
-  const [config, setConfig] = useState(false)
   const place = drawingPlace(drawingId)
-  const item = place && w.items.find((x) => x.id === `${place.project.id}|${place.level.id}|${trade}`)
-  const rooms = [...new Set([...(item?.rooms ?? []), ...(room ? [room] : []), WHOLE])]
-  const at = where && rooms.includes(where) ? where : room && rooms.includes(room) ? room : rooms[0]
+  const item = place && w.items.find((x) => x.id === `${place.project.id}|${place.floor.id}|${trade}`)
+  // On a section's drawing only that section can be marked; the mark still counts for its floor.
+  const sec = place?.section
+  const inside = (r: string) => !sec || r === sec || r.startsWith(sec + PATH)
+  const here = room && sec ? sec + PATH + room : room
+  const rooms = [...new Set([...(item?.rooms ?? []).filter(inside), ...(here ? [here] : []), sec || WHOLE])]
+  const at = where && rooms.includes(where) ? where : here && rooms.includes(here) ? here : sec || rooms[0]
   const start = () => { setOpen(true); setWhere(''); setNote(''); setFull(false); setThumb(undefined); void viewThumb(src, yaw, pitch).then(setThumb) }
   useEffect(() => { if (trigger) start() }, [trigger]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = () => {
     if (!place) return
-    const id = workActions.mark(place.project, place.level.id, trade, { date, room: at, stage, note: note.trim() || undefined, by: me.name, walkId, i, yaw, thumb })
+    const id = workActions.mark(place.project, place.floor.id, trade, { date, room: at, stage, note: note.trim() || undefined, by: me.name, walkId, i, yaw, thumb })
     if (!workSaved()) { setFull(true); return }
     setOpen(false)
     if (!review) openItem(id)
@@ -43,7 +44,6 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, re
       <Dialog open={open} onClose={() => setOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
           <Typography variant="h6" sx={{ flex: 1 }}>Work seen here</Typography>
-          {place && <IconBtn label="Kinds of work and progress settings" onClick={() => setConfig(true)}><SettingsOutlinedIcon /></IconBtn>}
           <IconBtn label="Close" close onClick={() => setOpen(false)}><CloseRoundedIcon /></IconBtn>
         </DialogTitle>
         <DialogContent dividers>
@@ -52,7 +52,7 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, re
               {thumb && <Box component="img" src={thumb} alt="The view being marked" sx={{ width: '100%', borderRadius: `${TOKENS.radius.lg}px`, display: 'block' }} />}
               <Typography variant="body2" color="textSecondary">{place.project.name} · {place.level.name} · {fmtDay(date)}</Typography>
               <TextField select label="Work" value={trade} onChange={(e) => setTrade(e.target.value as TradeId)}>{(place ? tradesOf(place.project.id) : []).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
-              <TextField select label="Room" value={at} onChange={(e) => setWhere(e.target.value)}>{rooms.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}</TextField>
+              <TextField select label={sec ? 'Section' : 'Room'} value={at} onChange={(e) => setWhere(e.target.value)}>{rooms.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}</TextField>
               <ToggleButtonGroup exclusive fullWidth size="small" value={stage} onChange={(_, v) => v && setStage(v)}>{(['none', 'active', 'done'] as Stage[]).map((x) => <ToggleButton key={x} value={x}>{STAGE_LABEL[x]}</ToggleButton>)}</ToggleButtonGroup>
               <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
               {review && <Typography variant="body2" color="textSecondary">This counts in Progress and Proof after the walk is published.</Typography>}
@@ -62,7 +62,6 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, re
         </DialogContent>
         <DialogActions><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="contained" disabled={!place} onClick={save}>Save</Button></DialogActions>
       </Dialog>
-      {place && <ProgressSettings p={place.project} open={config} onClose={() => setConfig(false)} />}
     </>
   )
 }

@@ -3,14 +3,15 @@ import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogT
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded'
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined'
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import { MarkCheck } from './MarkCheck'
 import { BuildingPicture } from './BuildingPicture'
-import { useMe } from './pageParts'
+import { EmptyPage, useMe } from './pageParts'
+import { SetupButton } from './setupLink'
+import DonutLargeRoundedIcon from '@mui/icons-material/DonutLargeRounded'
 import { unchecked } from './siteData'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import { TOKENS, cardShadow, readable } from '../../theme/graphite'
@@ -166,7 +167,7 @@ function Floors({ p, items }: { p: Project; items: WorkItem[] }) {
       {missing > 0 && (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Typography variant="body2" color="textSecondary">{missing === 1 ? '1 floor was added later and is not tracked yet.' : `${missing} floors were added later and are not tracked yet.`}</Typography>
-          <Button size="small" onClick={() => workActions.startPlan(p)}>Track {missing === 1 ? 'it' : 'them'}</Button>
+          <SetupButton site={p.id} page="progress" label={missing === 1 ? 'Track it in Setup' : 'Track them in Setup'} />
         </Stack>
       )}
     </Stack>
@@ -211,10 +212,7 @@ export function SiteWork({ p, view }: { p: Project; view: 'work' | 'levels' | 'p
   const [shape, setShape] = usePreference<'picture' | 'list'>('tm.floors.view', 'picture', (v) => v === 'picture' || v === 'list')
   const suggested = mode === 'confirm' ? pr.items.flatMap((it) => it.sightings.filter((s) => s.suggested).map((s) => ({ it, s }))) : []
   if (!pr.items.length) return (
-    <TmCard title="Work is not tracked here yet">
-      <Typography variant="body2" sx={{ mb: 1.5 }}>Start tracking to list the usual kinds of work on every floor. You then mark what you see while walking through, and progress, timelines and proof build up from that.</Typography>
-      <Button variant="contained" onClick={() => workActions.startPlan(p)}>Start tracking</Button>
-    </TmCard>
+    <EmptyPage icon={<DonutLargeRoundedIcon />} title="Work is not tracked here yet" text="When tracking is on, progress, timelines and proof build up from what people mark on the walks." action={<SetupButton site={p.id} page="progress" label="Start tracking in Setup" main />} />
   )
   if (view === 'levels') return <WorkGrid p={p} items={pr.items} />
   if (view === 'photos') return <SitePhotos p={p} items={pr.items} />
@@ -308,8 +306,6 @@ export function WorkDialog() {
   const w = useWork()
   const me = useMe()
   const it = w.items.find((x) => x.id === item)
-  const [edit, setEdit] = useState(false)
-  useEffect(() => setEdit(false), [item])
   const pl = it && itemPlace(it)
   const claim = it && w.claims.find((c) => c.itemId === it.id)
   const prove = () => {
@@ -327,18 +323,10 @@ export function WorkDialog() {
               <Typography variant="body2" color="textSecondary">{[pl.project, it.contractor || 'No contractor set', it.plannedStart && `planned ${fmtDay(it.plannedStart)} to ${fmtDay(it.plannedEnd)}`].filter(Boolean).join(' · ')}</Typography>
             </Box>
             {isBehind(it) && <Tag color={S.warning}>Behind plan</Tag>}
-            <IconBtn label="Contractor and planned dates" active={edit} onClick={() => setEdit(!edit)}><EditOutlinedIcon /></IconBtn>
             <IconBtn label="Close" close onClick={closeItem}><CloseRoundedIcon /></IconBtn>
           </DialogTitle>
           <DialogContent dividers>
             <Stack spacing={2}>
-              {edit && (
-                <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                  <TextField size="small" label="Contractor" value={it.contractor} onChange={(e) => workActions.update(it.id, { contractor: e.target.value })} />
-                  <TextField size="small" type="date" label="Planned start" value={it.plannedStart ?? ''} onChange={(e) => workActions.update(it.id, { plannedStart: e.target.value || undefined })} slotProps={{ inputLabel: { shrink: true } }} />
-                  <TextField size="small" type="date" label="Planned finish" value={it.plannedEnd ?? ''} onChange={(e) => workActions.update(it.id, { plannedEnd: e.target.value || undefined })} slotProps={{ inputLabel: { shrink: true } }} />
-                </Stack>
-              )}
               <Finding it={it} />
               {it.rooms.length > 1 && <RoomStates it={it} />}
               <Evidence it={it} />

@@ -11,7 +11,7 @@ import InfoTip from '../tickets/InfoTip'
 import { usePreference } from '../../state/PreferencesContext'
 import { IconBtn } from './tmWizard'
 import { TmCard, TmViewer } from './tmUi'
-import { allLevels, type Project } from './projectData'
+import { allPlaces, type Project } from './projectData'
 import { pictureAt, roomAt, useWalks, walkPath, type Walk, type WalkDrawing } from './walkData'
 import { goTo, openItem } from './workNav'
 import { sightingPicture } from './proofFile'
@@ -89,12 +89,14 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
   const [shown, setShown] = useState(PAGE)
   const [open, setOpen] = useState<string | null>(null)
 
-  const levels = useMemo(() => allLevels(p).map(({ b, l }) => ({ l, name: `${p.buildings.length > 1 ? `${b.name} · ` : ''}${l.name}` })), [p])
+  const levels = useMemo(() => allPlaces(p).map(({ b, l, floor, section }) => ({ l, section, floor: floor.id, name: `${p.buildings.length > 1 ? `${b.name} · ` : ''}${l.name}` })), [p])
   const all = useMemo(() => levels.flatMap(({ l, name }) => [
     ...s.walks.filter((w) => w.status === 'published' && l.versions.some((v) => v.drawingId === w.drawingId)).flatMap((w) => walkPhotos(w, s.drawings.find((d) => d.id === w.drawingId), l.id, name)),
     ...items.filter((i) => i.levelId === l.id).flatMap((i) => workPhotos(i, name)),
   ]).sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? '')), [levels, s.walks, s.drawings, items])
-  const place = all.filter((x) => (!level || x.levelId === level) && (!trade || x.trade === trade))
+  // A floor shows its sections too; a section also shows the work marked in it, which is kept on the floor.
+  const at0 = levels.find((q) => q.l.id === level)
+  const place = all.filter((x) => (!at0 || x.levelId === level || (at0.section ? x.levelId === at0.floor && !!x.room?.startsWith(at0.section) : levels.find((q) => q.l.id === x.levelId)?.floor === level)) && (!trade || x.trade === trade))
   const from = period === 'own' ? own.from : period === 'all' ? '' : daysAgo(Number(period))
   const to = period === 'own' ? own.to || '9' : '9'
   const hits = place.filter((x) => x.date >= from && x.date <= to)

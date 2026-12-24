@@ -46,6 +46,10 @@ export function WalkMap({
   cams,
   onCamClick,
   onCamDrag,
+  tints,
+  onRoomClick,
+  spots,
+  onSpotClick,
   photos,
   onPhotoClick,
   onIssueClick,
@@ -68,6 +72,12 @@ export function WalkMap({
   cams?: { id: string; x: number; y: number; heading: number; type: '360' | 'cctv'; label: string; active?: boolean }[]
   onCamClick?: (id: string, el: Element) => void
   onCamDrag?: (id: string, x: number, y: number) => void
+  /** Rooms in a colour, such as how far the work in them is. */
+  tints?: Record<string, string>
+  onRoomClick?: (name: string) => void
+  /** Places where something was seen, in the colour of what was seen. */
+  spots?: { id: string; x: number; y: number; color: string; label: string }[]
+  onSpotClick?: (id: string) => void
   /** Still photos on the path: camera icons; click opens the photo. */
   photos?: { id: string; x: number; y: number; label: string }[]
   onPhotoClick?: (id: string) => void
@@ -229,8 +239,8 @@ export function WalkMap({
           ) : (
             <>
               {drawing.rooms?.map((r) => (
-                <g key={r.name}>
-                  <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={visited && !r.outdoor ? (visited.includes(r.name) ? S.success : S.danger) : r.outdoor ? S.success : ink} fillOpacity={visited && !r.outdoor ? 0.14 : r.outdoor ? 0.08 : 0.03} stroke={ink} strokeOpacity={r.outdoor ? 0.25 : 0.7} strokeWidth={r.outdoor ? 2 : 6} strokeDasharray={r.outdoor ? '10 8' : undefined} />
+                <g key={r.name} onClick={onRoomClick && (() => { if (!dragged.current) onRoomClick(r.name) })} style={onRoomClick ? { cursor: 'pointer' } : undefined}>
+                  <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={tints?.[r.name] ?? (visited && !r.outdoor ? (visited.includes(r.name) ? S.success : S.danger) : r.outdoor ? S.success : ink)} fillOpacity={tints?.[r.name] ? 0.3 : visited && !r.outdoor ? 0.14 : r.outdoor ? 0.08 : 0.03} stroke={ink} strokeOpacity={r.outdoor ? 0.25 : 0.7} strokeWidth={r.outdoor ? 2 : 6} strokeDasharray={r.outdoor ? '10 8' : undefined} />
                   <text x={r.x + 12} y={r.y + 28} fill={ink} fillOpacity={0.55} fontSize={20}>{r.name}</text>
                 </g>
               ))}
@@ -302,6 +312,11 @@ export function WalkMap({
               {c.type === 'cctv' && <path d={cone(46)} transform={`rotate(${c.heading})`} fill="url(#tmBeam)" pointerEvents="none" />}
               <circle r={c.active ? 13 : 11} fill={c.type === '360' ? TOKENS.data.calibration : '#263238'} stroke={c.active ? TOKENS.status.info : '#FFFFFF'} strokeWidth={c.active ? 4 : 2.5} />
               {c.type === '360' ? <circle r={4} fill="none" stroke="#FFFFFF" strokeWidth={2} /> : <path d="M-5 -3H2V3H-5ZM2 -1L6 -3V3L2 1Z" fill="#FFFFFF" />}
+            </g></Tip>
+          ))}
+          {spots?.map((q) => (
+            <Tip key={q.id} title={q.label}><g transform={at_(q.x, q.y)} style={{ cursor: 'pointer' }} role="button" aria-label={q.label} filter="url(#tmShadow)" onClick={(e) => { e.stopPropagation(); onSpotClick?.(q.id) }}>
+              <circle r={9} fill={q.color} stroke="#FFFFFF" strokeWidth={2.5} />
             </g></Tip>
           ))}
           {tickets?.map((q) => (

@@ -15,6 +15,7 @@ import { allPlaces, type Project } from './projectData'
 import { pictureAt, roomAt, useWalks, walkPath, type Walk, type WalkDrawing } from './walkData'
 import { goTo, openItem } from './workNav'
 import { sightingPicture } from './proofFile'
+import { SightingView } from './Evidence'
 import { counted, fmtDay, STAGE_LABEL, today, tradeLabel, tradesOf, type TradeId, type WorkItem } from './workData'
 
 /** One picture of the site: a view on a walk, a still photo taken on it, or the picture behind a work mark. */
@@ -34,6 +35,10 @@ interface Photo {
   sample?: boolean
   walk?: { id: string; i: number }
   itemId?: string
+  /** The mark behind a work picture. */
+  markId?: string
+  /** The newest walk of this floor did not pass this room. */
+  old?: boolean
 }
 
 function walkPhotos(w: Walk, d: WalkDrawing | undefined, levelId: string, level: string): Photo[] {
@@ -57,12 +62,12 @@ function workPhotos(it: WorkItem, level: string): Photo[] {
   for (const s of counted(it)) {
     // Same day, stage and note without its own picture: one sample, not one per room.
     const key = s.thumb ? s.id : `${it.id}|${s.date}|${s.stage}|${s.note ?? ''}`
-    if (!out.has(key)) out.set(key, { id: key, date: s.date, src: sightingPicture(it, s), levelId: it.levelId, level, room: s.thumb ? s.room : undefined, what: `${tradeLabel(it.trade)}: ${STAGE_LABEL[s.stage].toLowerCase()}`, trade: it.trade, sample: !s.thumb, itemId: it.id })
+    if (!out.has(key)) out.set(key, { id: key, date: s.date, src: sightingPicture(it, s), levelId: it.levelId, level, room: s.thumb ? s.room : undefined, what: `${tradeLabel(it.trade)}: ${STAGE_LABEL[s.stage].toLowerCase()}`, trade: it.trade, sample: !s.thumb, itemId: it.id, markId: s.id })
   }
   return [...out.values()]
 }
 
-const PERIODS = [['14', 'Last 2 weeks'], ['30', 'Last month'], ['91', 'Last 3 months'], ['182', 'Last 6 months'], ['365', 'Last year'], ['all', 'All time'], ['own', 'Choose dates']] as const
+const PERIODS = [['latest', 'Latest of every room'], ['14', 'Last 2 weeks'], ['30', 'Last month'], ['91', 'Last 3 months'], ['182', 'Last 6 months'], ['365', 'Last year'], ['all', 'All time'], ['own', 'Choose dates']] as const
 const daysAgo = (n: number) => new Date(new Date(`${today()}T12:00Z`).getTime() - n * 864e5).toISOString().slice(0, 10)
 /** Same seed, same order: the picks stay put until someone asks for others. */
 const hash = (t: string, seed: number) => { let h = 2166136261 ^ seed; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; return Math.imul(h, 1540483477) >>> 0 }
@@ -75,6 +80,18 @@ function mix(all: Photo[], n: number, seed: number) {
     if (!out.includes(x) && (sameOk || !out.some((y) => y.src === x.src || (y.level === x.level && y.room === x.room && y.what === x.what)))) out.push(x)
   }
   return out.sort((a, b) => b.date.localeCompare(a.date))
+}
+/** The newest picture of every room, floor by floor. A floor nobody walked shows its newest work picture. */
+function latestOfRooms(all: Photo[]) {
+  const out = new Map<string, Photo>(), last = new Map<string, Photo>()
+  for (const x of all) if (x.round && !last.has(x.levelId)) last.set(x.levelId, x)
+  for (const x of all) {
+    const l = last.get(x.levelId)
+    if (l ? !x.round || x.what !== 'Walk view' || (!x.room && x.walk!.id !== l.walk!.id) : false) continue
+    const key = l ? `${x.levelId}|${x.room ?? x.id}` : x.levelId
+    if (!out.has(key)) out.set(key, l && x.walk!.id !== l.walk!.id ? { ...x, old: true } : x)
+  }
+  return [...out.values()]
 }
 const PAGE = 48
 
@@ -97,20 +114,26 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
   // A floor shows its sections too; a section also shows the work marked in it, which is kept on the floor.
   const at0 = levels.find((q) => q.l.id === level)
   const place = all.filter((x) => (!at0 || x.levelId === level || (at0.section ? x.levelId === at0.floor && !!x.room?.startsWith(at0.section) : levels.find((q) => q.l.id === x.levelId)?.floor === level)) && (!trade || x.trade === trade))
-  const from = period === 'own' ? own.from : period === 'all' ? '' : daysAgo(Number(period))
+  const latest = period === 'latest'
+  const from = period === 'own' ? own.from : period === 'all' || latest ? '' : daysAgo(Number(period))
   const to = period === 'own' ? own.to || '9' : '9'
-  const hits = place.filter((x) => x.date >= from && x.date <= to)
-  const list = view === 'mix' ? mix(hits, 8, seed) : hits.slice(0, shown)
+  const order = new Map([...levels].reverse().map((q, i) => [q.l.id, i]))
+  const hits = latest ? latestOfRooms(place).sort((a, b) => order.get(a.levelId)! - order.get(b.levelId)!) : place.filter((x) => x.date >= from && x.date <= to)
+  const list = view === 'mix' && !latest ? mix(hits, 8, seed) : hits.slice(0, shown)
   const days = new Set(hits.map((x) => x.date)).size
   const at = open ? list.findIndex((x) => x.id === open) : -1
   const reset = <T,>(f: (v: T) => void) => (v: T) => { f(v); setShown(PAGE) }
   // Long periods are grouped by month, short ones by day.
   const spanDays = hits.length ? (new Date(hits[0].date).getTime() - new Date(hits[hits.length - 1].date).getTime()) / 864e5 : 0
   const groupOf = (d: string) => (view === 'mix' ? '' : spanDays > 62 ? new Date(`${d}T12:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : fmtDay(d))
-  const groups = [...new Set(list.map((x) => groupOf(x.date)))]
+  // One picture per floor needs no heading per floor.
+  const single = latest && new Set(hits.map((x) => x.levelId)).size === hits.length
+  const headOf = (x: Photo) => (latest ? (single ? '' : x.level) : groupOf(x.date))
+  const groups = [...new Set(list.map(headOf))]
+  const never = latest && !trade && !level ? levels.filter((q) => !q.section && !place.some((x) => levels.find((y) => y.l.id === x.levelId)?.floor === q.floor)) : []
   return (
-    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Seen on site</Typography><InfoTip label="About: seen on site">Mix shows a few pictures from different days and places in the period. All photos shows every one: a view per room from each published walk, still photos, and the pictures behind the work marks. "Sample" marks a drawn stand-in used in this demo.</InfoTip></Stack>}
-      actions={
+    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Seen on site</Typography><InfoTip label="About: seen on site">"Latest of every room" shows the newest picture of each room on each floor. Mix shows a few pictures from different days and places in the period. All photos shows every one: a view per room from each published walk, still photos, and the pictures behind the work marks. "Sample" marks a drawn stand-in used in this demo.</InfoTip></Stack>}
+      actions={latest ? undefined :
         <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && reset(setView)(v)}>
           <ToggleButton value="mix">Mix</ToggleButton>
           <ToggleButton value="all">All photos</ToggleButton>
@@ -122,8 +145,8 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
         <TextField select size="small" label="Level" value={level} onChange={(e) => reset(setLevel)(e.target.value)} slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }} sx={{ minWidth: 150 }}><MenuItem value="">All levels</MenuItem>{[...levels].reverse().map(({ l, name }) => <MenuItem key={l.id} value={l.id}>{name}</MenuItem>)}</TextField>
         <TextField select size="small" label="Work" value={trade} onChange={(e) => reset(setTrade)(e.target.value as TradeId | '')} slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }} sx={{ minWidth: 150 }}><MenuItem value="">Everything</MenuItem>{tradesOf(p.id).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
         <Box sx={{ flex: 1 }} />
-        <Typography variant="body2" color="textSecondary">{hits.length} photo{hits.length === 1 ? '' : 's'} on {days} day{days === 1 ? '' : 's'}</Typography>
-        {view === 'mix' && hits.length > 8 && <IconBtn label="Show other photos" onClick={() => setSeed(seed + 1)}><ShuffleRoundedIcon /></IconBtn>}
+        <Typography variant="body2" color="textSecondary">{latest ? `${hits.length} place${hits.length === 1 ? '' : 's'}, newest picture of each` : `${hits.length} photo${hits.length === 1 ? '' : 's'} on ${days} day${days === 1 ? '' : 's'}`}</Typography>
+        {view === 'mix' && !latest && hits.length > 8 && <IconBtn label="Show other photos" onClick={() => setSeed(seed + 1)}><ShuffleRoundedIcon /></IconBtn>}
       </Stack>
       {!hits.length && (
         <Stack spacing={1} sx={{ py: 3, alignItems: 'flex-start' }}>
@@ -135,27 +158,29 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
         <Box key={g}>
           {g && <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 1, fontWeight: TOKENS.weight.medium }}>{g}</Typography>}
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
-            {list.filter((x) => groupOf(x.date) === g).map((x) => (
+            {list.filter((x) => headOf(x) === g).map((x) => (
               <Box key={x.id} component="button" onClick={() => setOpen(x.id)} aria-label={`${x.what}, ${[x.room, x.level, fmtDay(x.date)].filter(Boolean).join(', ')}`} sx={{ all: 'unset', cursor: 'pointer', minWidth: 0, borderRadius: `${TOKENS.radius.lg}px`, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
                 <Box sx={{ position: 'relative' }}>
                   <Box component="img" loading="lazy" src={x.src} alt="" sx={{ width: '100%', aspectRatio: '8 / 5', objectFit: 'cover', borderRadius: `${TOKENS.radius.lg}px`, display: 'block' }} />
                   {x.sample && <Chip size="small" label="Sample" sx={{ position: 'absolute', top: 6, left: 6, height: 20, bgcolor: TOKENS.overlay.bg, color: TOKENS.overlay.text }} />}
                 </Box>
                 <Typography variant="body2" noWrap sx={{ mt: 0.5, fontWeight: TOKENS.weight.medium }}>{[x.room, x.level].filter(Boolean).join(' · ')}</Typography>
-                <Typography variant="caption" color="textSecondary" noWrap sx={{ display: 'block' }}>{fmtDay(x.date)} · {x.what}</Typography>
+                <Typography variant="caption" color="textSecondary" noWrap sx={{ display: 'block' }}>{fmtDay(x.date)} · {x.old ? 'not in the last walk' : x.what}</Typography>
               </Box>
             ))}
           </Box>
         </Box>
       ))}
-      {view === 'all' && hits.length > shown && <Button variant="outlined" sx={{ alignSelf: 'center' }} onClick={() => setShown(shown + PAGE)}>Show more ({hits.length - shown} left)</Button>}
-      <PhotoDialog x={list[at]} onClose={() => setOpen(null)} onStep={(d) => { const n = list[at + d]; if (n) setOpen(n.id) }} first={at <= 0} last={at >= list.length - 1} />
+      {(view === 'all' || latest) && hits.length > shown && <Button variant="outlined" sx={{ alignSelf: 'center' }} onClick={() => setShown(shown + PAGE)}>Show more ({hits.length - shown} left)</Button>}
+      {never.length > 0 && <Typography variant="body2" color="textSecondary">Never walked: {never.map((q) => q.name).join(', ')}</Typography>}
+      <PhotoDialog items={items} x={list[at]} onClose={() => setOpen(null)} onStep={(d) => { const n = list[at + d]; if (n) setOpen(n.id) }} first={at <= 0} last={at >= list.length - 1} />
     </TmCard>
   )
 }
 
-function PhotoDialog({ x, onClose, onStep, first, last }: { x?: Photo; onClose: () => void; onStep: (d: number) => void; first: boolean; last: boolean }) {
+function PhotoDialog({ items, x, onClose, onStep, first, last }: { items: WorkItem[]; x?: Photo; onClose: () => void; onStep: (d: number) => void; first: boolean; last: boolean }) {
   const [view, setView] = useState({ yaw: 0, pitch: 0, fov: 90 })
+  const it = x?.itemId ? items.find((i) => i.id === x.itemId) : undefined, mark = it?.sightings.find((q) => q.id === x!.markId)
   return (
     <Dialog open={!!x} onClose={onClose} maxWidth="lg" fullWidth onKeyDown={(e) => { if (e.key === 'ArrowRight' && !last) onStep(1); if (e.key === 'ArrowLeft' && !first) onStep(-1) }}>
       {x && (
@@ -172,7 +197,7 @@ function PhotoDialog({ x, onClose, onStep, first, last }: { x?: Photo; onClose: 
             <IconBtn close label="Close" onClick={onClose}><CloseRoundedIcon /></IconBtn>
           </Stack>
           <Box sx={{ px: 2, pb: 2 }}>
-            {x.round ? <TmViewer key={x.id} src={x.src} view={view} onViewChange={setView} height="68vh" snapshot={false} info={x.what} />
+            {it && mark ? <SightingView key={mark.id} it={it} s={mark} height="68vh" /> : x.round ? <TmViewer key={x.id} src={x.src} view={view} onViewChange={setView} height="68vh" snapshot={false} info={x.what} />
               : <Box component="img" src={x.src} alt={`${x.what}, ${x.level}`} sx={{ width: '100%', height: '68vh', objectFit: 'contain', display: 'block', bgcolor: 'action.hover', borderRadius: `${TOKENS.radius.md}px` }} />}
           </Box>
         </>

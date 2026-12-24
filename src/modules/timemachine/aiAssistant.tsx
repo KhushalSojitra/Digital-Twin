@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { TOKENS } from '../../theme/graphite'
 import { closeButtonSx } from '../../components/ui/figma'
-import { alpha, Box, Button, Chip, Drawer, IconButton, InputAdornment, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, Chip, Drawer, IconButton, InputAdornment, Stack, TextField, Typography } from '@mui/material'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
@@ -34,12 +34,7 @@ export function AiButton({ where, suggestions, project }: { where: string; sugge
   }
   return (
     <>
-      <Tooltip title="Ask Time Machine (AI)">
-        <IconButton aria-label="Ask Time Machine (AI)" onClick={() => setOpen(true)}
-          sx={{ width: 40, height: 40, color: 'primary.contrastText', bgcolor: 'primary.main', '&:hover': { bgcolor: 'primary.dark' } }}>
-          <AutoAwesomeRoundedIcon />
-        </IconButton>
-      </Tooltip>
+      <Button variant="contained" aria-label="Ask Time Machine (AI)" startIcon={<AutoAwesomeRoundedIcon />} onClick={() => setOpen(true)} sx={{ height: 40, flexShrink: 0, whiteSpace: 'nowrap' }}>Ask AI</Button>
       <Drawer anchor="right" open={open} onClose={() => setOpen(false)} sx={{ zIndex: 'modal' }} slotProps={{ paper: { sx: { width: { xs: '100%', sm: 420 }, display: 'flex', flexDirection: 'column' } } }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 2, py: 1.5 }}>
           <Box sx={{ width: 32, height: 32, borderRadius: `${TOKENS.radius.lg}px`, display: 'grid', placeItems: 'center', color: 'primary.contrastText', bgcolor: 'primary.main' }}><AutoAwesomeRoundedIcon fontSize="small" /></Box>

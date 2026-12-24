@@ -8,40 +8,37 @@ import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import { MarkCheck } from './MarkCheck'
-import { BuildingPicture } from './BuildingPicture'
+import { EvidencePane, STAGE_COLOR } from './Evidence'
+import { useStale } from './settings'
 import { EmptyPage, useMe } from './pageParts'
 import { SetupButton } from './setupLink'
 import DonutLargeRoundedIcon from '@mui/icons-material/DonutLargeRounded'
 import { unchecked } from './siteData'
-import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 import { TOKENS, cardShadow, readable } from '../../theme/graphite'
 import InfoTip from '../tickets/InfoTip'
 import { askConfirm } from '../../components/AskDialog'
 import { IconBtn } from './tmWizard'
 import { TmCard } from './tmUi'
-import { AiButton } from './aiAssistant'
-import { Signature } from './projectLook'
-import { allLevels, PHASES, projectDrawingIds, useProjects, type Project } from './projectData'
+import { BuildingIcon, Signature } from './projectLook'
+import { allLevels, drawingsUnder, PHASES, projectDrawingIds, useProjects, type Project } from './projectData'
 import { DataTable, type Col } from './DataTable'
 import { Dot } from './WalksTable'
 import { usePreference } from '../../state/PreferencesContext'
 import { useTickets } from '../../state/TicketsContext'
 import { isCompleted } from '../../data/tickets'
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded'
-import { getWalkState, useWalks } from './walkData'
+import { useWalks } from './walkData'
 import { SitePhotos } from './SitePhotos'
 import TableRowsRoundedIcon from '@mui/icons-material/TableRowsRounded'
 import { closeItem, goTo, openItem, useNav } from './workNav'
-import { fingerprint, saveProof, sightingPicture } from './proofFile'
+import { fingerprint, saveProof } from './proofFile'
 import {
-  counted, finding, fmtDay, isBehind, itemPlace, itemShare, itemStage, levelProgress, longestGap, projectProgress, roomSightings, roomState, STAGE_LABEL, today, tradeLabel, tradesOf, settingsOf,
-  useWork, VERDICT_LABEL, workActions, type Claim, type Sighting, type Stage, type Verdict, type WorkItem,
+  counted, finding, fmtDay, isBehind, itemPlace, itemShare, itemStage, levelProgress, longestGap, pace, projectProgress, STAGE_LABEL, today, tradeLabel, tradesOf, settingsOf,
+  useWork, VERDICT_LABEL, workActions, type Claim, type Stage, type Verdict, type WorkItem,
 } from './workData'
 
 const S = TOKENS.status
-const STAGE_COLOR: Record<Stage, string> = { none: TOKENS.data.neutral, active: S.info, done: S.success }
 const VERDICT_COLOR: Record<Verdict, string> = { open: TOKENS.data.neutral, done: S.success, partly: S.warning, notdone: S.danger }
-const STALE = 14
 const ago = (d?: string) => (d ? Math.round((new Date(today()).getTime() - new Date(d).getTime()) / 864e5) : Infinity)
 
 function Tag({ color, children }: { color: string; children: ReactNode }) {
@@ -69,6 +66,7 @@ export function SitesHome() {
   const { tickets } = useTickets()
   const [view, setView] = usePreference<'cards' | 'list'>('tm.sites.view', 'cards', (v) => v === 'cards' || v === 'list')
   const w = useWork()
+  const stale = useStale()
   const rows = projects.map((p): SiteRow => {
     const ids = new Set(projectDrawingIds(p))
     return { p, pr: projectProgress(p.id, w.items), walks: walks.filter((x) => x.status === 'published' && ids.has(x.drawingId)).length, tickets: tickets.filter((t) => t.walk && ids.has(t.walk.drawingId) && !isCompleted(t)).length }
@@ -84,7 +82,6 @@ export function SitesHome() {
           <ToggleButton value="cards" aria-label="Cards"><Tooltip title="Cards"><GridViewRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
           <ToggleButton value="list" aria-label="List"><Tooltip title="List"><TableRowsRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
         </ToggleButtonGroup>
-        <AiButton where="All sites" suggestions={['When did the electrical work start and finish in Villa A?', 'What is behind plan?', 'What changed in the last two weeks?', 'बिजली का काम कब शुरू हुआ और कब खत्म हुआ?']} />
       </Stack>
       {nav.walk && <Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>That walk is not here. It was deleted, or its video is in a folder on another computer.</Typography>}
       {nav.claim && <Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>This proof is not here. It was deleted, or made in a browser that does not share its data.</Typography>}
@@ -103,14 +100,15 @@ export function SitesHome() {
             <Box sx={{ px: 0.75, pt: 1.25, pb: 0.75 }}>
               {pr.items.length ? (
                 <>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.75 }}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75 }}>
+                    <BuildingIcon done={pr.done} house={p.type === 'Villa'} />
                     <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: TOKENS.size.title1, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
                     <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>done</Typography>
                     {pr.behind.length > 0 ? <Tag color={S.warning}>{`${pr.behind.length} job${pr.behind.length === 1 ? '' : 's'} behind plan`}</Tag> : pr.planned !== null && pr.done > 0 && pr.done < 100 ? <Tag color={S.success}>On plan</Tag> : null}
                   </Stack>
                   <ProgressBar done={pr.done} planned={pr.planned} />
                   <Typography variant="body2" noWrap sx={{ mt: 1 }}>{pr.done === 100 ? 'All tracked work done' : pr.now.length ? `Now: ${pr.now.map(tradeLabel).join(', ')}` : pr.asOf ? 'Nothing in progress' : 'Work not started'}</Typography>
-                  <Typography variant="caption" sx={{ color: (t) => (pr.asOf && ago(pr.asOf) > STALE && pr.done < 100 ? readable(S.warning, t.palette.mode) : 'text.secondary') }}>{pr.asOf ? `Last seen ${fmtDay(pr.asOf)}` : 'Not walked yet'}</Typography>
+                  <Typography variant="caption" sx={{ color: (t) => (pr.asOf && ago(pr.asOf) > stale && pr.done < 100 ? readable(S.warning, t.palette.mode) : 'text.secondary') }}>{pr.asOf ? `Last seen ${fmtDay(pr.asOf)}` : 'Not walked yet'}</Typography>
                 </>
               ) : <Typography variant="body2" color="textSecondary" sx={{ py: 1 }}>Work is not tracked here yet.</Typography>}
             </Box>
@@ -137,154 +135,103 @@ const SITE_COLS: Col<SiteRow>[] = [
 ]
 
 const FLOOR_TEXT: Record<Stage, string> = { done: 'Completed', active: 'In progress', none: 'Not started' }
-const STAGE_ORDER: Record<Stage, number> = { active: 0, none: 1, done: 2 }
-/** Which floors are finished, which are not, and what is left on each. */
-function Floors({ p, items }: { p: Project; items: WorkItem[] }) {
-  const [only, setOnly] = useState<Stage | null>(null)
+type Only = Stage | 'late' | null
+/** Everything about the work on one page: buildings on top, floors down, kinds of work across. A cell opens its pictures. */
+function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
+  const { walks } = useWalks()
+  const [only, setOnly] = useState<Only>(null)
+  const [building, setBuilding] = useState<string | null>(null)
   const every = levelProgress(p, items)
-  const all = every.map((r, i) => ({ ...r, order: every.length - i })).filter((r) => r.its.length)
-  type Row = (typeof all)[number]
-  const missing = every.length - all.length
+  const rows = every.map((r, i) => {
+    const ids = drawingsUnder(p, r.l.id)
+    return { ...r, order: every.length - i, by: new Map(r.its.map((x) => [x.trade, x])), walk: walks.filter((w) => w.status === 'published' && ids.has(w.drawingId)).sort((x, y) => y.at.localeCompare(x.at))[0], days: Math.max(0, ...r.its.filter((i2) => isBehind(i2)).map((i2) => pace(i2).days)) }
+  })
+  type Row = (typeof rows)[number]
+  const tracked = rows.filter((r) => r.its.length), missing = rows.length - tracked.length
+  const inB = tracked.filter((r) => !building || r.b.id === building)
+  const pick = (r: Row, k: Only) => (k === null ? true : k === 'late' ? r.behind > 0 : r.stage === k)
+  const doneOf = (rs: Row[]) => { const its = rs.flatMap((r) => r.its); const n = its.reduce((k, i) => k + itemShare(i), 0) / (its.length || 1); return its.every((i) => itemStage(i) === 'done') ? 100 : Math.min(99, Math.round(n * 100)) }
+  const cell = (it: WorkItem, label: string, floor: string) => {
+    const st = itemStage(it), share = Math.round(itemShare(it) * 100), late = isBehind(it), c = late ? S.warning : STAGE_COLOR[st], n = pace(it).days
+    const text = st === 'done' ? 'Done' : late ? (st === 'none' ? `${n} d late` : `${share}% · ${n} d`) : st === 'none' ? '—' : `${share}%`
+    return (
+      <Tooltip title={`${label}, ${floor}: ${STAGE_LABEL[st].toLowerCase()}${late ? `, ${n} days behind plan` : ''}${it.plannedStart ? ` · planned ${fmtDay(it.plannedStart)} to ${fmtDay(it.plannedEnd)}` : ''}${it.contractor ? ` · ${it.contractor}` : ''}. Click for pictures`}>
+        <Box component="button" aria-label={`${label}, ${floor}: ${text === '—' ? 'not started' : text}`} onClick={(e) => { e.stopPropagation(); openItem(it.id) }}
+          sx={(th) => ({ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', width: '100%', height: 28, px: 0.75, borderRadius: `${TOKENS.radius.sm}px`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: st === 'none' && !late ? 'text.secondary' : readable(c, th.palette.mode), background: `linear-gradient(90deg, ${alpha(c, 0.3)} ${share}%, ${alpha(c, st === 'none' && !late ? 0.05 : 0.1)} ${share}%)`, '&:hover, &:focus-visible': { outline: `2px solid ${alpha(c, 0.6)}`, outlineOffset: -2 } })}>{text}</Box>
+      </Tooltip>
+    )
+  }
   const cols: Col<Row>[] = [
-    { id: 'building', label: 'Building', width: 140, value: (r) => r.b.name, sort: (r) => -r.order, hidden: p.buildings.length < 2 },
-    { id: 'floor', label: 'Floor', width: 130, value: (r) => r.l.name, sort: (r) => r.order, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.l.name}</Typography> },
-    { id: 'status', label: 'Status', width: 120, value: (r) => FLOOR_TEXT[r.stage], sort: (r) => STAGE_ORDER[r.stage], render: (r) => <Dot color={STAGE_COLOR[r.stage]}>{FLOOR_TEXT[r.stage]}</Dot> },
-    { id: 'done', label: 'Done %', type: 'number', width: 160, value: (r) => r.done, render: (r) => <Percent done={r.done} planned={null} /> },
-    { id: 'works', label: 'Work done', type: 'number', width: 100, value: (r) => r.its.length - r.left.length, text: (r) => `${r.its.length - r.left.length} of ${r.its.length}` },
-    { id: 'left', label: 'Left', width: 380, value: (r) => r.left.map((i) => tradeLabel(i.trade)).join(', '), render: (r) => (r.left.length ? (
-      <Stack direction="row" spacing={0.5}>{r.left.map((i) => (
-        <Tooltip key={i.id} title={`${STAGE_LABEL[itemStage(i)]}${isBehind(i) ? ', behind plan' : ''}. Click for pictures and dates`}>
-          <Chip size="small" clickable onClick={() => openItem(i.id)} label={tradeLabel(i.trade)} icon={isBehind(i) ? <WarningAmberRoundedIcon /> : undefined} variant={itemStage(i) === 'active' ? 'filled' : 'outlined'} sx={{ height: 22, '& .MuiChip-icon': { color: S.warning, fontSize: 16 } }} />
-        </Tooltip>))}</Stack>) : 'Nothing left') },
-    { id: 'behind', label: 'Behind plan', type: 'number', width: 110, value: (r) => r.behind, text: (r) => (r.behind ? String(r.behind) : ''), hidden: true },
-    { id: 'planned', label: 'Planned finish', type: 'date', width: 130, value: (r) => r.plannedEnd ?? '', text: (r) => (r.plannedEnd ? fmtDay(r.plannedEnd) : '') },
-    { id: 'seen', label: 'Last seen', type: 'date', width: 120, value: (r) => r.asOf ?? '', text: (r) => (r.asOf ? fmtDay(r.asOf) : 'Never') },
+    { id: 'building', label: 'Building', width: 130, value: (r) => r.b.name, sort: (r) => -r.order, hidden: true },
+    { id: 'floor', label: 'Floor', width: 136, value: (r) => r.l.name, sort: (r) => r.order, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.l.name}</Typography> },
+    { id: 'done', label: 'All work', type: 'number', width: 124, value: (r) => r.done, text: (r) => `${r.done}%`, render: (r) => <Percent done={r.done} planned={null} /> },
+    ...tradesOf(p.id).filter((t) => items.some((i) => i.trade === t.id)).map((t): Col<Row> => ({
+      id: t.id, label: t.label, type: 'number', width: 106,
+      value: (r) => { const it = r.by.get(t.id); return it ? Math.round(itemShare(it) * 100) : null },
+      text: (r) => { const it = r.by.get(t.id); return it ? `${Math.round(itemShare(it) * 100)}%` : '' },
+      render: (r) => { const it = r.by.get(t.id); return it ? cell(it, t.label, r.l.name) : '' },
+    })),
+    { id: 'days', label: 'Days behind', type: 'number', width: 110, value: (r) => r.days, text: (r) => (r.days ? String(r.days) : ''), hidden: true },
+    { id: 'planned', label: 'Planned finish', type: 'date', width: 130, value: (r) => r.plannedEnd ?? '', text: (r) => (r.plannedEnd ? fmtDay(r.plannedEnd) : ''), hidden: true },
+    { id: 'seen', label: 'Last seen', type: 'date', width: 120, value: (r) => r.asOf ?? '', text: (r) => (r.asOf ? fmtDay(r.asOf) : 'Never'), hidden: true },
   ]
+  const FILTERS: { k: Only; t: string; c?: string }[] = [{ k: null, t: 'All' }, { k: 'done', t: FLOOR_TEXT.done, c: S.success }, { k: 'active', t: FLOOR_TEXT.active, c: S.info }, { k: 'none', t: FLOOR_TEXT.none, c: TOKENS.data.neutral }, { k: 'late', t: 'Behind plan', c: S.warning }]
   return (
-    <Stack spacing={1}>
-      <DataTable id="floor-work" title={`Floors ${p.name}`} cols={cols} rows={only ? all.filter((r) => r.stage === only) : all} rowKey={(r) => r.l.id} quick={['building']} sort={[{ col: 'floor', dir: 'desc' }]} offset={400} empty="No floors here."
-        left={([null, 'done', 'active', 'none'] as const).map((k) => <Chip key={k ?? 'all'} label={`${k ? FLOOR_TEXT[k] : 'All'} · ${k ? all.filter((r) => r.stage === k).length : all.length}`} aria-pressed={only === k} onClick={() => setOnly(k)} color={only === k ? 'primary' : 'default'} variant={only === k ? 'filled' : 'outlined'} />)} />
+    <Stack spacing={1.5}>
+      {p.buildings.length > 1 && (
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          {p.buildings.map((b) => {
+            const mine = tracked.filter((r) => r.b.id === b.id), on = building === b.id, n = doneOf(mine)
+            if (!mine.length) return null
+            return (
+              <Tooltip key={b.id} title={on ? 'Show all buildings' : `Show only ${b.name}`}>
+                <Stack component="button" direction="row" spacing={1} aria-pressed={on} onClick={() => setBuilding(on ? null : b.id)} sx={(t) => ({ all: 'unset', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer', px: 1.25, py: 0.75, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), outline: on ? 2 : 0, outlineStyle: 'solid', outlineColor: 'primary.main', '&:focus-visible': { outline: 2, outlineColor: 'primary.main' } })}>
+                  <BuildingIcon quiet done={n} house={b.outside} size={32} /><Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{b.name}</Typography><Typography variant="body2">{n}%</Typography>
+                </Stack>
+              </Tooltip>
+            )
+          })}
+        </Stack>
+      )}
+      <DataTable id="progress" title={`Progress ${p.name}`} cols={cols} rows={inB.filter((r) => pick(r, only))} rowKey={(r) => r.l.id} sort={[{ col: 'floor', dir: 'desc' }]} group={p.buildings.length > 1 ? ['building'] : []} offset={p.buildings.length > 1 ? 425 : 370} empty="No floors here."
+        actionsWidth={52} actions={!rows.some((r) => r.walk) ? undefined : (r) => (r.walk ? <IconBtn label={`Walk through ${r.l.name}, ${fmtDay(r.walk.at)}`} onClick={() => goTo({ tab: 'walkthrough', project: p.id, walk: { id: r.walk!.id } })}><DirectionsWalkRoundedIcon /></IconBtn> : null)}
+        left={FILTERS.map((f) => <Chip key={f.k ?? 'all'} label={`${f.t} · ${inB.filter((r) => pick(r, f.k)).length}`} icon={f.c ? <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: f.c, ml: '10px !important' }} /> : undefined} aria-pressed={only === f.k} onClick={() => setOnly(only === f.k ? null : f.k)} color={only === f.k ? 'primary' : 'default'} variant={only === f.k ? 'filled' : 'outlined'} />)}
+        right={<InfoTip label="About: progress">Each kind of work on a floor counts the same: in progress is half, seen done is full. A cell shows how far that work is, and in orange how many days it is behind plan. Click a cell for its pictures beside the drawing. More columns are under the column icon.</InfoTip>} />
       {missing > 0 && (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <Typography variant="body2" color="textSecondary">{missing === 1 ? '1 floor was added later and is not tracked yet.' : `${missing} floors were added later and are not tracked yet.`}</Typography>
-          <SetupButton site={p.id} page="progress" label={missing === 1 ? 'Track it in Setup' : 'Track them in Setup'} />
+          <Typography variant="body2" color="textSecondary">{missing === 1 ? '1 floor has no work listed yet.' : `${missing} floors have no work listed yet.`}</Typography>
+          <SetupButton site={p.id} page="dates" label="Add work in Setup" />
         </Stack>
       )}
     </Stack>
   )
 }
 
-/** Kinds of work across, floors down; a cell opens the timeline of that work. */
-function WorkGrid({ p, items }: { p: Project; items: WorkItem[] }) {
-  const every = levelProgress(p, items)
-  const rows = every.map((r, i) => ({ ...r, order: every.length - i, by: new Map(r.its.map((x) => [x.trade, x])) }))
-  type Row = (typeof rows)[number]
-  const cell = (it: WorkItem, label: string, floor: string) => {
-    const st = itemStage(it), share = Math.round(itemShare(it) * 100), late = isBehind(it), c = STAGE_COLOR[st]
-    return (
-      <Tooltip title={`${STAGE_LABEL[st]}${late ? ', behind plan' : ''}${it.plannedStart ? ` · planned ${fmtDay(it.plannedStart)} to ${fmtDay(it.plannedEnd)}` : ''}`}>
-        <Box component="button" aria-label={`${label}, ${floor}: ${STAGE_LABEL[st]}`} onClick={() => openItem(it.id)}
-          sx={(th) => ({ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', width: '100%', height: 28, px: 1, borderRadius: `${TOKENS.radius.sm}px`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13, color: st === 'none' ? 'text.secondary' : readable(c, th.palette.mode), background: `linear-gradient(90deg, ${alpha(c, 0.26)} ${share}%, ${alpha(c, 0.08)} ${share}%)`, '&:hover, &:focus-visible': { outline: `2px solid ${alpha(c, 0.6)}`, outlineOffset: -2 } })}>
-          {st === 'done' ? 'Done' : st === 'none' ? '—' : `${share}%`}
-          {late && <WarningAmberRoundedIcon sx={{ fontSize: 16, color: S.warning }} />}
-        </Box>
-      </Tooltip>
-    )
-  }
-  const cols: Col<Row>[] = [
-    { id: 'building', label: 'Building', width: 130, value: (r) => r.b.name, sort: (r) => -r.order, hidden: p.buildings.length < 2 },
-    { id: 'floor', label: 'Floor', width: 120, value: (r) => r.l.name, sort: (r) => r.order, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.l.name}</Typography> },
-    ...tradesOf(p.id).map((t): Col<Row> => ({
-      id: t.id, label: t.label, type: 'number', width: 118,
-      value: (r) => { const it = r.by.get(t.id); return it ? Math.round(itemShare(it) * 100) : null },
-      text: (r) => { const it = r.by.get(t.id); return it ? `${Math.round(itemShare(it) * 100)}%` : '' },
-      render: (r) => { const it = r.by.get(t.id); return it ? cell(it, t.label, r.l.name) : '—' },
-    })),
-  ]
-  return <DataTable id="work-grid" title={`Work by floor ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.l.id} quick={['building', 'floor']} sort={[{ col: 'floor', dir: 'desc' }]} offset={310} empty="No floors here." />
-}
-
-/** How far one site is: overall and per floor, per kind of work, or in photos. */
-export function SiteWork({ p, view }: { p: Project; view: 'work' | 'levels' | 'photos' }) {
+/** How far one site is, on one page; or the site in photos. */
+export function SiteWork({ p, view }: { p: Project; view: 'work' | 'photos' }) {
   const w = useWork()
   const pr = projectProgress(p.id, w.items)
   const mode = settingsOf(p.id).mode
-  const [shape, setShape] = usePreference<'picture' | 'list'>('tm.floors.view', 'picture', (v) => v === 'picture' || v === 'list')
-  const suggested = mode === 'confirm' ? pr.items.flatMap((it) => it.sightings.filter((s) => s.suggested).map((s) => ({ it, s }))) : []
   if (!pr.items.length) return (
-    <EmptyPage icon={<DonutLargeRoundedIcon />} title="Work is not tracked here yet" text="When tracking is on, progress, timelines and proof build up from what people mark on the walks." action={<SetupButton site={p.id} page="progress" label="Start tracking in Setup" main />} />
+    <EmptyPage icon={<DonutLargeRoundedIcon />} title="No work is listed here yet" text="When the work of each floor is listed, progress, dates and proof build up from what is seen on the walks." action={<SetupButton site={p.id} page="dates" label="List the work in Setup" main />} />
   )
-  if (view === 'levels') return <WorkGrid p={p} items={pr.items} />
   if (view === 'photos') return <SitePhotos p={p} items={pr.items} />
+  const waiting = mode === 'confirm' && pr.items.some((i) => unchecked(i).length)
   return (
     <Stack spacing={1.5}>
-      <Stack direction="row" spacing={3} sx={(t) => ({ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 2, py: 1.5, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode) })}>
+      <Stack direction="row" spacing={2} sx={(t) => ({ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 2, py: 1, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode) })}>
+        <BuildingIcon done={pr.done} house={p.type === 'Villa'} size={44} />
         <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: 36, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
         <Box sx={{ flex: 1, minWidth: 220 }}><ProgressBar done={pr.done} planned={pr.planned} h={12} /></Box>
         <Typography variant="body2" color="textSecondary">{[pr.planned !== null && `Plan today: ${pr.planned}%`, pr.asOf && `Last seen ${fmtDay(pr.asOf)}`, mode === 'ai' && 'AI marks count'].filter(Boolean).join(' · ')}</Typography>
         {pr.behind.length > 0 && <Tag color={S.warning}>{`${pr.behind.length} job${pr.behind.length === 1 ? '' : 's'} behind plan`}</Tag>}
       </Stack>
-      {suggested.length > 0 && (
-        <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">To confirm</Typography><InfoTip label="About: to confirm">Suggested from the pictures by the vision model on your own server. A suggestion is not counted until a person confirms it. Sample suggestion in this prototype.</InfoTip></Stack>}>
+      {waiting && (
+        <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">To confirm</Typography><InfoTip label="About: to confirm">Suggested from the pictures of a walk by the vision model on your own server. Open the picture to see the walk, its date and time, and the drawing. Nothing is counted until a person says yes. Sample suggestion in this prototype.</InfoTip></Stack>}>
           <MarkCheck items={pr.items} max={5} />
         </TmCard>
       )}
-      <ToggleButtonGroup size="small" exclusive value={shape} onChange={(_, v) => v && setShape(v)} aria-label="Show floors as" sx={{ alignSelf: 'flex-start' }}>
-        <ToggleButton value="picture" sx={{ px: 2 }}>Picture</ToggleButton><ToggleButton value="list" sx={{ px: 2 }}>List</ToggleButton>
-      </ToggleButtonGroup>
-      {shape === 'picture' ? <BuildingPicture key={p.id} p={p} items={pr.items} /> : <Floors p={p} items={pr.items} />}
-    </Stack>
-  )
-}
-
-function SightingCard({ it, s, title, onClick, foot }: { it: WorkItem; s: Sighting; title: ReactNode; onClick?: () => void; foot?: ReactNode }) {
-  return (
-    <Box>
-      <Box component={onClick ? 'button' : 'div'} onClick={onClick} sx={{ all: 'unset', display: 'block', cursor: onClick ? 'pointer' : 'default', width: '100%' }}>
-        <Box component="img" src={sightingPicture(it, s)} alt={`${tradeLabel(it.trade)}, ${s.room}, ${STAGE_LABEL[s.stage]}`} sx={{ width: '100%', aspectRatio: '8 / 5', objectFit: 'cover', borderRadius: `${TOKENS.radius.lg}px`, display: 'block' }} />
-        <Typography variant="body2" sx={{ mt: 0.5, fontWeight: TOKENS.weight.medium }}>{title}</Typography>
-        <Typography variant="caption" color="textSecondary">{fmtDay(s.date)} · {STAGE_LABEL[s.stage]}{s.suggested ? ' · AI, not checked' : ''}</Typography>
-      </Box>
-      {foot}
-    </Box>
-  )
-}
-
-/** Same date, same stage, same note = one card, with its rooms listed. */
-function groups(it: WorkItem) {
-  const out: { key: string; s: Sighting; rooms: string[] }[] = []
-  for (const s of counted(it)) {
-    const key = `${s.date}|${s.stage}|${s.note ?? ''}|${s.thumb ? s.id : ''}`
-    const g = out.find((x) => x.key === key)
-    if (g) g.rooms.push(s.room)
-    else out.push({ key, s, rooms: [s.room] })
-  }
-  return out
-}
-const roomsText = (it: WorkItem, rooms: string[]) => (rooms.length === it.rooms.length && rooms.length > 1 ? 'All rooms' : rooms.join(', '))
-const walkExists = (id?: string) => !!id && getWalkState().walks.some((w) => w.id === id && w.status === 'published')
-
-function Evidence({ it }: { it: WorkItem }) {
-  const gs = groups(it)
-  if (!gs.length) return <Typography variant="body2" color="textSecondary">Never seen on a walk. Open a walk and use "Mark work seen here".</Typography>
-  return (
-    <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
-      {gs.map(({ key, s, rooms }) => (
-        <SightingCard key={key} it={it} s={s} title={roomsText(it, rooms)} foot={
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-            <Typography variant="caption" color="textSecondary" sx={{ flex: 1 }}>{s.note}</Typography>
-            <IconBtn label={walkExists(s.walkId) ? 'Open this spot in the walk' : 'The walk of this date is not in the demo'} disabled={!walkExists(s.walkId)} onClick={() => goTo({ tab: 'walkthrough', walk: { id: s.walkId!, i: s.i, yaw: s.yaw } })}><DirectionsWalkRoundedIcon /></IconBtn>
-          </Stack>
-        } />
-      ))}
-    </Box>
-  )
-}
-
-function RoomStates({ it, picked, onPick }: { it: WorkItem; picked?: string; onPick?: (r: string) => void }) {
-  return (
-    <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
-      {it.rooms.map((r) => { const s = roomState(it, r); return <Tooltip key={r} title={s.seen ? `Last seen ${fmtDay(s.seen.date)}` : 'Never seen on a walk'}><Box component={onPick ? 'button' : 'span'} aria-pressed={onPick ? r === picked : undefined} onClick={onPick && (() => onPick(r))} sx={{ all: 'unset', cursor: onPick ? 'pointer' : 'default', borderRadius: `${TOKENS.radius.pill}px`, outline: r === picked ? `2px solid ${STAGE_COLOR[s.stage]}` : 'none', '&:focus-visible': { outline: `2px solid ${STAGE_COLOR[s.stage]}` } }}><Tag color={STAGE_COLOR[s.stage]}>{r}: {s.seen ? STAGE_LABEL[s.stage].toLowerCase() : 'not seen'}</Tag></Box></Tooltip> })}
+      <ProgressTable key={p.id} p={p} items={pr.items} />
     </Stack>
   )
 }
@@ -293,9 +240,9 @@ function RoomStates({ it, picked, onPick }: { it: WorkItem; picked?: string; onP
 function Finding({ it }: { it: WorkItem }) {
   const f = finding(it)
   return (
-    <Box sx={(t) => ({ p: 2, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: alpha(f.seen ? STAGE_COLOR[f.stage] : S.warning, t.palette.mode === 'dark' ? 0.18 : 0.08) })}>
+    <Box sx={(t) => ({ px: 2, py: 1.25, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: alpha(f.seen ? STAGE_COLOR[f.stage] : S.warning, t.palette.mode === 'dark' ? 0.18 : 0.08) })}>
       <Typography variant="h6">{f.head}</Typography>
-      {f.lines.map((x) => <Typography key={x} variant="body2">{x}</Typography>)}
+      <Typography variant="body2">{f.lines.join(' ')}</Typography>
     </Box>
   )
 }
@@ -328,8 +275,7 @@ export function WorkDialog() {
           <DialogContent dividers>
             <Stack spacing={2}>
               <Finding it={it} />
-              {it.rooms.length > 1 && <RoomStates it={it} />}
-              <Evidence it={it} />
+              <EvidencePane key={it.id} it={it} />
             </Stack>
           </DialogContent>
           <DialogActions><Button variant="contained" startIcon={<VerifiedOutlinedIcon />} onClick={prove}>{claim ? 'Open proof' : 'Make proof'}</Button></DialogActions>
@@ -363,6 +309,7 @@ export function ProofScreen({ p }: { p: Project }) {
 }
 
 function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
+  const { open: bill } = useNav()
   const { canEdit } = useMe()
   const wait = unchecked(it).length > 0
   const pl = itemPlace(it)
@@ -371,15 +318,11 @@ function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
   useEffect(() => { let on = true; void fingerprint(it, c).then((x) => on && setCode(x)); return () => { on = false } }, [it, c])
   const all = counted(it)
   const gap = longestGap(it)
-  // Before and latest are always the same room. Open on a room still in question, if there is one.
-  const [room, setRoom] = useState(() => it.rooms.find((r) => roomState(it, r).stage !== 'done') ?? it.rooms[0])
-  const seen = roomSightings(it, room)
-  const before = seen.at(0), after = seen.at(-1)
   const copy = () => void navigator.clipboard?.writeText(`${window.location.origin}/time-machine?proof=${c.id}`).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2500) })
   return (
     <Stack spacing={2}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <IconBtn label="All proof" onClick={() => goTo({ tab: 'proof', project: it.projectId })}><ArrowBackRoundedIcon /></IconBtn>
+        <IconBtn label={bill ? 'Back to the bill' : 'All proof'} onClick={() => goTo(bill ? { tab: 'progress', project: it.projectId, view: 'bills', open: bill } : { tab: 'proof', project: it.projectId })}><ArrowBackRoundedIcon /></IconBtn>
         <Box sx={{ flex: 1, minWidth: 220 }}>
           <Typography variant="h6">{c.title}</Typography>
           <Typography variant="body2" color="textSecondary">{[pl.project, pl.level, it.contractor, `raised by ${c.raisedBy} on ${fmtDay(c.date)}`].filter(Boolean).join(' · ')}</Typography>
@@ -389,18 +332,7 @@ function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
         <Button variant="contained" startIcon={<DownloadRoundedIcon />} onClick={() => void saveProof(it, c)}>Save as file</Button>
       </Stack>
       <Finding it={it} />
-      <TmCard title="Room by room">
-        <Stack spacing={1.5}>
-          {it.rooms.length > 1 && <RoomStates it={it} picked={room} onPick={setRoom} />}
-          {before && after ? (
-            <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-              <SightingCard it={it} s={before} title={`First seen · ${room}`} />
-              {after.id !== before.id && <SightingCard it={it} s={after} title={`Last seen · ${room}`} />}
-            </Box>
-          ) : <Typography variant="body2">{room} was never seen on a walk.</Typography>}
-        </Stack>
-      </TmCard>
-      <TmCard title="Every sighting, oldest first"><Evidence it={it} /></TmCard>
+      <TmCard title="The work beside its drawing"><EvidencePane it={it} height="max(380px, calc(100vh - 420px))" /></TmCard>
       <TmCard title="What this record cannot show">
         <Typography variant="body2">{gap ? `The longest time without a walk was ${gap.days} days, ${fmtDay(gap.from)} to ${fmtDay(gap.to)}. ` : ''}{all.length ? `Work after ${fmtDay(all.at(-1)!.date)} is not in the record. ` : ''}Pictures show that work was there, not that it was done well.</Typography>
         <Tooltip title="Made from the pictures, dates and decision. If anyone changes the evidence, this code changes. It does not prove the camera's clock was right.">

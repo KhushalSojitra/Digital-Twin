@@ -21,7 +21,6 @@ import { IconBtn } from './tmWizard'
 import { TmCard } from './tmUi'
 import { useWalks } from './walkData'
 import { fmtDay, itemPlace, itemStage, today, tradeLabel, useWork } from './workData'
-import { SetupButton } from './setupLink'
 import { goTo, type SiteView } from './workNav'
 
 /* ================================================================ daily report: only its settings for now */
@@ -136,6 +135,8 @@ ${missing.length ? `<h2>Not in this pack</h2>${ul(missing.map(esc), '')}` : ''}<
     setBusy(false)
   }
   return (
+    <Stack spacing={1.5}>
+    <Typography variant="body2">For the day the building is given to its owner: what is still missing, and everything the owner gets in one file (final drawings, warranties, manuals, certificates, open work and tickets).</Typography>
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '380px minmax(0, 1fr)' }, alignItems: 'start' }}>
       <TmCard title={`${ready} of ${list.length} ready`} actions={<InfoTip label="About: handover">Everything the owner needs at the end, in one file. You can download it before it is complete: what is missing is written on its first page.</InfoTip>}>
         <Box>{list.map((x) => (
@@ -149,6 +150,7 @@ ${missing.length ? `<h2>Not in this pack</h2>${ul(missing.map(esc), '')}` : ''}<
       </TmCard>
       <PapersTable p={p} />
     </Box>
+    </Stack>
   )
 }
 
@@ -166,9 +168,9 @@ export function PapersTable({ p, setup }: { p: Project; setup?: boolean }) {
   ]
   return (
     <Box>
-      <DataTable id="papers" title={`Handover papers ${p.name}`} cols={cols} rows={papers} rowKey={(x) => x.id} onOpen={(x) => void get(x)} quick={['group']} offset={355} actionsWidth={90} empty="No papers yet. Add warranties, manuals, test certificates and approvals."
+      <DataTable id="papers" title={`Handover papers ${p.name}`} cols={cols} rows={papers} rowKey={(x) => x.id} onOpen={(x) => void get(x)} quick={['group']} offset={355} actionsWidth={90} empty={setup ? 'No papers yet. Add warranties, manuals, test certificates and approvals.' : 'No papers yet.'}
         actions={(x) => <><IconBtn label="Download" onClick={() => void get(x)}><DownloadRoundedIcon /></IconBtn>{setup && canEdit && <IconBtn label="Delete" onClick={async () => { if (!await askConfirm(`Delete ${x.name}?`, 'The file is removed too.', 'Delete')) return; docActions.remove(x.id); if (x.path) { if (isShared()) void dropFile(x.path); void dropPicture(x.path).catch(() => undefined) } }}><DeleteOutlineRoundedIcon /></IconBtn>}</>}
-        right={!setup ? <SetupButton site={p.id} page="papers" label="Add in Setup" /> : canEdit && <Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => setAdding(true)}>Add papers</Button>} />
+        right={setup && canEdit && <Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => setAdding(true)}>Add papers</Button>} />
       {adding && <AddPapers p={p} onClose={() => setAdding(false)} />}
       {note && <Typography variant="body2" color="textSecondary">{note}</Typography>}
     </Box>

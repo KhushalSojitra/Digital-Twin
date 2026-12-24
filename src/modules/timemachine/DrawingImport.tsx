@@ -59,8 +59,8 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
   // Opened from one level: the drawings belong to that level, so there is no level to choose.
   const fixed = allPlaces(p).map(({ b, l, section, floor }): Target => ({ id: l.id, name: l.name, buildingId: b.id, section, floorId: floor.id })).find((t) => t.id === req.levelId)
   const fixedFloor = fixed?.name.split(PATH)[0] ?? ''
-  // Two plans on one page would become two versions of the same floor, so the page stays whole unless one of its plans names this level.
-  const arrange = (x: PageRead): PageRead => (fixed && x.split && !x.parts.some((y) => y.levels.some((n) => levelKey(n) === levelKey(fixedFloor))) ? { ...x, split: false } : x)
+  // Added on one floor, a page always stays whole (Khushal, 24 Dec). Only a set added to the whole site is cut into one drawing per floor.
+  const arrange = (x: PageRead): PageRead => (fixed ? { ...x, split: false } : x)
   const read = async (files: File[]) => {
     const run = alive.current
     const failed = await readDrawings(files, (x) => setPages((all) => (all.some((y) => y.key === x.key) ? all : [...all, arrange(x)])), setText, () => alive.current !== run)
@@ -140,7 +140,7 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
     <Dialog open onClose={() => !saving && onClose()} maxWidth="lg" fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Typography variant="h6" sx={{ flex: 1 }}>Add drawings to {fixed ? fixed.name : p.name}{fixed && <Typography component="span" variant="body2" color="textSecondary" sx={{ ml: 1.5 }}>{[p.name, p.buildings.length > 1 && bName(fixed.buildingId)].filter(Boolean).join(' · ')}</Typography>}</Typography>
-        <InfoTip label="About: adding drawings">Each PDF page becomes a drawing. When a page holds several floor plans, it is cut into one drawing per plan. {fixed ? `Everything here goes to ${fixed.name}. A second drawing of the same type becomes its next version; the older one is kept.` : 'Levels are read from the title on the drawing, or from the file name. Scanned drawings have no readable title, so choose the level yourself.'} Everything is read on this computer.</InfoTip>
+        <InfoTip label="About: adding drawings">Each PDF page becomes a drawing. {fixed ? '' : 'When one page holds the plans of several floors, it is cut into one drawing per floor. '}{fixed ? `Everything here goes to ${fixed.name}. A second drawing of the same type becomes its next version; the older one is kept.` : 'Levels are read from the title on the drawing, or from the file name. Scanned drawings have no readable title, so choose the level yourself.'} Everything is read on this computer.</InfoTip>
         <IconBtn close label="Close without adding" disabled={!!saving} onClick={onClose}><CloseRoundedIcon /></IconBtn>
       </DialogTitle>
       {busy && <LinearProgress />}
@@ -185,7 +185,7 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
                   {(!skip || (fixed && other)) && note && <Typography variant="caption" sx={{ color: (t) => (warn ? readable(TOKENS.status.warning, t.palette.mode) : 'text.secondary') }}>{note}</Typography>}
                 </Stack>
                 <Box sx={{ width: 40 }}>
-                  {page.parts.length > 1 && firstOfPage && <IconBtn label={page.split ? 'Keep this page as one drawing' : `Cut this page into ${page.parts.length} plans`} onClick={() => setPages(pages.map((x) => (x.key === page.key ? { ...x, split: !x.split } : x)))}>{page.split ? <CropFreeRoundedIcon /> : <ContentCutRoundedIcon />}</IconBtn>}
+                  {!fixed && page.parts.length > 1 && firstOfPage && <IconBtn label={page.split ? 'Keep this page as one drawing' : `Cut this page into ${page.parts.length} plans`} onClick={() => setPages(pages.map((x) => (x.key === page.key ? { ...x, split: !x.split } : x)))}>{page.split ? <CropFreeRoundedIcon /> : <ContentCutRoundedIcon />}</IconBtn>}
                 </Box>
               </Stack>
             )

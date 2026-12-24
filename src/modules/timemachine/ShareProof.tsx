@@ -7,7 +7,7 @@ import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined'
 import { TOKENS } from '../../theme/graphite'
 import { IconBtn } from './tmWizard'
-import { drawingPlace } from './projectData'
+import { drawingPlace, PATH } from './projectData'
 import { saveProof } from './proofFile'
 import { counted, finding, fmtDay, getWork, itemStage, STAGE_LABEL, today, tradeLabel, tradesOf, useWork, WHOLE, workActions, workSaved, type Stage, type TradeId } from './workData'
 import { viewThumb } from './workPictures'
@@ -24,10 +24,11 @@ export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }
   const [copied, setCopied] = useState(false)
   const [full, setFull] = useState(false)
   const place = drawingPlace(drawingId)
+  const at = [place?.section, room].filter(Boolean).join(PATH) || WHOLE
   const kinds = place ? tradesOf(place.project.id) : []
-  const itemOf = (t: TradeId) => place && w.items.find((x) => x.id === `${place.project.id}|${place.level.id}|${t}`)
+  const itemOf = (t: TradeId) => place && w.items.find((x) => x.id === `${place.project.id}|${place.floor.id}|${t}`)
   // Start with the work last seen in this room, else last seen on this level.
-  const last = (t: TradeId, here: boolean) => { const it = itemOf(t); return (it && counted(it).filter((s) => !here || s.room === room || s.room === WHOLE).at(-1)?.date) ?? '' }
+  const last = (t: TradeId, here: boolean) => { const it = itemOf(t); return (it && counted(it).filter((s) => !here || s.room === at || s.room === WHOLE).at(-1)?.date) ?? '' }
   const newest = (here: boolean) => kinds.map((t) => ({ id: t.id, d: last(t.id, here) })).filter((x) => x.d).sort((a, b) => b.d.localeCompare(a.d))[0]?.id
   const trade = picked || (newest(true) ?? newest(false) ?? 'structure')
   const it = itemOf(trade)
@@ -39,11 +40,11 @@ export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }
   const ready = () => {
     if (!place) return null
     if (shows !== 'out') {
-      workActions.mark(place.project, place.level.id, trade, { date, room: room ?? WHOLE, stage: shows, by: me.name, walkId, i, yaw, thumb })
+      workActions.mark(place.project, place.floor.id, trade, { date, room: at, stage: shows, by: me.name, walkId, i, yaw, thumb })
       if (!workSaved()) { setFull(true); return null }
       setShows('out') // added once, also when a second button is pressed
     }
-    const item = getWork().items.find((x) => x.id === `${place.project.id}|${place.level.id}|${trade}`)
+    const item = getWork().items.find((x) => x.id === `${place.project.id}|${place.floor.id}|${trade}`)
     if (!item) return null
     const old = getWork().claims.find((c) => c.itemId === item.id)
     const id = old?.id ?? workActions.addClaim({ itemId: item.id, title: `${tradeLabel(trade)}, ${place.level.name}, ${place.project.name}`, raisedBy: me.name, date: today(), says: 'done', verdict: 'open' })

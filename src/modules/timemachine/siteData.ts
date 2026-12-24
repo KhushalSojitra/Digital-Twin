@@ -126,7 +126,7 @@ export function checkRows(p: Project, docs: Doc[], items: WorkItem[]): CheckRow[
     const it = work.get(`${lv.id}|${l.trade}`), stage = it ? itemStage(it) : 'none'
     const begun = l.when === 'before' ? stage !== 'none' : stage === 'done'
     const full = done === l.items.length && !bad
-    return { list: l, levelId: lv.id, building: b.name, level: lv.name, order, done, bad, state: full ? 'ok' : begun ? 'gap' : bad ? 'bad' : 'open', why: !full && begun ? (l.when === 'before' ? 'Work was seen started before this list was finished' : 'Work was seen done but this list is not finished') : undefined }
+    return { list: l, levelId: lv.id, building: b.name, level: lv.name, order, done, bad, state: full ? 'ok' : begun ? 'gap' : bad ? 'bad' : 'open', why: !full && begun ? (l.when === 'before' ? 'A walk shows this work started before the points below were checked' : 'A walk shows this work done, but the points below are not checked') : undefined }
   }))
 }
 

@@ -1,22 +1,22 @@
 import { useMemo, useState } from 'react'
-import { Autocomplete, Box, Button, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { Autocomplete, Box, Button, Chip, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined'
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
 import CallOutlinedIcon from '@mui/icons-material/CallOutlined'
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
-import { TOKENS } from '../../theme/graphite'
+import { TOKENS, readable } from '../../theme/graphite'
 import { askConfirm } from '../../components/AskDialog'
 import InfoTip from '../tickets/InfoTip'
 import { DataTable, type Col } from './DataTable'
 import { MarkCheck } from './MarkCheck'
 import { EmptyPage, Sheet, softBox, useMe } from './pageParts'
-import type { Project } from './projectData'
+import { allLevels, type Project } from './projectData'
 import { BILL_LABEL, billLines, contractorsOf, docActions, docsOf, newId, unchecked, useDocs, type Bill, type BillState } from './siteData'
 import { IconBtn } from './tmWizard'
 import { Dot } from './WalksTable'
-import { fmtDay, itemPlace, itemShare, itemStage, pace, today, tradeLabel, useWork, workActions, type WorkItem } from './workData'
+import { fmtDay, itemPlace, itemShare, itemStage, pace, today, tradeLabel, tradesOf, useWork, workActions, type WorkItem } from './workData'
 import { SetupButton } from './setupLink'
 import { goTo, openItem, useNav } from './workNav'
 import { PACE_COLOR, paceText } from './PlanPages'
@@ -26,33 +26,37 @@ export const BILL_COLOR: Record<BillState, string> = { open: TOKENS.data.neutral
 const workName = (i: WorkItem) => `${tradeLabel(i.trade)} · ${itemPlace(i).level}`
 
 /* ================================================================ contractors */
+/** Works said briefly: "Tiling: all floors", "Painting: Floor 1, Floor 2". */
+function given(p: Project, its: { levelId: string; trade: string }[]) {
+  const levels = allLevels(p)
+  const name = ({ b, l }: (typeof levels)[number]) => (p.buildings.length > 1 ? `${b.name} ${l.name}` : l.name)
+  return [...new Set(its.map((i) => i.trade))].map((trade) => { const on = new Set(its.filter((i) => i.trade === trade).map((i) => i.levelId)), names = levels.filter((x) => on.has(x.l.id)).map(name); return { trade, names, t: `${tradeLabel(trade)}: ${names.length === levels.length && names.length > 1 ? 'all floors' : names.length > 3 ? `${names.length} floors` : names.join(', ')}` } })
+}
 /** Setup: company and contact details. Time Machine: how each one is doing. */
 export function ContractorsPage({ p, setup }: { p: Project; setup?: boolean }) {
   const { canEdit } = useMe()
   const docs = useDocs(), w = useWork()
   const all = useMemo(() => contractorsOf(p, docs, w.items), [p, docs, w])
-  const bills = docsOf(docs, p.id, 'bill')
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const rows = all.map((c) => ({ ...c, done: c.its.length ? Math.round((c.its.reduce((n, i) => n + itemShare(i), 0) / c.its.length) * 100) : null, now: c.its.filter((i) => itemStage(i) === 'active').length, late: c.its.filter((i) => ['late', 'over'].includes(pace(i).kind)).length, bills: bills.filter((b) => b.contractor.toLowerCase() === c.name.toLowerCase() && b.decision === 'open').length }))
+  const rows = all.map((c) => ({ ...c, done: c.its.length ? Math.round((c.its.reduce((n, i) => n + itemShare(i), 0) / c.its.length) * 100) : null, now: c.its.filter((i) => itemStage(i) === 'active').length, late: c.its.filter((i) => ['late', 'over'].includes(pace(i).kind)).length }))
   type Row = (typeof rows)[number]
   const cols = ([
     { id: 'name', label: 'Contractor', width: 200, value: (r) => r.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.name}</Typography> },
-    { id: 'works', label: 'Works', type: 'number', width: 80, value: (r) => r.its.length },
+    setup ? { id: 'works', label: 'Works given', width: 420, value: (r) => given(p, r.its).map((g) => g.t).join(' · ') } : { id: 'works', label: 'Works', type: 'number', width: 80, value: (r) => r.its.length },
     { id: 'done', label: 'Done %', type: 'number', width: 90, value: (r) => r.done, text: (r) => (r.done === null ? '' : `${r.done}%`) },
     { id: 'now', label: 'In progress', type: 'number', width: 100, value: (r) => r.now, text: (r) => (r.now ? String(r.now) : '') },
     { id: 'late', label: 'Late', type: 'number', width: 90, value: (r) => r.late, text: (r) => (r.late ? String(r.late) : ''), render: (r) => (r.late ? <Dot color={S.danger}>{r.late}</Dot> : '—') },
-    { id: 'bills', label: 'Bills to decide', type: 'number', width: 120, value: (r) => r.bills, text: (r) => (r.bills ? String(r.bills) : '') },
     { id: 'person', label: 'Contact person', width: 160, value: (r) => r.doc?.person ?? '' },
     { id: 'phone', label: 'Phone', width: 150, value: (r) => r.doc?.phone ?? '' },
     { id: 'email', label: 'Email', width: 220, value: (r) => r.doc?.email ?? '' },
-  ] as Col<Row>[]).filter((c) => !setup || !['done', 'now', 'late', 'bills'].includes(c.id))
+  ] as Col<Row>[]).filter((c) => !setup || !['done', 'now', 'late'].includes(c.id))
   const row = all.find((c) => c.name === open)
   const add = setup && canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setAdding(true)}>Contractor</Button>
   return (
     <>
       {all.length ? <DataTable id="contractors" title={`Contractors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.name} onOpen={(r) => setOpen(r.name)} sort={[setup ? { col: 'name', dir: 'asc' } : { col: 'late', dir: 'desc' }]} offset={355} empty="" right={add} />
-        : <EmptyPage icon={<EngineeringOutlinedIcon />} title="No contractors yet" text={setup ? 'Add a contractor here, or write the name beside each work under Work, Dates.' : 'The works, delays and bills of each contractor are shown here.'} action={setup ? add : <SetupButton site={p.id} page="contractors" label="Add contractors in Setup" main />} />}
+        : <EmptyPage icon={<EngineeringOutlinedIcon />} title="No contractors yet" text={setup ? 'Add a contractor and choose the works and floors given to them.' : 'The works and delays of each contractor are shown here.'} action={setup ? add : <SetupButton site={p.id} page="contractors" label="Add contractors in Setup" main />} />}
       {(row || adding) && <ContractorSheet setup={setup} p={p} c={row} onClose={() => { setOpen(null); setAdding(false) }} />}
     </>
   )
@@ -61,12 +65,28 @@ function ContractorSheet({ setup, p, c, onClose }: { setup?: boolean; p: Project
   const { canEdit } = useMe()
   const taken = contractorsOf(p, useDocs(), useWork().items).map((x) => x.name.toLowerCase())
   const [name, setName] = useState(c?.name ?? ''), [person, setPerson] = useState(c?.doc?.person ?? ''), [phone, setPhone] = useState(c?.doc?.phone ?? ''), [email, setEmail] = useState(c?.doc?.email ?? '')
+  const w = useWork()
+  const key = (i: { levelId: string; trade: string }) => `${i.levelId}|${i.trade}`
+  const [works, setWorks] = useState(() => (c?.its ?? []).map((i) => ({ levelId: i.levelId, trade: i.trade })))
+  const [kinds, setKinds] = useState<string[]>([]), [floors, setFloors] = useState<string[]>([])
+  const levels = allLevels(p)
+  const now = new Map(w.items.filter((i) => i.projectId === p.id).map((i) => [key(i), i.contractor]))
+  const taking = works.filter((i) => { const o = now.get(key(i)); return !!o && o.toLowerCase() !== (c?.name ?? '').toLowerCase() })
+  const from = [...new Set(taking.map((i) => now.get(key(i))!))]
+  const give = () => { const add = kinds.flatMap((trade) => levels.filter(({ l }) => !floors.length || floors.includes(l.id)).map(({ l }) => ({ levelId: l.id, trade }))); setWorks([...works, ...add.filter((x) => !works.some((y) => key(y) === key(x)))]); setKinds([]); setFloors([]) }
+  const save = () => {
+    docActions.put({ kind: 'contractor', id: c?.doc?.id ?? newId('con'), siteId: p.id, name: name.trim(), person: person.trim(), phone: phone.trim(), email: email.trim() })
+    const old = c?.its ?? []
+    const changes = [...works.filter((x) => !old.some((y) => key(y) === key(x))).map((x) => ({ ...x, patch: { contractor: name.trim() } })), ...old.filter((x) => !works.some((y) => key(y) === key(x))).map((x) => ({ levelId: x.levelId, trade: x.trade, patch: { contractor: '' } }))]
+    if (changes.length) workActions.setMany(p, changes)
+    onClose()
+  }
   const twin = !c && taken.includes(name.trim().toLowerCase())
   return (
-    <Sheet open wide={!setup && !!c?.its.length} title={c?.name ?? 'New contractor'} sub={p.name} onClose={onClose} actions={<>
+    <Sheet open wide={setup || !!c?.its.length} title={c?.name ?? 'New contractor'} sub={p.name} onClose={onClose} actions={<>
       {setup && c && !c.its.length && c.doc && canEdit && <Button color="error" sx={{ mr: 'auto' }} onClick={() => { docActions.remove(c.doc!.id); onClose() }}>Delete</Button>}
-      {!setup && <><SetupButton site={p.id} page="contractors" label="Change details in Setup" /><Button onClick={() => goTo({ tab: 'progress', project: p.id, view: 'bills' })}>Bills</Button><Button variant="contained" onClick={onClose}>Close</Button></>}
-      {setup && <Button variant="contained" disabled={!canEdit || !name.trim() || twin} onClick={() => { docActions.put({ kind: 'contractor', id: c?.doc?.id ?? newId('con'), siteId: p.id, name: name.trim(), person: person.trim(), phone: phone.trim(), email: email.trim() }); onClose() }}>Save</Button>}</>}>
+      {!setup && <Button variant="contained" onClick={onClose}>Close</Button>}
+      {setup && <Button variant="contained" disabled={!canEdit || !name.trim() || twin || kinds.length > 0} onClick={save}>Save</Button>}</>}>
       <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
         {!c && <TextField size="small" label="Company" value={name} error={twin} helperText={twin ? 'Already in the list' : undefined} onChange={(e) => setName(e.target.value)} />}
         {!setup && <Typography variant="body2" sx={{ flex: 1 }}>{[c?.doc?.person, c?.doc?.phone, c?.doc?.email].filter(Boolean).join(' · ') || 'No contact details yet'}</Typography>}
@@ -76,6 +96,21 @@ function ContractorSheet({ setup, p, c, onClose }: { setup?: boolean; p: Project
         {c?.doc?.phone && <IconBtn label={`Call ${c.name}`} onClick={() => { window.location.href = `tel:${c.doc!.phone.replace(/[^\d+]/g, '')}` }}><CallOutlinedIcon /></IconBtn>}
         {c?.doc?.email && <IconBtn label={`Email ${c.name}`} onClick={() => { window.location.href = `mailto:${c.doc!.email}` }}><MailOutlineRoundedIcon /></IconBtn>}
       </Stack>
+      {setup && (
+        <Box sx={softBox}>
+          <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, mb: 1 }}>Works given to them</Typography>
+          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', mb: 1.5 }}>
+            {given(p, works).map((g) => <Tooltip key={g.trade} title={g.names.join(', ')}><Chip label={g.t} onDelete={canEdit ? () => setWorks(works.filter((x) => x.trade !== g.trade)) : undefined} /></Tooltip>)}
+            {!works.length && <Typography variant="body2" color="textSecondary">None yet. Choose the work and the floors, then press Give.</Typography>}
+          </Stack>
+          {canEdit && <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+            <Autocomplete multiple disableCloseOnSelect size="small" limitTags={2} sx={{ flex: 1 }} options={tradesOf(p.id).map((t) => t.id)} value={kinds} getOptionLabel={tradeLabel} onChange={(_, v) => setKinds(v)} renderInput={(q) => <TextField {...q} label="Work" />} />
+            <Autocomplete multiple disableCloseOnSelect size="small" limitTags={2} sx={{ flex: 1 }} options={levels} groupBy={p.buildings.length > 1 ? (o) => o.b.name : undefined} value={levels.filter(({ l }) => floors.includes(l.id))} getOptionKey={(o) => o.l.id} getOptionLabel={(o) => o.l.name} isOptionEqualToValue={(x, y) => x.l.id === y.l.id} onChange={(_, v) => setFloors(v.map((x) => x.l.id))} renderInput={(q) => <TextField {...q} label="Floors" placeholder={floors.length ? '' : 'All floors'} slotProps={{ ...q.slotProps, inputLabel: { ...q.slotProps?.inputLabel, shrink: true } }} />} />
+            <Button variant="outlined" disabled={!kinds.length} onClick={give} sx={{ height: 40 }}>Give</Button>
+          </Stack>}
+          {taking.length > 0 && <Typography variant="body2" sx={{ mt: 1, color: (t) => readable(S.warning, t.palette.mode) }}>{taking.length} of these work{taking.length === 1 ? '' : 's'} now belong{taking.length === 1 ? 's' : ''} to {from.join(', ')}. Saving moves {taking.length === 1 ? 'it' : 'them'}.</Typography>}
+        </Box>
+      )}
       {!setup && c && <Box>{[...c.its].sort((a, b) => pace(b).days - pace(a).days).map((i) => (
         <Stack key={i.id} direction="row" spacing={2} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && openItem(i.id)} onClick={() => openItem(i.id)} sx={{ py: 1, borderBottom: 1, borderColor: 'divider', cursor: 'pointer', alignItems: 'center' }}>
           <Typography variant="body2" sx={{ flex: 1, fontWeight: TOKENS.weight.medium }}>{workName(i)}</Typography>
@@ -149,7 +184,7 @@ function BillSheet({ p, b, onClose }: { p: Project; b: Bill; onClose: () => void
     if (d === 'pay' && over && !note.trim()) return
     if (d !== b.decision) docActions.put({ ...b, decision: d, note: note.trim() || undefined, by: name, decidedAt: today() })
   }
-  const prove = (it: WorkItem) => { const c = w.claims.find((x) => x.itemId === it.id); goTo({ tab: 'proof', project: p.id, claim: c?.id ?? workActions.addClaim({ itemId: it.id, title: `Bill ${b.no}: ${workName(it)}`, raisedBy: name, date: today(), says: 'done', verdict: 'open' }) }) }
+  const prove = (it: WorkItem) => { const c = w.claims.find((x) => x.itemId === it.id); goTo({ tab: 'proof', project: p.id, open: b.id, claim: c?.id ?? workActions.addClaim({ itemId: it.id, title: `Bill ${b.no}: ${workName(it)}`, raisedBy: name, date: today(), says: 'done', verdict: 'open' }) }) }
   const why = (d: BillState) => (!canEdit ? 'Viewers cannot decide' : d !== 'open' && wait.length ? 'First say yes or no to the AI marks' : d === 'pay' && over && !note.trim() ? 'The bill claims more than was seen: write a note first' : '')
   return (
     <Sheet open wide title={`Bill ${b.no}`} sub={[b.contractor, fmtDay(b.date), b.amount].filter(Boolean).join(' · ')} onClose={onClose} actions={<>
@@ -163,7 +198,7 @@ function BillSheet({ p, b, onClose }: { p: Project; b: Bill; onClose: () => void
             <Typography variant="body2" sx={{ width: 90, textAlign: 'right' }}>{l.claimed}%</Typography>
             <Typography variant="body2" sx={{ width: 90, textAlign: 'right' }}>{l.state === 'unknown' ? '—' : `${l.seen}%`}</Typography>
             <Box sx={{ width: 190 }}><Dot color={{ ok: S.success, more: S.danger, unknown: S.warning }[l.state]}>{{ ok: 'Matches', more: `${l.claimed - l.seen}% more than seen`, unknown: 'Never seen on a walk' }[l.state]}</Dot></Box>
-            <Stack direction="row" sx={{ width: 170, justifyContent: 'flex-end' }}>{l.item && <><Button size="small" onClick={() => openItem(l.item!.id)}>Pictures</Button><Button size="small" onClick={() => prove(l.item!)}>Proof</Button></>}</Stack>
+            <Stack direction="row" sx={{ width: 170, justifyContent: 'flex-end' }}>{l.item && <Button size="small" variant="outlined" onClick={() => prove(l.item!)}>Proof</Button>}</Stack>
           </Stack>
         ))}
       </Box>

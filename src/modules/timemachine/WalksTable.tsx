@@ -104,7 +104,7 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
       <>
         {w.local && busy && <IconBtn label={canPoll() ? 'Look for the result now' : 'Load the result (results/<walk>/result.json)'} onClick={() => (canPoll() ? void checkResults() : loadResultFile(w.id))}><RestartAltRoundedIcon /></IconBtn>}
         {w.status === 'review' && <Button size="small" variant="contained" startIcon={<RateReviewOutlinedIcon />} onClick={() => onReview(w.id)}>Review</Button>}
-        {w.status === 'published' && <Button size="small" variant="text" startIcon={<DirectionsWalkRoundedIcon />} onClick={() => onOpen(w)}>Walk through</Button>}
+        {w.status === 'published' && <IconBtn label="Walk through" onClick={() => onOpen(w)}><DirectionsWalkRoundedIcon /></IconBtn>}
         <MoreMenu label="Walk options" items={[
           ...(w.status === 'published' ? [{ label: 'Open review', icon: <RateReviewOutlinedIcon />, onClick: () => onReview(w.id) }] : []),
           ...(w.local && !busy ? [{ label: 'Load a newer result', icon: <UploadFileRoundedIcon />, onClick: () => void reloadResult(w.id) }] : []),
@@ -115,7 +115,7 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
   })
   return (
     <DataTable id={onReview ? 'walks' : 'walks-view'} title={`Walks ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.w.id} quick={[...(onReview ? ['status'] : []), 'building', 'floor']} sort={[{ col: 'date', dir: 'desc' }]}
-      onOpen={(r) => (r.w.status === 'published' ? onOpen(r.w) : r.w.status === 'review' ? onReview?.(r.w.id) : undefined)} actions={actions} actionsWidth={200} right={right} offset={offset}
+      onOpen={(r) => (r.w.status === 'published' ? onOpen(r.w) : r.w.status === 'review' ? onReview?.(r.w.id) : undefined)} actions={actions} actionsWidth={150} right={right} offset={offset}
       empty={onReview ? 'No walks yet. Press Add walk to add the first one.' : 'No published walks yet. Add and publish one in Time Machine Setup.'} />
   )
 }

@@ -17,7 +17,8 @@ import { SetupButton } from './setupLink'
 import { openItem, useNav } from './workNav'
 
 const S = TOKENS.status
-export const CHECK_STATE: Record<CheckRow['state'], { t: string; c: string; o: number }> = { gap: { t: 'Possible gap', c: S.danger, o: 0 }, bad: { t: 'Something is not OK', c: S.warning, o: 1 }, open: { t: 'Not finished', c: TOKENS.data.neutral, o: 2 }, ok: { t: 'All OK', c: S.success, o: 3 } }
+export const CHECK_STATE: Record<CheckRow['state'], { t: string; c: string; o: number }> = { gap: { t: 'Work went ahead, not checked', c: S.danger, o: 0 }, bad: { t: 'Checked: not OK', c: S.warning, o: 1 }, open: { t: 'To be checked', c: TOKENS.data.neutral, o: 2 }, ok: { t: 'Checked: all OK', c: S.success, o: 3 } }
+const whenText = (r: { list: Checklist }) => (r.list.when === 'before' ? `Before ${tradeLabel(r.list.trade).toLowerCase()} starts` : `When ${tradeLabel(r.list.trade).toLowerCase()} is done`)
 const key = (r: CheckRow) => `${r.list.id}|${r.levelId}`
 
 /** Setup: the lists themselves. */
@@ -48,23 +49,23 @@ export function ChecksPage({ p }: { p: Project }) {
   const rows = useMemo(() => checkRows(p, docs, w.items), [p, docs, w])
   const [open, setOpen] = useState<string | null>(nav.open ?? null)
   const row = rows.find((r) => key(r) === open)
-  if (!docsOf(docs, p.id, 'list').length) return <EmptyPage icon={<ChecklistRoundedIcon />} title="No checklists yet" text="With checklists, this page shows what is ticked on every floor, and a possible gap when a walk shows work started before its list was finished." action={<SetupButton site={p.id} page="lists" label="Make checklists in Setup" main />} />
+  if (!docsOf(docs, p.id, 'list').length) return <EmptyPage icon={<ChecklistRoundedIcon />} title="No checklists yet" text="With checklists, this page shows what is ticked on every floor, and warns when a walk shows work that went ahead without its check." action={<SetupButton site={p.id} page="lists" label="Make checklists in Setup" main />} />
   const gaps = rows.filter((r) => r.state === 'gap').length
   const cols: Col<CheckRow>[] = [
     { id: 'building', label: 'Building', width: 130, value: (r) => r.building, sort: (r) => r.order, hidden: p.buildings.length < 2 },
     { id: 'floor', label: 'Floor', width: 140, value: (r) => r.level, sort: (r) => r.order },
     { id: 'list', label: 'Checklist', width: 180, value: (r) => r.list.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.list.name}</Typography> },
-    { id: 'done', label: 'Answered', type: 'number', width: 100, value: (r) => r.done, text: (r) => `${r.done} of ${r.list.items.length}` },
-    { id: 'state', label: 'Status', width: 190, value: (r) => CHECK_STATE[r.state].t, sort: (r) => CHECK_STATE[r.state].o, render: (r) => <Dot color={CHECK_STATE[r.state].c}>{CHECK_STATE[r.state].t}</Dot> },
-    { id: 'why', label: 'Why', width: 400, value: (r) => r.why ?? '' },
+    { id: 'when', label: 'Check it', width: 230, value: whenText },
+    { id: 'done', label: 'Points checked', type: 'number', width: 130, value: (r) => r.done, text: (r) => `${r.done} of ${r.list.items.length}` },
+    { id: 'state', label: 'Status', width: 250, value: (r) => CHECK_STATE[r.state].t, sort: (r) => CHECK_STATE[r.state].o, render: (r) => <Dot color={CHECK_STATE[r.state].c}>{CHECK_STATE[r.state].t}</Dot> },
   ]
   return (
-    <>
-      <DataTable id="checks" title={`Checklists ${p.name}`} cols={cols} rows={rows} rowKey={key} onOpen={(r) => setOpen(key(r))} quick={['building', 'floor', 'list', 'state']} sort={[{ col: 'state', dir: 'asc' }]} offset={310} empty="No floors here."
-        left={gaps ? <Dot color={S.danger}>{gaps} possible gap{gaps === 1 ? '' : 's'}</Dot> : undefined}
-        right={<InfoTip label="About: possible gaps">Found by comparing the checklist with what the walks show. No AI is used yet. Once a vision model is connected, its marks go through the same comparison, so gaps appear without a person marking the work.</InfoTip>} />
+    <Stack spacing={1}>
+      <Typography variant="body2">Before a work hides something (plaster covers pipes and wires), a person on site checks a few points. Click a floor to tick them. Red: a walk shows the work went ahead without that check. <InfoTip label="About: work that went ahead unchecked">Found by comparing the checklist with what the walks show. No AI is used yet. Once a vision model is connected, its marks go through the same comparison, so this appears without a person marking the work.</InfoTip></Typography>
+      <DataTable id="checks" title={`Checklists ${p.name}`} cols={cols} rows={rows} rowKey={key} onOpen={(r) => setOpen(key(r))} quick={['building', 'floor', 'list', 'state']} sort={[{ col: 'state', dir: 'asc' }]} offset={340} empty="No floors here."
+        left={gaps ? <Dot color={S.danger}>{gaps} went ahead unchecked</Dot> : undefined} />
       {row && <CheckSheet p={p} row={row} check={docsOf(docs, p.id, 'check').find((c) => c.listId === row.list.id && c.levelId === row.levelId)} onClose={() => setOpen(null)} />}
-    </>
+    </Stack>
   )
 }
 
@@ -72,7 +73,7 @@ const ANSWERS: { v: Answer; t: string }[] = [{ v: 'yes', t: 'OK' }, { v: 'no', t
 function CheckSheet({ p, row, check, onClose }: { p: Project; row: CheckRow; check?: Check; onClose: () => void }) {
   const { name, canEdit } = useMe()
   return (
-    <Sheet open title={`${row.list.name} · ${row.level}`} sub={`${tradeLabel(row.list.trade)}, ${row.list.when} the work`} onClose={onClose} actions={<><Button onClick={() => { onClose(); openItem(`${p.id}|${row.levelId}|${row.list.trade}`) }}>See the work in pictures</Button><Button variant="contained" onClick={onClose}>Done</Button></>}>
+    <Sheet open title={`${row.list.name} · ${row.level}`} sub={whenText(row)} onClose={onClose} actions={<><Button onClick={() => { onClose(); openItem(`${p.id}|${row.levelId}|${row.list.trade}`) }}>See the work in pictures</Button><Button variant="contained" onClick={onClose}>Done</Button></>}>
       {row.why && <Box sx={softBox}><Dot color={S.danger}>{row.why}</Dot></Box>}
       {row.list.items.map((i) => {
         const a = check?.answers[i.id]

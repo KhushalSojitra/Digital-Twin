@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { Box, Button, Chip, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
+import { Autocomplete, Box, Button, Chip, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CallOutlinedIcon from '@mui/icons-material/CallOutlined'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
-import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined'
+import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import PlaylistAddRoundedIcon from '@mui/icons-material/PlaylistAddRounded'
 import EventRepeatRoundedIcon from '@mui/icons-material/EventRepeatRounded'
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
@@ -16,13 +18,13 @@ import { DataTable, type Col } from './DataTable'
 import { MoreMenu } from './MoreMenu'
 import { DayPicker, EmptyPage, FloorsField, PersonField, Sheet, softBox, useMe } from './pageParts'
 import { allLevels, type Project } from './projectData'
-import { DAYS, docActions, docsOf, dueWalks, newId, person, planLevels, useDocs, type DueWalk, type WalkPlan } from './siteData'
+import { contractorsOf, DAYS, docActions, docsOf, dueWalks, newId, person, planLevels, useDocs, type DueWalk, type WalkPlan } from './siteData'
 import { IconBtn } from './tmWizard'
+import { useTmSetting } from './tmUi'
 import { useWalks } from './walkData'
 import { Dot } from './WalksTable'
-import { fmtDay, itemStage, pace, PACE_LABEL, STAGE_LABEL, today, tradeLabel, tradesOf, useWork, workActions, type PaceKind, type TradeId, type WorkItem } from './workData'
+import { fmtDay, PACE_LABEL, today, tradeLabel, tradesOf, useWork, workActions, type PaceKind, type WorkItem } from './workData'
 import { SetupButton } from './setupLink'
-import { openItem } from './workNav'
 import { readPlanFile, type PlanRow } from './planFile'
 
 const S = TOKENS.status
@@ -37,48 +39,93 @@ function DateCell({ value, label, disabled, wrong, onSave }: { value?: string; l
   return <Box component="button" disabled={disabled} aria-label={`${label}: ${value ? fmtDay(value) : 'no date'}`} onClick={() => setEdit(true)} sx={{ all: 'unset', boxSizing: 'border-box', width: '100%', py: 0.5, cursor: disabled ? 'default' : 'text', color: wrong ? 'error.main' : value ? 'text.primary' : 'text.disabled', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}>{value ? fmtDay(value) : 'Add'}</Box>
 }
 
-interface Row { it?: WorkItem; id: string; levelId: string; trade: TradeId; building: string; floor: string; order: number }
-export function DatesPage({ p }: { p: Project }) {
+/** Text that becomes a field on a click, with the contractors of the site to choose from. */
+function NameCell({ value, label, options, disabled, onSave }: { value: string; label: string; options: string[]; disabled: boolean; onSave: (v: string) => void }) {
+  const [edit, setEdit] = useState(false)
+  if (edit) return <Autocomplete freeSolo openOnFocus size="small" options={options} defaultValue={value} onBlur={(e) => { const v = (e.target as HTMLInputElement).value.trim(); setEdit(false); if (v !== value) onSave(v) }} renderInput={(q) => <TextField {...q} autoFocus variant="standard" slotProps={{ ...q.slotProps, htmlInput: { ...q.slotProps?.htmlInput, 'aria-label': label } }} />} />
+  return <Box component="button" disabled={disabled} aria-label={`${label}: ${value || 'nobody'}`} onClick={() => setEdit(true)} sx={{ all: 'unset', boxSizing: 'border-box', width: '100%', py: 0.5, overflow: 'hidden', textOverflow: 'ellipsis', cursor: disabled ? 'default' : 'text', color: value ? 'text.primary' : 'text.disabled', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}>{value || 'Add'}</Box>
+}
+
+interface Row { it: WorkItem; building: string; floor: string; order: number }
+/** Setup: which work is done on which floor, by whom and when. What was seen of it is in Time Machine. */
+export function WorkListPage({ p }: { p: Project }) {
   const { canEdit } = useMe()
-  const w = useWork()
+  const w = useWork(), docs = useDocs()
   const [file, setFile] = useState<{ name: string; rows: PlanRow[]; swap: boolean; data: ArrayBuffer } | null>(null)
   const [error, setError] = useState('')
+  const [form, setForm] = useState<{ it?: WorkItem } | null>(null)
   const pick = useRef<HTMLInputElement>(null)
-  const trades = tradesOf(p.id)
+  const names = useMemo(() => contractorsOf(p, docs, w.items).map((c) => c.name), [p, docs, w])
   const rows = useMemo(() => {
-    const by = new Map(w.items.filter((i) => i.projectId === p.id).map((i) => [`${i.levelId}|${i.trade}`, i]))
-    return allLevels(p).flatMap(({ b, l }, n) => trades.map((t, k): Row => ({ it: by.get(`${l.id}|${t.id}`), id: `${l.id}|${t.id}`, levelId: l.id, trade: t.id, building: b.name, floor: l.name, order: n * 100 + k })))
-  }, [p, w]) // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (r: Row, patch: Partial<Pick<WorkItem, 'contractor' | 'plannedStart' | 'plannedEnd'>>) => workActions.setMany(p, [{ levelId: r.levelId, trade: r.trade, patch }])
+    const trade = new Map(tradesOf(p.id).map((t, i) => [t.id, i])), level = new Map(allLevels(p).map((x, n) => [x.l.id, { ...x, n }]))
+    return w.items.flatMap((it): Row[] => { const x = it.projectId === p.id ? level.get(it.levelId) : undefined; return x ? [{ it, building: x.b.name, floor: x.l.name, order: x.n * 100 + (trade.get(it.trade) ?? 99) }] : [] })
+  }, [p, w])
+  const save = (it: WorkItem, patch: Partial<Pick<WorkItem, 'contractor' | 'plannedStart' | 'plannedEnd'>>) => workActions.update(it.id, patch)
   const read = async (f: File, swap = false) => {
     setError('')
     try { const data = await f.arrayBuffer(); setFile({ name: f.name, data, swap, rows: await readPlanFile(data, p, swap) }) } catch (e) { setError(e instanceof Error ? e.message : 'This file could not be read.') }
   }
-  const sample = () => void downloadTable({ title: `Work dates ${p.name}`, headers: ['Building', 'Floor', 'Work', 'Contractor', 'Start', 'Finish'], rows: rows.map((r) => [r.building, r.floor, tradeLabel(r.trade), r.it?.contractor ?? '', r.it?.plannedStart ?? '', r.it?.plannedEnd ?? '']) }, 'xlsx')
-  const box = (r: Row, k: 'plannedStart' | 'plannedEnd', label: string) => (
-    <DateCell key={`${r.id}${r.it?.[k] ?? ''}`} value={r.it?.[k]} label={`${label}, ${tradeLabel(r.trade)}, ${r.floor}`} disabled={!canEdit} wrong={k === 'plannedEnd' && !!r.it?.plannedStart && !!r.it.plannedEnd && r.it.plannedEnd < r.it.plannedStart} onSave={(v) => save(r, { [k]: v })} />
+  const sample = () => void downloadTable({ title: `Work ${p.name}`, headers: ['Building', 'Floor', 'Work', 'Contractor', 'Start', 'Finish'], rows: (rows.length ? [...rows].sort((a, b) => a.order - b.order).map((r) => [r.building, r.floor, tradeLabel(r.it.trade), r.it.contractor, r.it.plannedStart ?? '', r.it.plannedEnd ?? '']) : allLevels(p).flatMap(({ b, l }) => tradesOf(p.id).map((t) => [b.name, l.name, t.label, '', '', '']))) }, 'xlsx')
+  const remove = async ({ it, floor }: Row) => {
+    const n = it.sightings.length
+    if (await askConfirm(`Delete ${tradeLabel(it.trade).toLowerCase()} on ${floor}?`, n ? `What was seen of it is deleted too: ${n} mark${n === 1 ? '' : 's'}, and any proof made from it. The walks stay.` : 'It no longer counts in the progress of this floor.', 'Delete')) workActions.removeWork(it.id)
+  }
+  const box = ({ it, floor }: Row, k: 'plannedStart' | 'plannedEnd', label: string) => (
+    <DateCell key={`${it.id}${it[k] ?? ''}`} value={it[k]} label={`${label}, ${tradeLabel(it.trade)}, ${floor}`} disabled={!canEdit} wrong={k === 'plannedEnd' && !!it.plannedStart && !!it.plannedEnd && it.plannedEnd < it.plannedStart} onSave={(v) => save(it, { [k]: v })} />
   )
   const cols: Col<Row>[] = [
-    { id: 'building', label: 'Building', width: 130, value: (r) => r.building, sort: (r) => r.order, hidden: p.buildings.length < 2 },
-    { id: 'floor', label: 'Floor', width: 130, value: (r) => r.floor, sort: (r) => r.order },
-    { id: 'work', label: 'Work', width: 140, value: (r) => tradeLabel(r.trade), render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{tradeLabel(r.trade)}</Typography> },
-    { id: 'contractor', label: 'Contractor', width: 190, value: (r) => r.it?.contractor ?? '', render: (r) => <TextField key={`${r.id}${r.it?.contractor ?? ''}`} variant="standard" fullWidth disabled={!canEdit} placeholder="Add" defaultValue={r.it?.contractor ?? ''} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (r.it?.contractor ?? '')) save(r, { contractor: v }) }} slotProps={{ htmlInput: { 'aria-label': `Contractor, ${tradeLabel(r.trade)}, ${r.floor}` }, input: { disableUnderline: true, sx: { fontSize: 14 } } }} /> },
-    { id: 'start', label: 'Start', type: 'date', width: 150, value: (r) => r.it?.plannedStart ?? '', text: (r) => (r.it?.plannedStart ? fmtDay(r.it.plannedStart) : ''), render: (r) => box(r, 'plannedStart', 'Planned start') },
-    { id: 'finish', label: 'Finish', type: 'date', width: 150, value: (r) => r.it?.plannedEnd ?? '', text: (r) => (r.it?.plannedEnd ? fmtDay(r.it.plannedEnd) : ''), render: (r) => box(r, 'plannedEnd', 'Planned finish') },
-    { id: 'seen', label: 'Seen', width: 120, value: (r) => (r.it ? STAGE_LABEL[itemStage(r.it)] : STAGE_LABEL.none) },
-    { id: 'pace', label: 'Status', width: 210, value: (r) => (r.it ? PACE_LABEL[pace(r.it).kind] : PACE_LABEL.none), sort: (r) => (r.it ? -pace(r.it).days : 0), render: (r) => { const x = r.it ? pace(r.it) : { kind: 'none' as const, days: 0 }; return <Dot color={PACE_COLOR[x.kind]}>{paceText(x)}</Dot> } },
+    { id: 'building', label: 'Building', width: 150, value: (r) => r.building, sort: (r) => r.order, hidden: p.buildings.length < 2 },
+    { id: 'floor', label: 'Floor', width: 160, value: (r) => r.floor, sort: (r) => r.order },
+    { id: 'work', label: 'Work', width: 180, value: (r) => tradeLabel(r.it.trade), render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{tradeLabel(r.it.trade)}</Typography> },
+    { id: 'contractor', label: 'Contractor', width: 240, value: (r) => r.it.contractor, render: (r) => <NameCell key={`${r.it.id}${r.it.contractor}`} value={r.it.contractor} options={names} label={`Contractor, ${tradeLabel(r.it.trade)}, ${r.floor}`} disabled={!canEdit} onSave={(contractor) => save(r.it, { contractor })} /> },
+    { id: 'start', label: 'Start', type: 'date', width: 150, value: (r) => r.it.plannedStart ?? '', text: (r) => (r.it.plannedStart ? fmtDay(r.it.plannedStart) : ''), render: (r) => box(r, 'plannedStart', 'Planned start') },
+    { id: 'finish', label: 'Finish', type: 'date', width: 150, value: (r) => r.it.plannedEnd ?? '', text: (r) => (r.it.plannedEnd ? fmtDay(r.it.plannedEnd) : ''), render: (r) => box(r, 'plannedEnd', 'Planned finish') },
   ]
+  const add = canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setForm({})}>Add work</Button>
+  const excel = canEdit && <Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => pick.current?.click()}>From Excel</Button>
+  const listed = new Set(rows.map((r) => r.it.levelId)), bare = allLevels(p).filter(({ l }) => !listed.has(l.id)).length
   return (
     <>
       <input ref={pick} hidden type="file" accept=".xlsx,.xls,.csv" aria-label="Excel file with work dates" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
       {error && <Typography variant="body2" color="error" sx={{ mb: 1 }}>{error}</Typography>}
-      <DataTable id="dates" title={`Work dates ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.id} quick={['building', 'floor', 'work', 'pace']} sort={[{ col: 'floor', dir: 'asc' }]} offset={450} empty="No floors here."
-        actions={(r) => (r.it ? <IconBtn label="Pictures and dates seen" onClick={() => openItem(r.it!.id)}><PhotoLibraryOutlinedIcon /></IconBtn> : null)}
-        right={<><InfoTip label="About: work dates">Type a date in the table, or bring all of them from Excel. "Running over" means the work is still going on after its planned finish. What was really seen comes from the walks and never changes here.</InfoTip>
-          {canEdit && <Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => pick.current?.click()}>From Excel</Button>}
-          <MoreMenu label="More for work dates" items={[{ label: 'Download these dates as Excel, to fill in', icon: <UploadFileRoundedIcon />, onClick: sample }]} /></>} />
+      {rows.length ? <DataTable id="worklist" title={`Work ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.it.id} quick={[p.buildings.length > 1 ? 'building' : 'floor', 'work']} sort={[{ col: 'floor', dir: 'asc' }]} offset={400} empty="No work yet."
+        actions={canEdit ? (r) => <><IconBtn label={`Edit ${tradeLabel(r.it.trade)}, ${r.floor}`} onClick={() => setForm({ it: r.it })}><EditOutlinedIcon /></IconBtn><IconBtn label={`Delete ${tradeLabel(r.it.trade)}, ${r.floor}`} onClick={() => void remove(r)}><DeleteOutlineRoundedIcon /></IconBtn></> : undefined} actionsWidth={96}
+        right={<>{excel}{add}<MoreMenu label="More for the work list" items={[{ label: 'Download this list as Excel, to fill in', icon: <DownloadRoundedIcon />, onClick: sample }, ...(bare && canEdit ? [{ label: `Add the usual works to ${bare} empty floor${bare === 1 ? '' : 's'}`, icon: <PlaylistAddRoundedIcon />, onClick: () => workActions.startPlan(p) }] : [])]} /></>} />
+        : <EmptyPage icon={<PlaylistAddRoundedIcon />} title="No work listed yet" text="List which work is done on which floor. Time Machine then shows how far each one is." action={canEdit && <Stack direction="row" spacing={1}><Button variant="contained" onClick={() => workActions.startPlan(p)}>Add the usual works to every floor</Button><Button variant="outlined" onClick={() => setForm({})}>Add one by one</Button>{excel}<Button onClick={sample}>Download the Excel form</Button></Stack>} />}
+      {form && <WorkSheet p={p} it={form.it} names={names} onClose={() => setForm(null)} />}
       {file && <ImportSheet p={p} file={file} onSwap={async () => setFile({ ...file, swap: !file.swap, rows: await readPlanFile(file.data, p, !file.swap) })} onClose={() => setFile(null)} />}
     </>
+  )
+}
+
+/** Add a work on one or many floors, or change one. */
+function WorkSheet({ p, it, names, onClose }: { p: Project; it?: WorkItem; names: string[]; onClose: () => void }) {
+  const w = useWork()
+  const kinds = tradesOf(p.id), levels = allLevels(p)
+  const [kind, setKind] = useState(it ? tradeLabel(it.trade) : ''), [floors, setFloors] = useState<string[]>(it ? [it.levelId] : [])
+  const [who, setWho] = useState(it?.contractor ?? ''), [start, setStart] = useState(it?.plannedStart ?? ''), [end, setEnd] = useState(it?.plannedEnd ?? '')
+  const known = kinds.find((k) => k.label.toLowerCase() === kind.trim().toLowerCase())
+  const on = levels.filter(({ l }) => !floors.length || floors.includes(l.id))
+  const twins = it || !known ? 0 : on.filter(({ l }) => w.items.some((i) => i.id === `${p.id}|${l.id}|${known.id}`)).length
+  const wrong = !!start && !!end && end < start
+  const save = () => {
+    if (it) workActions.update(it.id, { contractor: who.trim(), plannedStart: start || undefined, plannedEnd: end || undefined })
+    else { const trade = known?.id ?? workActions.addKind(p.id, kind.trim()); workActions.setMany(p, on.map(({ l }) => ({ levelId: l.id, trade, patch: { ...(who.trim() ? { contractor: who.trim() } : {}), ...(start ? { plannedStart: start } : {}), ...(end ? { plannedEnd: end } : {}) } }))) }
+    onClose()
+  }
+  return (
+    <Sheet open title={it ? `${tradeLabel(it.trade)} · ${levels.find(({ l }) => l.id === it.levelId)?.l.name ?? ''}` : 'Add work'} sub={p.name} onClose={onClose} actions={<><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!kind.trim() || wrong} onClick={save}>{it ? 'Save' : `Add to ${on.length} floor${on.length === 1 ? '' : 's'}`}</Button></>}>
+      {!it && <>
+        <Autocomplete freeSolo size="small" options={kinds.map((k) => k.label)} inputValue={kind} onInputChange={(_, v) => setKind(v)} renderInput={(q) => <TextField {...q} autoFocus label="Work" helperText={kind.trim() && !known ? `"${kind.trim()}" is new and is added to the kinds of work of this site.` : undefined} />} />
+        <Autocomplete multiple disableCloseOnSelect size="small" limitTags={4} options={levels} groupBy={p.buildings.length > 1 ? (o) => o.b.name : undefined} value={levels.filter(({ l }) => floors.includes(l.id))} getOptionKey={(o) => o.l.id} getOptionLabel={(o) => o.l.name} isOptionEqualToValue={(a, b) => a.l.id === b.l.id} onChange={(_, v) => setFloors(v.map((x) => x.l.id))} renderInput={(q) => <TextField {...q} label="Floors" placeholder={floors.length ? '' : 'All floors'} slotProps={{ ...q.slotProps, inputLabel: { ...q.slotProps?.inputLabel, shrink: true } }} />} />
+      </>}
+      <Autocomplete freeSolo size="small" options={names} inputValue={who} onInputChange={(_, v) => setWho(v)} renderInput={(q) => <TextField {...q} label="Contractor (optional)" />} />
+      <Stack direction="row" spacing={1.5}>
+        <TextField size="small" type="date" label="Start" value={start} onChange={(e) => setStart(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
+        <TextField size="small" type="date" label="Finish" value={end} error={wrong} helperText={wrong ? 'Before the start' : undefined} onChange={(e) => setEnd(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
+      </Stack>
+      {twins > 0 && <Typography variant="body2" color="textSecondary">{twins} of these floors already {twins === 1 ? 'has' : 'have'} this work. Only what you fill in here is changed there.</Typography>}
+    </Sheet>
   )
 }
 
@@ -152,7 +199,8 @@ export function WalkPlanSetup({ p }: { p: Project }) {
 export function WalkPlanPage({ p }: { p: Project }) {
   const docs = useDocs()
   const walks = useWalks().walks
-  const due = useMemo(() => dueWalks(p, docs, walks, 30), [p, docs, walks])
+  const [back] = useTmSetting('plan.backDays', 30)
+  const due = useMemo(() => dueWalks(p, docs, walks, back), [p, docs, walks, back])
   if (!docsOf(docs, p.id, 'plan').length) return <EmptyPage icon={<EventRepeatRoundedIcon />} title="No planned walks" text="Anyone can walk any time. When walks are planned, you see here who did them, who missed one, and how to contact them." action={<SetupButton site={p.id} page="plan" label="Plan walks in Setup" main />} />
   const state = { done: { t: 'Done', c: S.success, o: 2 }, missed: { t: 'Missed', c: S.danger, o: 0 }, today: { t: 'Due today', c: S.info, o: 1 } } as const
   const cols: Col<DueWalk>[] = [
@@ -164,7 +212,7 @@ export function WalkPlanPage({ p }: { p: Project }) {
     { id: 'missed', label: 'Not walked', width: 260, value: (d) => d.missed.map((m) => m.name).join(', ') },
     { id: 'contact', label: 'Contact', width: 170, visual: true, value: () => '', render: (d) => (d.state === 'missed' ? <Contact username={d.plan.who} text={missedText(p, d)} /> : null) },
   ]
-  return <DataTable id="due" title={`Planned walks ${p.name}`} cols={cols} rows={due} rowKey={(d) => `${d.plan.id}${d.date}`} quick={['state', 'who']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty="Nothing was due in the last 30 days."
+  return <DataTable id="due" title={`Planned walks ${p.name}`} cols={cols} rows={due} rowKey={(d) => `${d.plan.id}${d.date}`} quick={['state', 'who']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty={`Nothing was due in the last ${back} days.`}
     right={<InfoTip label="About: planned walks">A floor or section counts as walked when anybody recorded it on that day. Walks without a plan are always allowed.</InfoTip>} />
 }
 function PlanSheet({ p, first, onClose }: { p: Project; first: WalkPlan; onClose: () => void }) {

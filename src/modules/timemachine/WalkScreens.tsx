@@ -59,7 +59,7 @@ import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
-import { AiButton } from './aiAssistant'
+import { SplitPane } from './SplitPane'
 import { MarkWork } from './MarkWork'
 import { ShareProof } from './ShareProof'
 import { MoreMenu } from './MoreMenu'
@@ -126,32 +126,6 @@ const STATUS: Record<WalkStatus, { label: string; color: string; icon: React.Rea
 /* ================================================================== shared: 50/50 split with a draggable splitter */
 
 /** Two equal cards side by side; the split is shared and remembered, so cards keep their size when you change step or tab. */
-function SplitPane({ left, right, height }: { left: ReactNode; right: ReactNode; height: string }) {
-  const [pct, setPct] = usePreference<number>('tm.walk.splitPct', 50, (v) => typeof v === 'number' && v >= 0 && v <= 100)
-  const [minPct] = useTmSetting('walk.splitMin', 10)
-  const [maxPct] = useTmSetting('walk.splitMax', 90)
-  const host = useRef<HTMLDivElement>(null)
-  const drag = (e: React.PointerEvent) => {
-    e.preventDefault()
-    const move = (ev: PointerEvent) => {
-      const r = host.current?.getBoundingClientRect()
-      if (r) setPct(Math.min(maxPct, Math.max(minPct, ((ev.clientX - r.left) / r.width) * 100)))
-    }
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
-  return (
-    <Box ref={host} sx={{ display: 'flex', height, minHeight: 0, gap: 0 }}>
-      <Box sx={(t) => ({ width: `${pct}%`, minWidth: 0, borderRadius: `${TOKENS.radius.md}px`, overflow: 'hidden', border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.7), color: 'text.primary', position: 'relative' })}>{left}</Box>
-      <Box role="separator" aria-label="Drag to resize map and video" onPointerDown={drag} sx={{ width: 14, flexShrink: 0, cursor: 'col-resize', display: 'grid', placeItems: 'center', touchAction: 'none', '&:hover > div': { bgcolor: 'primary.main' } }}>
-        <Box sx={{ width: 4, height: 48, borderRadius: 2, bgcolor: 'divider' }} />
-      </Box>
-      <Box sx={(t) => ({ flex: 1, minWidth: 0, position: 'relative', borderRadius: `${TOKENS.radius.md}px`, overflow: 'hidden', border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.7), color: 'text.primary' })}>{right}</Box>
-    </Box>
-  )
-}
-
 /** Floating glass tool bar laid over a card (Apple-style), so the card keeps its full size. */
 function FloatBar({ children, at = 'top' }: { children: ReactNode; at?: 'top' | 'bottom' }) {
   return (
@@ -887,7 +861,6 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
         <IconBtn label="Create ticket (or right-click the view)" disabled={!tickets.canCreate} onClick={() => shot.current && tickets.create(spotOf(shown, drawing, shownAt, shownI, shot.current()))}><ConfirmationNumberOutlinedIcon /></IconBtn>
         <MarkWork trigger={askMark} drawingId={walk.drawingId} walkId={walk.id} date={walk.at.slice(0, 10)} i={k} yaw={view.yaw} pitch={view.pitch} room={roomAt(path[k]?.x ?? 0, path[k]?.y ?? 0, drawing)?.name} src={live1 ?? pictureAt(path[k]?.x ?? 0, path[k]?.y ?? 0)} />
         <ShareProof drawingId={walk.drawingId} walkId={walk.id} date={walk.at.slice(0, 10)} i={k} yaw={view.yaw} pitch={view.pitch} room={roomAt(path[k]?.x ?? 0, path[k]?.y ?? 0, drawing)?.name} src={live1 ?? pictureAt(path[k]?.x ?? 0, path[k]?.y ?? 0)} />
-        <AiButton where={`Walkthrough · ${drawing.name}`} project={drawingPlace(walk.drawingId)?.project.id} suggestions={['When did the electrical work start and finish?', 'What changed in the last two weeks?', 'Proof of tiling on the ground floor']} />
         {copied && <Typography variant="body2">Link copied</Typography>}
         {(showSummary || measuring || map3d) && <Chip size="small" color="primary" label={measuring ? 'Measuring' : map3d ? '3D map' : 'Walk summary'} onDelete={() => { if (measuring) setMeasuring(false); else if (map3d) setMap3d(false); else setShowSummary(false) }} />}
         <MoreMenu label="More" items={[
@@ -967,7 +940,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
 
 /* ================================================================== Settings for walks */
 
-const WALK_SETTINGS: { key: string; label: string; info: string; min: number; max: number; step: number; def: number; unit: string; live: boolean }[] = [
+const WALK_SETTINGS: SettingDef[] = [
   { key: 'walk.splitMin', label: 'Splitter: smallest map width', info: 'How narrow the drawing side can be dragged (Sir: 5 or 10% of the width).', min: 0, max: 30, step: 5, def: 10, unit: '%', live: true },
   { key: 'walk.splitMax', label: 'Splitter: largest map width', info: 'How wide the drawing side can be dragged (Sir: 90, 95 or 100%).', min: 70, max: 100, step: 5, def: 90, unit: '%', live: true },
   { key: 'walk.arrowSize', label: 'Arrows in the view: size', info: 'Size of the Street View arrows in the 360 view (Sir, video 05).', min: 32, max: 90, step: 2, def: 54, unit: 'px', live: true },
@@ -981,7 +954,8 @@ const WALK_SETTINGS: { key: string; label: string; info: string; min: number; ma
   { key: 'walk.flagBelow', label: 'Flag positions below this confidence', info: 'Stretches where the system is less sure than this are shown amber and need review before they count as correct.', min: 30, max: 90, step: 5, def: 60, unit: '%', live: false },
 ]
 
-function SettingRow({ d }: { d: (typeof WALK_SETTINGS)[number] }) {
+export interface SettingDef { key: string; label: string; info: string; min: number; max: number; step: number; def: number; unit: string; live: boolean }
+export function SettingRow({ d }: { d: SettingDef }) {
   const [v, setV] = useTmSetting(d.key, d.def)
   return (
     <Stack direction="row" spacing={2} sx={(t) => ({ alignItems: 'center', p: 1.5, minHeight: 72, borderRadius: `${TOKENS.radius.md}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.6) })}>

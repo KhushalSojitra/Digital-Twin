@@ -236,8 +236,9 @@ const blank = (p: Project, levelId: string, trade: TradeId): WorkItem => ({ id: 
 export const workActions = {
   /** Track the standard trades on every level of a project. */
   startPlan(p: Project) {
-    const have = new Set(state.items.map((i) => i.id))
-    emit({ ...state, items: [...state.items, ...allLevels(p).flatMap(({ l }) => tradesOf(p.id).map((t) => blank(p, l.id, t.id))).filter((i) => !have.has(i.id))] })
+    // Only floors without any work: works a person deleted on another floor do not come back.
+    const have = new Set(state.items.map((i) => i.levelId))
+    emit({ ...state, items: [...state.items, ...allLevels(p).filter(({ l }) => !have.has(l.id)).flatMap(({ l }) => tradesOf(p.id).map((t) => blank(p, l.id, t.id)))] })
   },
   setMode(projectId: string, mode: CountMode) { saveSettings(projectId, { mode }) },
   /** Follow one more kind of work on every floor of a site that is tracked. */
@@ -247,6 +248,10 @@ export const workActions = {
     if (state.items.some((i) => i.projectId === p.id)) emit({ ...state, items: [...state.items, ...allLevels(p).filter(({ l }) => state.items.some((i) => i.levelId === l.id)).map(({ l }) => blank(p, l.id, id))] })
     return id
   },
+  /** A new kind of work for a site, not put on any floor yet. */
+  addKind(projectId: string, label: string) { const id = `own-${uid('')}`; saveSettings(projectId, { own: [...settingsOf(projectId).own, { id, label }] }); return id },
+  /** Take a work off its floor, with what was seen of it and any proof made from it. */
+  removeWork(id: string) { emit({ items: state.items.filter((i) => i.id !== id), claims: state.claims.filter((c) => c.itemId !== id) }) },
   removeTrade(projectId: string, trade: TradeId) {
     const gone = new Set(state.items.filter((i) => i.projectId === projectId && i.trade === trade).map((i) => i.id))
     saveSettings(projectId, { own: settingsOf(projectId).own.filter((o) => o.id !== trade) })

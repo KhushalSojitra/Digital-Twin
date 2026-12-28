@@ -45,14 +45,14 @@ export function ContractorsPage({ p }: { p: Project }) {
     { id: 'done', label: 'Done %', type: 'number', width: 90, value: (r) => r.done, text: (r) => (r.done === null ? '' : `${r.done}%`) },
     { id: 'now', label: 'In progress', type: 'number', width: 100, value: (r) => r.now, text: (r) => (r.now ? String(r.now) : '') },
     { id: 'late', label: 'Late', type: 'number', width: 90, value: (r) => r.late, text: (r) => (r.late ? String(r.late) : ''), render: (r) => (r.late ? <Dot color={S.danger}>{r.late}</Dot> : '—') },
-    { id: 'person', label: 'Contact person', width: 160, value: (r) => r.doc?.person ?? '' },
-    { id: 'phone', label: 'Phone', width: 150, value: (r) => r.doc?.phone ?? '' },
-    { id: 'email', label: 'Email', width: 220, value: (r) => r.doc?.email ?? '' },
+    { id: 'person', label: 'Contact person', width: 160, value: (r) => r.doc?.person ?? '', hidden: !all.some((c) => c.doc?.person) },
+    { id: 'phone', label: 'Phone', width: 150, value: (r) => r.doc?.phone ?? '', hidden: !all.some((c) => c.doc?.phone) },
+    { id: 'email', label: 'Email', width: 220, value: (r) => r.doc?.email ?? '', hidden: !all.some((c) => c.doc?.email) },
   ]
   const row = all.find((c) => c.name === open)
   return (
     <>
-      {all.length ? <DataTable id="contractors" title={`Contractors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.name} onOpen={(r) => setOpen(r.name)} sort={[{ col: 'late', dir: 'desc' }]} offset={355} empty="" />
+      {all.length ? <DataTable id="contractors" title={`Contractors ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.name} onOpen={(r) => setOpen(r.name)} sort={[{ col: 'late', dir: 'desc' }]} offset={355} empty="" what="Contractors" />
         : <EmptyPage icon={<EngineeringOutlinedIcon />} title="No contractors yet" text="The works and delays of each contractor are shown here." action={<SetupButton site={p.id} page="dates" label="Add contractors in Setup" main />} />}
       {row && <ContractorSheet p={p} c={row} onClose={() => setOpen(null)} />}
     </>
@@ -89,9 +89,9 @@ export function ContractorSheet({ setup, p, c, onClose, onSaved }: { onSaved?: (
       {!setup && <Button variant="contained" onClick={onClose}>Close</Button>}
       {setup && <Button variant="contained" disabled={!canEdit || !name.trim() || twin || kinds.length > 0} onClick={save}>Save</Button>}</>}>
       <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-        {setup && <TextField size="small" label="Company" value={name} error={twin} helperText={twin ? 'Already in the list' : undefined} onChange={(e) => setName(e.target.value)} />}
+        {setup && <TextField size="small" label="Company" value={name} error={twin} helperText={twin ? 'Already in the list' : undefined} onChange={(e) => setName(e.target.value)}  sx={c ? undefined : { flex: 1 }} />}
         {!setup && <Typography variant="body2" sx={{ flex: 1 }}>{[c?.doc?.person, c?.doc?.phone, c?.doc?.email].filter(Boolean).join(' · ') || 'No contact details yet'}</Typography>}
-        {setup && <><TextField size="small" label="Contact person" value={person} onChange={(e) => setPerson(e.target.value)} />
+        {setup && c && <><TextField size="small" label="Contact person" value={person} onChange={(e) => setPerson(e.target.value)} />
         <TextField size="small" label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
         <TextField size="small" label="Email" value={email} onChange={(e) => setEmail(e.target.value)} /></>}
         {c?.doc?.phone && <IconBtn label={`Call ${c.name}`} onClick={() => { window.location.href = `tel:${c.doc!.phone.replace(/[^\d+]/g, '')}` }}><CallOutlinedIcon /></IconBtn>}
@@ -137,7 +137,6 @@ export function BillsPage({ p }: { p: Project }) {
     { id: 'no', label: 'Bill', width: 120, value: (r) => r.b.no, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.b.no}</Typography> },
     { id: 'contractor', label: 'Contractor', width: 190, value: (r) => r.b.contractor },
     { id: 'date', label: 'Date', type: 'date', width: 120, value: (r) => r.b.date, text: (r) => fmtDay(r.b.date) },
-    { id: 'amount', label: 'Amount', width: 130, value: (r) => r.b.amount },
     { id: 'works', label: 'Works', type: 'number', width: 80, value: (r) => r.b.lines.length },
     { id: 'check', label: 'Against the walks', width: 230, value: says, render: (r) => <Dot color={r.more ? S.danger : r.unknown ? S.warning : S.success}>{says(r)}</Dot> },
     { id: 'decision', label: 'Decision', width: 140, value: (r) => BILL_LABEL[r.b.decision], render: (r) => <Dot color={BILL_COLOR[r.b.decision]}>{BILL_LABEL[r.b.decision]}</Dot> },
@@ -146,7 +145,7 @@ export function BillsPage({ p }: { p: Project }) {
   const bill = bills.find((b) => b.id === open)
   return (
     <>
-      {bills.length ? <DataTable id="bills" title={`Bills ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.b.id} onOpen={(r) => setOpen(r.b.id)} quick={['contractor', 'decision']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty="" right={<><InfoTip label="About: bill check">Compares how much a bill says is done with how much people saw done on the walks. A person decides. No money is paid from here.</InfoTip>{add}</>} />
+      {bills.length ? <DataTable id="bills" title={`Bills ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.b.id} onOpen={(r) => setOpen(r.b.id)} quick={['contractor', 'decision']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty="" what="Bills" info={<InfoTip label="About: bill check">Compares what a bill says is done with what was seen done on the walks. A person decides. No money is paid from here.</InfoTip>} right={add} />
         : <EmptyPage icon={<ReceiptLongOutlinedIcon />} title="No bills yet" text="Enter what a bill claims. You then see, work by work, how much was really seen done on the walks before anyone pays." action={add} />}
       {bill && <BillSheet p={p} b={bill} onClose={() => setOpen(null)} />}
       {adding && <NewBill p={p} onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); setOpen(id) }} />}
@@ -156,18 +155,17 @@ export function BillsPage({ p }: { p: Project }) {
 function NewBill({ p, onClose, onSaved }: { p: Project; onClose: () => void; onSaved: (id: string) => void }) {
   const w = useWork(), docs = useDocs()
   const names = contractorsOf(p, docs, w.items).map((c) => c.name)
-  const [who, setWho] = useState(''), [no, setNo] = useState(''), [date, setDate] = useState(today()), [amount, setAmount] = useState('')
+  const [who, setWho] = useState(''), [no, setNo] = useState(''), [date, setDate] = useState(today())
   const [lines, setLines] = useState<{ itemId: string; claimed: number }[]>([])
   const mine = w.items.filter((i) => i.projectId === p.id), theirs = mine.filter((i) => i.contractor.toLowerCase() === who.toLowerCase())
   const pick = theirs.length ? theirs : mine
   const twin = docsOf(docs, p.id, 'bill').some((b) => b.no.toLowerCase() === no.trim().toLowerCase() && b.contractor.toLowerCase() === who.trim().toLowerCase())
   return (
-    <Sheet open title="New bill" sub={p.name} onClose={onClose} actions={<><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!who.trim() || !no.trim() || !lines.length || twin} onClick={() => { const id = newId('bill'); docActions.put({ kind: 'bill', id, siteId: p.id, contractor: who.trim(), no: no.trim(), date, amount: amount.trim(), lines, decision: 'open' }); onSaved(id) }}>Check this bill</Button></>}>
+    <Sheet open title="New bill" sub={p.name} onClose={onClose} actions={<><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!who.trim() || !no.trim() || !lines.length || twin} onClick={() => { const id = newId('bill'); docActions.put({ kind: 'bill', id, siteId: p.id, contractor: who.trim(), no: no.trim(), date, amount: '', lines, decision: 'open' }); onSaved(id) }}>Check this bill</Button></>}>
       <Autocomplete freeSolo size="small" options={names} inputValue={who} onInputChange={(_, v) => { setWho(v); setLines([]) }} renderInput={(q) => <TextField {...q} label="Contractor" />} />
       <Stack direction="row" spacing={1.5}>
         <TextField size="small" label="Bill number" value={no} error={twin} helperText={twin ? 'This bill is already here' : undefined} onChange={(e) => setNo(e.target.value)} sx={{ flex: 1 }} />
         <TextField size="small" type="date" label="Date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
-        <TextField size="small" label="Amount (optional)" value={amount} onChange={(e) => setAmount(e.target.value)} sx={{ flex: 1 }} />
       </Stack>
       <Autocomplete multiple disableCloseOnSelect size="small" limitTags={2} options={pick} value={lines.flatMap((l) => pick.find((i) => i.id === l.itemId) ?? [])} getOptionLabel={workName} getOptionKey={(i) => i.id} isOptionEqualToValue={(a, b) => a.id === b.id} onChange={(_, v) => setLines(v.map((i) => lines.find((l) => l.itemId === i.id) ?? { itemId: i.id, claimed: 100 }))} renderInput={(q) => <TextField {...q} label="Works on this bill" />} />
       {lines.map((l) => <Stack key={l.itemId} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}><Typography variant="body2" sx={{ flex: 1 }}>{workName(pick.find((i) => i.id === l.itemId)!)}</Typography><TextField size="small" type="number" label="Says done %" value={l.claimed} onChange={(e) => setLines(lines.map((x) => (x.itemId === l.itemId ? { ...x, claimed: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } : x)))} sx={{ width: 130 }} /></Stack>)}
@@ -188,7 +186,7 @@ function BillSheet({ p, b, onClose }: { p: Project; b: Bill; onClose: () => void
   const prove = (it: WorkItem) => { const c = w.claims.find((x) => x.itemId === it.id); goTo({ tab: 'proof', project: p.id, open: b.id, claim: c?.id ?? workActions.addClaim({ itemId: it.id, title: `Bill ${b.no}: ${workName(it)}`, raisedBy: name, date: today(), says: 'done', verdict: 'open' }) }) }
   const why = (d: BillState) => (!canEdit ? 'Viewers cannot decide' : d !== 'open' && wait.length ? 'First say yes or no to the AI marks' : d === 'pay' && over && !note.trim() ? 'The bill claims more than was seen: write a note first' : '')
   return (
-    <Sheet open wide title={`Bill ${b.no}`} sub={[b.contractor, fmtDay(b.date), b.amount].filter(Boolean).join(' · ')} onClose={onClose} actions={<>
+    <Sheet open wide title={`Bill ${b.no}`} sub={`${b.contractor} · ${fmtDay(b.date)}`} onClose={onClose} actions={<>
       {canEdit && <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} sx={{ mr: 'auto' }} onClick={async () => { onClose(); if (await askConfirm(`Delete bill ${b.no}?`, 'The work record and proof stay.', 'Delete')) docActions.remove(b.id) }}>Delete</Button>}
       {(['reject', 'hold', 'pay'] as BillState[]).map((d) => <Tooltip key={d} title={why(d)}><span><Button variant={b.decision === d ? 'contained' : 'outlined'} disabled={!!why(d)} onClick={() => void decide(d)}>{BILL_LABEL[d]}</Button></span></Tooltip>)}</>}>
       <Box>
@@ -205,7 +203,7 @@ function BillSheet({ p, b, onClose }: { p: Project; b: Bill; onClose: () => void
       </Box>
       {wait.length > 0 && <Box sx={softBox}><Typography variant="body2" sx={{ mb: 1, fontWeight: TOKENS.weight.medium }}>AI marked this work. A person must say yes or no before a decision.</Typography><MarkCheck items={wait} /></Box>}
       <TextField size="small" label="Note" value={note} disabled={!canEdit} onChange={(e) => setNote(e.target.value)} onBlur={() => note.trim() !== (b.note ?? '') && docActions.put({ ...b, note: note.trim() || undefined })} />
-      <Typography variant="body2" color="textSecondary">{b.decision === 'open' ? 'Not decided yet. ' : `${BILL_LABEL[b.decision]}: ${b.by}, ${fmtDay(b.decidedAt)}. `}"Seen done" counts a room in progress as half, so it is a guide, not a measurement. No payment is made here.</Typography>
+      <Typography variant="body2" color="textSecondary">{b.decision === 'open' ? 'Not decided yet. ' : `${BILL_LABEL[b.decision]}: ${b.by}, ${fmtDay(b.decidedAt)}. `}A room in progress counts as half, so "Seen done" is a guide.</Typography>
     </Sheet>
   )
 }

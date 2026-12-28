@@ -11,7 +11,6 @@ import { askConfirm } from '../../components/AskDialog'
 import { downloadTable } from '../tickets/report/exportFile'
 import { DataTable, type Col } from './DataTable'
 import { ContractorSheet } from './MoneyPages'
-import { MoreMenu } from './MoreMenu'
 import { EmptyPage, Sheet, useMe } from './pageParts'
 import { readPlanFile, type PlanRow } from './planFile'
 import { allLevels, type Project } from './projectData'
@@ -104,23 +103,25 @@ export function WorkSetup({ p }: { p: Project }) {
       </Stack>
       <input ref={pick} hidden type="file" accept=".xlsx,.xls,.csv" aria-label="Excel file with work dates" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
       {error && <Typography variant="body2" color="error" sx={{ mb: 1 }}>{error}</Typography>}
-      {rows.length ? <DataTable id="worklist" title={`Work ${p.name}`} cols={cols} rows={shown} rowKey={(r) => r.it.id} quick={[p.buildings.length > 1 ? 'building' : 'floor', 'work']} sort={[{ col: 'floor', dir: 'asc' }]} offset={chosen ? 510 : 470} empty={chosen ? 'No work given to them yet. Press Edit contact and works.' : 'No work yet.'}
+      {rows.length ? <DataTable id="worklist" title={`Work ${p.name}`} cols={cols} rows={shown} rowKey={(r) => r.it.id} what="Works" quick={['building', 'floor', 'work', 'contractor']} sort={[{ col: 'floor', dir: 'asc' }]} offset={chosen ? 510 : 470} empty={chosen ? 'No work given to them yet. Press Edit contact and works.' : 'No work yet.'}
         actions={canEdit ? (r) => <><IconBtn label={`Edit ${tradeLabel(r.it.trade)}, ${r.floor}`} onClick={() => setForm({ it: r.it })}><EditOutlinedIcon /></IconBtn><IconBtn label={`Delete ${tradeLabel(r.it.trade)}, ${r.floor}`} onClick={() => void remove(r)}><DeleteOutlineRoundedIcon /></IconBtn></> : undefined} actionsWidth={96}
-        right={<>{excel}{add}<MoreMenu label="More for the work list" items={[{ label: 'Download this list as Excel, to fill in', icon: <DownloadRoundedIcon />, onClick: sample }, ...(bare && canEdit ? [{ label: `Add the usual works to ${bare} empty floor${bare === 1 ? '' : 's'}`, icon: <PlaylistAddRoundedIcon />, onClick: () => workActions.startPlan(p) }] : [])]} /></>} />
+        right={<>{excel}{add}</>} more={[{ label: 'Download this list as Excel, to fill in', icon: <DownloadRoundedIcon />, onClick: sample }, ...(bare && canEdit ? [{ label: `Add the usual works to ${bare} empty floor${bare === 1 ? '' : 's'}`, icon: <PlaylistAddRoundedIcon />, onClick: () => workActions.startPlan(p) }] : [])]} />
+        : !allLevels(p).length ? <EmptyPage icon={<PlaylistAddRoundedIcon />} title="No work listed yet" text="Add the floors first, under Floor Plans. Then list which work is done on them." />
         : <EmptyPage icon={<PlaylistAddRoundedIcon />} title="No work listed yet" text="List which work is done on which floor. Time Machine then shows how far each one is." action={canEdit && <Stack direction="row" spacing={1}><Button variant="contained" onClick={() => workActions.startPlan(p)}>Add the usual works to every floor</Button><Button variant="outlined" onClick={() => setForm({})}>Add one by one</Button>{excel}<Button onClick={sample}>Download the Excel form</Button></Stack>} />}
       {sheet && <ContractorSheet key={sheet.name ?? 'new'} setup p={p} c={people.find((c) => c.name === sheet.name)} onClose={() => setSheet(null)} onSaved={(n) => setWho(n)} />}
-      {form && <WorkSheet p={p} it={form.it} names={names} by={chosen?.name} onClose={() => setForm(null)} />}
+      {form && <WorkSheet p={p} it={form.it} by={chosen?.name} onClose={() => setForm(null)} />}
       {file && <ImportSheet p={p} file={file} onSwap={async () => setFile({ ...file, swap: !file.swap, rows: await readPlanFile(file.data, p, !file.swap) })} onClose={() => setFile(null)} />}
     </Stack>
   )
 }
 
 /** Add a work on one or many floors, or change one. */
-function WorkSheet({ p, it, names, by, onClose }: { p: Project; it?: WorkItem; names: string[]; /** The contractor whose works are on screen. */ by?: string; onClose: () => void }) {
+function WorkSheet({ p, it, by, onClose }: { p: Project; it?: WorkItem; /** The contractor whose works are on screen. */ by?: string; onClose: () => void }) {
   const w = useWork()
   const kinds = tradesOf(p.id), levels = allLevels(p)
   const [kind, setKind] = useState(it ? tradeLabel(it.trade) : ''), [floors, setFloors] = useState<string[]>(it ? [it.levelId] : [])
-  const [who, setWho] = useState(it?.contractor ?? by ?? ''), [start, setStart] = useState(it?.plannedStart ?? ''), [end, setEnd] = useState(it?.plannedEnd ?? '')
+  const who = it?.contractor ?? by ?? ''
+  const [start, setStart] = useState(it?.plannedStart ?? ''), [end, setEnd] = useState(it?.plannedEnd ?? '')
   const known = kinds.find((k) => k.label.toLowerCase() === kind.trim().toLowerCase())
   const on = levels.filter(({ l }) => !floors.length || floors.includes(l.id))
   const twins = it || !known ? 0 : on.filter(({ l }) => w.items.some((i) => i.id === `${p.id}|${l.id}|${known.id}`)).length
@@ -131,12 +132,11 @@ function WorkSheet({ p, it, names, by, onClose }: { p: Project; it?: WorkItem; n
     onClose()
   }
   return (
-    <Sheet open title={it ? `${tradeLabel(it.trade)} · ${levels.find(({ l }) => l.id === it.levelId)?.l.name ?? ''}` : 'Add work'} sub={p.name} onClose={onClose} actions={<><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!kind.trim() || wrong} onClick={save}>{it ? 'Save' : `Add to ${on.length} floor${on.length === 1 ? '' : 's'}`}</Button></>}>
+    <Sheet open title={it ? `${tradeLabel(it.trade)} · ${levels.find(({ l }) => l.id === it.levelId)?.l.name ?? ''}` : 'Add work'} sub={!it && by ? `Given to ${by}` : undefined} onClose={onClose} actions={<><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!kind.trim() || wrong} onClick={save}>{it ? 'Save' : `Add to ${on.length} floor${on.length === 1 ? '' : 's'}`}</Button></>}>
       {!it && <>
         <Autocomplete freeSolo size="small" options={kinds.map((k) => k.label)} inputValue={kind} onInputChange={(_, v) => setKind(v)} renderInput={(q) => <TextField {...q} autoFocus label="Work" helperText={kind.trim() && !known ? `"${kind.trim()}" is new and is added to the kinds of work of this site.` : undefined} />} />
         <Autocomplete multiple disableCloseOnSelect size="small" limitTags={4} options={levels} groupBy={p.buildings.length > 1 ? (o) => o.b.name : undefined} value={levels.filter(({ l }) => floors.includes(l.id))} getOptionKey={(o) => o.l.id} getOptionLabel={(o) => o.l.name} isOptionEqualToValue={(a, b) => a.l.id === b.l.id} onChange={(_, v) => setFloors(v.map((x) => x.l.id))} renderInput={(q) => <TextField {...q} label="Floors" placeholder={floors.length ? '' : 'All floors'} slotProps={{ ...q.slotProps, inputLabel: { ...q.slotProps?.inputLabel, shrink: true } }} />} />
       </>}
-      <Autocomplete freeSolo size="small" options={names} inputValue={who} onInputChange={(_, v) => setWho(v)} renderInput={(q) => <TextField {...q} label="Contractor (optional)" />} />
       <Stack direction="row" spacing={1.5}>
         <TextField size="small" type="date" label="Start" value={start} onChange={(e) => setStart(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
         <TextField size="small" type="date" label="Finish" value={end} error={wrong} helperText={wrong ? 'Before the start' : undefined} onChange={(e) => setEnd(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />

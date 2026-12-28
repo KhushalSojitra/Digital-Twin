@@ -35,7 +35,7 @@ export function ReportPage({ p }: { p: Project }) {
   return (
     <Stack spacing={1.5}>
       <Alert severity="info">These are only the settings. No report is made or sent yet.</Alert>
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'start' }}>
+      <Box sx={{ maxWidth: 760 }}>
         <TmCard title="Daily report" actions={<FormControlLabel label="On" control={<Switch checked={d.on} disabled={!canEdit} onChange={(e) => set({ ...d, on: e.target.checked })} />} />}>
           <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>What goes in</Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
@@ -49,27 +49,7 @@ export function ReportPage({ p }: { p: Project }) {
           <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>Who gets it</Typography>
           <Autocomplete multiple disableCloseOnSelect size="small" disabled={!canEdit} options={DIRECTORY} value={people} getOptionLabel={(u) => u.displayName} getOptionKey={(u) => u.id} isOptionEqualToValue={(a, b) => a.id === b.id} onChange={(_, v) => set({ ...d, to: v.map((u) => u.id) })} renderInput={(q) => <TextField {...q} label="People" />} />
           <TextField size="small" label="Other email addresses" placeholder="client@company.com, architect@company.com" value={d.emails} disabled={!canEdit} error={wrong.length > 0} helperText={wrong.length ? `Check: ${wrong.join(', ')}` : undefined} onChange={(e) => set({ ...d, emails: e.target.value })} />
-          <Stack direction="row" spacing={1.5}>
-            <TextField select size="small" label="File" value={d.format} disabled={!canEdit} onChange={(e) => set({ ...d, format: e.target.value as ReportSetup['format'] })} sx={{ flex: 1 }}><MenuItem value="pdf">PDF</MenuItem><MenuItem value="xlsx">Excel</MenuItem></TextField>
-            <TextField select size="small" label="Photos at most" value={d.photos} disabled={!canEdit || !d.parts.includes('Photos')} onChange={(e) => set({ ...d, photos: Number(e.target.value) })} sx={{ flex: 1 }}>{[3, 6, 12, 24].map((n) => <MenuItem key={n} value={n}>{n}</MenuItem>)}</TextField>
-          </Stack>
-          <TextField size="small" label="Line at the top (optional)" value={d.note} disabled={!canEdit} onChange={(e) => set({ ...d, note: e.target.value })} />
           {canEdit && <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}><Button disabled={!changed} onClick={() => set(start)}>Undo</Button><Button variant="contained" disabled={!changed || !d.parts.length || !d.days.length || !d.time || wrong.length > 0} onClick={() => docActions.put(d)}>Save settings</Button></Stack>}
-        </TmCard>
-        <TmCard title="How it will look" actions={<Chip size="small" label="Layout only" />}>
-          <Box aria-label="Layout of the report" sx={(t) => ({ bgcolor: t.palette.mode === 'dark' ? 'action.hover' : '#FFFFFF', border: 1, borderColor: 'divider', borderRadius: `${TOKENS.radius.md}px`, p: 3 })}>
-            <Typography variant="h6">{p.name}</Typography>
-            <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>Daily report · {p.city} · date of the day</Typography>
-            {d.note && <Typography variant="body2" sx={{ mb: 1 }}>{d.note}</Typography>}
-            {d.parts.map((x, n) => (
-              <Box key={x} sx={{ mt: 1.75 }}>
-                <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium, mb: 0.75 }}>{x}</Typography>
-                {x === 'Photos' ? <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 0.75 }}>{Array.from({ length: d.photos }, (_, i) => <Box key={i} sx={{ aspectRatio: '8/5', bgcolor: 'action.selected', borderRadius: 1 }} />)}</Box>
-                  : [92, 74 - (n % 3) * 9].map((w) => <Box key={w} sx={{ height: 8, width: `${w}%`, bgcolor: 'action.selected', borderRadius: 1, mb: 0.75 }} />)}
-              </Box>
-            ))}
-            {!d.parts.length && <Typography variant="body2" color="textSecondary">Choose what goes in.</Typography>}
-          </Box>
         </TmCard>
       </Box>
     </Stack>
@@ -136,9 +116,8 @@ ${missing.length ? `<h2>Not in this pack</h2>${ul(missing.map(esc), '')}` : ''}<
   }
   return (
     <Stack spacing={1.5}>
-    <Typography variant="body2">For the day the building is given to its owner: what is still missing, and everything the owner gets in one file (final drawings, warranties, manuals, certificates, open work and tickets).</Typography>
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '380px minmax(0, 1fr)' }, alignItems: 'start' }}>
-      <TmCard title={`${ready} of ${list.length} ready`} actions={<InfoTip label="About: handover">Everything the owner needs at the end, in one file. You can download it before it is complete: what is missing is written on its first page.</InfoTip>}>
+      <TmCard title={`${ready} of ${list.length} ready`} actions={<InfoTip label="About: handover">For the day the building is given to its owner: final drawings, warranties, manuals, certificates, open work and tickets in one file. What is missing is written on its first page.</InfoTip>}>
         <Box>{list.map((x) => (
           <Stack key={x.t} direction="row" spacing={1} sx={{ py: 0.75, alignItems: 'center' }}>
             {x.ok ? <CheckCircleRoundedIcon fontSize="small" sx={{ color: TOKENS.status.success }} /> : <RadioButtonUncheckedRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} />}
@@ -168,7 +147,7 @@ export function PapersTable({ p, setup }: { p: Project; setup?: boolean }) {
   ]
   return (
     <Box>
-      <DataTable id="papers" title={`Handover papers ${p.name}`} cols={cols} rows={papers} rowKey={(x) => x.id} onOpen={(x) => void get(x)} quick={['group']} offset={355} actionsWidth={90} empty={setup ? 'No papers yet. Add warranties, manuals, test certificates and approvals.' : 'No papers yet.'}
+      <DataTable id="papers" title={`Handover papers ${p.name}`} cols={cols} rows={papers} rowKey={(x) => x.id} onOpen={(x) => void get(x)} quick={['group']} offset={355} what="Papers" actionsWidth={90} empty={setup ? 'No papers yet. Add warranties, manuals, test certificates and approvals.' : 'No papers yet.'}
         actions={(x) => <><IconBtn label="Download" onClick={() => void get(x)}><DownloadRoundedIcon /></IconBtn>{setup && canEdit && <IconBtn label="Delete" onClick={async () => { if (!await askConfirm(`Delete ${x.name}?`, 'The file is removed too.', 'Delete')) return; docActions.remove(x.id); if (x.path) { if (isShared()) void dropFile(x.path); void dropPicture(x.path).catch(() => undefined) } }}><DeleteOutlineRoundedIcon /></IconBtn>}</>}
         right={setup && canEdit && <Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => setAdding(true)}>Add papers</Button>} />
       {adding && <AddPapers p={p} onClose={() => setAdding(false)} />}

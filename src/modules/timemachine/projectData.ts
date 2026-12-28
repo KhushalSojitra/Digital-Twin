@@ -54,7 +54,8 @@ export interface Project {
   city: string
   country: string
   type: ProjectType
-  role: CompanyRole
+  /** No longer asked (Khushal, 28 Dec). */
+  role?: CompanyRole
   phase: Phase
   start: string
   end: string
@@ -210,7 +211,7 @@ export const projectOfDrawing = (drawingId: string) => state.find((p) => project
 export const projectActions = {
   create(p: Omit<Project, 'id' | 'buildings' | 'members' | 'unassigned' | 'hue'> & { buildings?: Building[] }) {
     const id = uid('p-')
-    emit([{ ...p, id, hue: Math.floor(Math.random() * 360), buildings: p.buildings ?? [{ id: uid('b'), name: 'Main building', levels: [{ id: uid('l'), name: 'Ground floor', kind: 'floor', versions: [] }] }], members: [creator()], unassigned: [] }, ...state])
+    emit([{ ...p, id, hue: Math.floor(Math.random() * 360), buildings: p.buildings ?? [{ id: uid('b'), name: 'Main building', levels: [] }], members: [creator()], unassigned: [] }, ...state])
     return id
   },
   update(id: string, patch: Partial<Project>) { edit(id, (p) => ({ ...p, ...patch })) },
@@ -221,15 +222,16 @@ export const projectActions = {
     return bid
   },
   /** Add a level at its height in the building ("Floor 3" goes above "Floor 2"); a name that says nothing goes on top. */
-  addLevel(id: string, buildingId: string, name: string) {
-    const level: Level = { id: uid('l'), name, kind: levelKind(name), versions: [] }
-    const at = levelRank(name)
-    edit(id, (p) => ({ ...p, buildings: p.buildings.map((b) => {
-      if (b.id !== buildingId) return b
-      const i = at === undefined ? -1 : b.levels.findIndex((l) => !l.in && (levelRank(l.name) ?? -Infinity) > at)
-      return { ...b, levels: i < 0 ? [...b.levels, level] : [...b.levels.slice(0, i), level, ...b.levels.slice(i)] }
-    }) }))
-    return level.id
+  addLevel(id: string, buildingId: string, name: string) { return projectActions.addLevels(id, buildingId, [name])[0] },
+  /** Several at once, saved in one go. */
+  addLevels(id: string, buildingId: string, names: string[]) {
+    const fresh = names.map((name): Level => ({ id: uid('l'), name, kind: levelKind(name), versions: [] }))
+    edit(id, (p) => ({ ...p, buildings: p.buildings.map((b) => (b.id !== buildingId ? b : { ...b, levels: fresh.reduce((all, level) => {
+      const at = levelRank(level.name)
+      const i = at === undefined ? -1 : all.findIndex((l) => !l.in && (levelRank(l.name) ?? -Infinity) > at)
+      return i < 0 ? [...all, level] : [...all.slice(0, i), level, ...all.slice(i)]
+    }, b.levels) })) }))
+    return fresh.map((l) => l.id)
   },
   /** Divide a floor, or a section, into parts. Names already there are left out. */
   addSections(id: string, buildingId: string, parentId: string, names: string[]) {
@@ -278,6 +280,7 @@ export const projectActions = {
   withdrawVersion(id: string, levelId: string, drawingId: string) {
     edit(id, (p) => ({ ...p, unassigned: [...p.unassigned, drawingId], buildings: p.buildings.map((b) => ({ ...b, levels: b.levels.map((l) => (l.id !== levelId ? l : { ...l, versions: l.versions.filter((v) => v.drawingId !== drawingId) })) })) }))
   },
+  setOutside(id: string, buildingId: string, outside: boolean) { edit(id, (p) => ({ ...p, buildings: p.buildings.map((b) => (b.id === buildingId ? { ...b, outside } : b)) })) },
   renameBuilding(id: string, buildingId: string, name: string) { edit(id, (p) => ({ ...p, buildings: p.buildings.map((b) => (b.id === buildingId ? { ...b, name } : b)) })) },
   /** Delete a building: its drawings move to "not placed" (walks are kept). */
   deleteBuilding(id: string, buildingId: string) {

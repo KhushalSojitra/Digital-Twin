@@ -1,3 +1,6 @@
+import FilterAltRoundedIcon from '@mui/icons-material/FilterAltRounded'
+import { ReportDialog, reportMenuZ } from '../tickets/report/ReportDialog'
+import { Tool } from './DataTable'
 import { useMemo, useState } from 'react'
 import { Box, Button, Chip, Dialog, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
@@ -94,6 +97,7 @@ function latestOfRooms(all: Photo[]) {
   return [...out.values()]
 }
 const PAGE = 48
+const over = { MenuProps: { sx: { zIndex: reportMenuZ } } }
 
 export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
   const s = useWalks()
@@ -105,6 +109,7 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
   const [seed, setSeed] = useState(1)
   const [shown, setShown] = useState(PAGE)
   const [open, setOpen] = useState<string | null>(null)
+  const [filter, setFilter] = useState(false)
 
   const levels = useMemo(() => allPlaces(p).map(({ b, l, floor, section }) => ({ l, section, floor: floor.id, name: `${p.buildings.length > 1 ? `${b.name} · ` : ''}${l.name}` })), [p])
   const all = useMemo(() => levels.flatMap(({ l, name }) => [
@@ -120,7 +125,7 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
   const order = new Map([...levels].reverse().map((q, i) => [q.l.id, i]))
   const hits = latest ? latestOfRooms(place).sort((a, b) => order.get(a.levelId)! - order.get(b.levelId)!) : place.filter((x) => x.date >= from && x.date <= to)
   const list = view === 'mix' && !latest ? mix(hits, 8, seed) : hits.slice(0, shown)
-  const days = new Set(hits.map((x) => x.date)).size
+  const chosen = Number(period !== '14') + Number(!!level) + Number(!!trade)
   const at = open ? list.findIndex((x) => x.id === open) : -1
   const reset = <T,>(f: (v: T) => void) => (v: T) => { f(v); setShown(PAGE) }
   // Long periods are grouped by month, short ones by day.
@@ -132,22 +137,25 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
   const groups = [...new Set(list.map(headOf))]
   const never = latest && !trade && !level ? levels.filter((q) => !q.section && !place.some((x) => levels.find((y) => y.l.id === x.levelId)?.floor === q.floor)) : []
   return (
-    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Seen on site</Typography><InfoTip label="About: seen on site">"Latest of every room" shows the newest picture of each room on each floor. Mix shows a few pictures from different days and places in the period. All photos shows every one: a view per room from each published walk, still photos, and the pictures behind the work marks. "Sample" marks a drawn stand-in used in this demo.</InfoTip></Stack>}
-      actions={latest ? undefined :
-        <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && reset(setView)(v)}>
+    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Seen on site</Typography><InfoTip label="About: seen on site">Latest of every room: the newest picture of each room. Mix: a few pictures from different days and places. "Sample" marks a drawn stand-in used in this demo.</InfoTip></Stack>}>
+      <Stack direction="row" spacing={0.75} useFlexGap role="toolbar" aria-label="Photos" sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <Tool title="Filter" n={chosen} active={chosen > 0} onClick={() => setFilter(true)}><FilterAltRoundedIcon fontSize="small" /></Tool>
+        <Typography variant="body2" color="textSecondary" sx={{ pl: 0.75 }}>{[period === 'own' ? `${fmtDay(own.from)} to ${fmtDay(own.to)}` : PERIODS.find(([k]) => k === period)![1], at0?.name, trade && tradeLabel(trade), latest ? `${hits.length} place${hits.length === 1 ? '' : 's'}` : `${hits.length} photo${hits.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</Typography>
+        <Box sx={{ flex: 1 }} />
+        {view === 'mix' && !latest && hits.length > 8 && <IconBtn label="Show other photos" onClick={() => setSeed(seed + 1)}><ShuffleRoundedIcon /></IconBtn>}
+        {!latest && <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && reset(setView)(v)}>
           <ToggleButton value="mix">Mix</ToggleButton>
           <ToggleButton value="all">All photos</ToggleButton>
-        </ToggleButtonGroup>
-      }>
-      <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <TextField select size="small" label="Period" value={period} onChange={(e) => reset(setPeriod)(e.target.value)} sx={{ minWidth: 150 }}>{PERIODS.map(([k, n]) => <MenuItem key={k} value={k}>{n}</MenuItem>)}</TextField>
-        {period === 'own' && (['from', 'to'] as const).map((k) => <TextField key={k} size="small" type="date" label={k === 'from' ? 'From' : 'To'} value={own[k]} onChange={(e) => reset(setOwn)({ ...own, [k]: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />)}
-        <TextField select size="small" label="Level" value={level} onChange={(e) => reset(setLevel)(e.target.value)} slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }} sx={{ minWidth: 150 }}><MenuItem value="">All levels</MenuItem>{[...levels].reverse().map(({ l, name }) => <MenuItem key={l.id} value={l.id}>{name}</MenuItem>)}</TextField>
-        <TextField select size="small" label="Work" value={trade} onChange={(e) => reset(setTrade)(e.target.value as TradeId | '')} slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }} sx={{ minWidth: 150 }}><MenuItem value="">Everything</MenuItem>{tradesOf(p.id).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
-        <Box sx={{ flex: 1 }} />
-        <Typography variant="body2" color="textSecondary">{latest ? `${hits.length} place${hits.length === 1 ? '' : 's'}, newest picture of each` : `${hits.length} photo${hits.length === 1 ? '' : 's'} on ${days} day${days === 1 ? '' : 's'}`}</Typography>
-        {view === 'mix' && !latest && hits.length > 8 && <IconBtn label="Show other photos" onClick={() => setSeed(seed + 1)}><ShuffleRoundedIcon /></IconBtn>}
+        </ToggleButtonGroup>}
       </Stack>
+      <ReportDialog open={filter} icon={<FilterAltRoundedIcon />} title="Filter photos" width={460} onClose={() => setFilter(false)} footer={<><Button color="error" disabled={!chosen} onClick={() => { setPeriod('14'); setLevel(''); setTrade(''); setShown(PAGE) }}>Clear all</Button><Box sx={{ flex: 1 }} /><Button variant="contained" onClick={() => setFilter(false)}>Done</Button></>}>
+        <Stack spacing={2} sx={{ pt: 0.5 }}>
+          <TextField select size="small" label="Period" value={period} onChange={(e) => reset(setPeriod)(e.target.value)} slotProps={{ select: over }}>{PERIODS.map(([k, n]) => <MenuItem key={k} value={k}>{n}</MenuItem>)}</TextField>
+          {period === 'own' && <Stack direction="row" spacing={2}>{(['from', 'to'] as const).map((k) => <TextField key={k} fullWidth size="small" type="date" label={k === 'from' ? 'From' : 'To'} value={own[k]} onChange={(e) => reset(setOwn)({ ...own, [k]: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />)}</Stack>}
+          <TextField select size="small" label="Floor" value={level} onChange={(e) => reset(setLevel)(e.target.value)} slotProps={{ inputLabel: { shrink: true }, select: { ...over, displayEmpty: true } }}><MenuItem value="">All floors</MenuItem>{[...levels].reverse().map(({ l, name }) => <MenuItem key={l.id} value={l.id}>{name}</MenuItem>)}</TextField>
+          <TextField select size="small" label="Work" value={trade} onChange={(e) => reset(setTrade)(e.target.value as TradeId | '')} slotProps={{ inputLabel: { shrink: true }, select: { ...over, displayEmpty: true } }}><MenuItem value="">Everything</MenuItem>{tradesOf(p.id).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
+        </Stack>
+      </ReportDialog>
       {!hits.length && (
         <Stack spacing={1} sx={{ py: 3, alignItems: 'flex-start' }}>
           <Typography>No photos here in this period.</Typography>

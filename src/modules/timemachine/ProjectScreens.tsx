@@ -11,15 +11,12 @@ import CallSplitRoundedIcon from '@mui/icons-material/CallSplitRounded'
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded'
 import SubdirectoryArrowRightRoundedIcon from '@mui/icons-material/SubdirectoryArrowRightRounded'
 import { CopySectionsDialog, SectionsDialog } from './Sections'
-import { useMe } from './pageParts'
+import { EmptyPage, useMe } from './pageParts'
 import { docActions } from './siteData'
 import { useStale } from './settings'
-import { usePreference } from '../../state/PreferencesContext'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography, ToggleButton, ToggleButtonGroup } from '@mui/material'
+import { FormControlLabel, Switch, alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
-import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded'
-import TableRowsRoundedIcon from '@mui/icons-material/TableRowsRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
@@ -56,7 +53,7 @@ import { DataTable, type Col } from './DataTable'
 import { Dot } from './WalksTable'
 import DomainAddOutlinedIcon from '@mui/icons-material/DomainAddOutlined'
 import { fileToPicture } from './SetupScreens'
-import { AddLevelDialog, DrawingFiles, ImportHost, importDrawings } from './DrawingImport'
+import { AddFloorsDialog, ImportHost, importDrawings } from './DrawingImport'
 import { DrawingViewer } from './DrawingViewer'
 import { DRAWING_TYPES } from './drawingFiles'
 import { Signature } from './projectLook'
@@ -67,7 +64,7 @@ import { goTo } from './workNav'
 import { fmtAt, useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
 import {
   allLevels, allPlaces, drawingsUnder, floorsOf, leafSections, MAX_DEPTH, PATH, placesDown, sectionsIn, currentVersion, getProjects, kindOf, MEMBER_ROLES, PHASE_VIEW, PHASES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
-  type Building, type CompanyRole, type DrawingVersion, type Level, type MemberRole, type Phase, type Project, type ProjectType, type SheetKind,
+  type Building, type DrawingVersion, type Level, type MemberRole, type Phase, type Project, type ProjectType, type SheetKind,
 } from './projectData'
 
 const S = TOKENS.status
@@ -95,46 +92,44 @@ function useProjectStats(p: Project) {
   }, [p, s.walks, stale])
 }
 const PHASE_COLOR: Record<Phase, string> = { design: TOKENS.light.textSecondary, construction: TOKENS.light.primary, handover: S.info, maintenance: S.success }
-function PhaseChip({ phase }: { phase: Phase }) {
-  const c = PHASE_COLOR[phase]
-  return <Chip size="small" label={PHASES.find((x) => x.id === phase)!.label} sx={{ height: 24, bgcolor: 'background.paper', color: 'text.primary', '&::before': { content: '""', width: 8, height: 8, ml: 1, borderRadius: '50%', bgcolor: c } }} />
+function PhaseChip({ p }: { p: Project }) {
+  const c = p.archived ? TOKENS.data.neutral : PHASE_COLOR[p.phase]
+  return <Chip size="small" label={p.archived ? 'Archived' : PHASES.find((x) => x.id === p.phase)!.label} sx={{ height: 24, bgcolor: 'background.paper', color: 'text.primary', '&::before': { content: '""', width: 8, height: 8, ml: 1, borderRadius: '50%', bgcolor: c } }} />
 }
 
 /* ================================================================ Portfolio (landing) */
 export function ProjectsHome({ onOpen }: { onOpen: (id: string, review?: string) => void }) {
-  const [view, setView] = usePreference<'cards' | 'list'>('tm.setup.view', 'cards', (v) => v === 'cards' || v === 'list')
   const { admin } = useMe()
   const projects = useProjects()
-  const [phase, setPhase] = useState<Phase | 'all' | 'archived'>('all')
+  const { walks } = useWalks()
+  const [old, setOld] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
-  const shown = projects.filter((p) => (phase === 'archived' ? p.archived : !p.archived && (phase === 'all' || p.phase === phase)))
-  const count = (f: Phase | 'all' | 'archived') => projects.filter((p) => (f === 'archived' ? p.archived : !p.archived && (f === 'all' || p.phase === f))).length
+  const archived = projects.filter((p) => p.archived).length
+  const rows = projects.filter((p) => old || !p.archived).map((p) => { const ids = new Set(projectDrawingIds(p)), ws = walks.filter((w) => ids.has(w.drawingId)), floors = allLevels(p); return { p, floors: floors.length, drawn: floors.filter(({ l }) => drawingsUnder(p, l.id).size).length, walks: ws.filter((w) => w.status === 'published').length, review: ws.filter((w) => w.status === 'review').length, last: ws.map((w) => w.at).sort().at(-1) ?? '' } })
+  type R = (typeof rows)[number]
+  const phase = (r: R) => (r.p.archived ? 'Archived' : PHASES.find((x) => x.id === r.p.phase)!.label)
+  const cols: Col<R>[] = [
+    { id: 'name', label: 'Site', width: 210, value: (r) => r.p.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.p.name}</Typography> },
+    { id: 'city', label: 'City', width: 120, value: (r) => r.p.city },
+    { id: 'type', label: 'Type', width: 110, value: (r) => r.p.type },
+    { id: 'phase', label: 'Phase', width: 190, value: phase, sort: (r) => (r.p.archived ? 9 : PHASES.findIndex((x) => x.id === r.p.phase)), render: (r) => <Dot color={r.p.archived ? TOKENS.data.neutral : PHASE_COLOR[r.p.phase]}>{phase(r)}</Dot> },
+    { id: 'drawn', label: 'Floors with a drawing', type: 'number', width: 170, value: (r) => r.drawn, text: (r) => `${r.drawn} of ${r.floors}` },
+    { id: 'review', label: 'Walks to review', type: 'number', width: 130, value: (r) => r.review, text: (r) => (r.review ? String(r.review) : '') },
+    { id: 'last', label: 'Last walk', type: 'date', width: 120, value: (r) => r.last, text: (r) => (r.last ? fmtDay(r.last) : '') },
+    { id: 'walks', label: 'Walks', type: 'number', width: 80, value: (r) => r.walks, text: (r) => (r.walks ? String(r.walks) : ''), hidden: true },
+    { id: 'buildings', label: 'Buildings', type: 'number', width: 90, value: (r) => r.p.buildings.length, hidden: true },
+    { id: 'end', label: 'Planned end', type: 'date', width: 120, value: (r) => r.p.end, text: (r) => (r.p.end ? fmtDay(r.p.end) : ''), hidden: true },
+  ]
+  const reset = async () => { if (await askConfirm('Reset every site?', 'All sites, work, checklists, bills and cameras go back to the demo, for everybody. Added sites are lost.', 'Reset')) { projectActions.reset(); workActions.reset(); docActions.reset() } }
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
-        {(['all', ...PHASES.map((x) => x.id), 'archived'] as const).map((f) => {
-          const on = phase === f
-          const label = f === 'all' ? 'All active' : f === 'archived' ? 'Archived' : PHASES.find((x) => x.id === f)!.label
-          return <Chip key={f} label={`${label} · ${count(f)}`} onClick={() => setPhase(f)} variant={on ? 'filled' : 'outlined'} color={on ? 'primary' : 'default'} sx={{ fontWeight: TOKENS.weight.medium }} />
-        })}
-        <Box sx={{ flex: 1 }} />
-        {admin && <IconBtn label="Reset demo sites" onClick={async () => { if (await askConfirm('Reset every site?', 'All sites, work, checklists, bills and cameras go back to the demo, for everybody. Added sites are lost.', 'Reset')) { projectActions.reset(); workActions.reset(); docActions.reset() } }}><RestartAltRoundedIcon /></IconBtn>}
-        <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && setView(v)} aria-label="Show sites as">
-          <ToggleButton value="cards" aria-label="Cards"><Tooltip title="Cards"><GridViewRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
-          <ToggleButton value="list" aria-label="List"><Tooltip title="List"><TableRowsRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
-        </ToggleButtonGroup>
-        <Tooltip title="New site">
-          <IconButton aria-label="New site" onClick={() => setNewOpen(true)} sx={(t) => ({ width: 40, height: 40, bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, '&:hover': { bgcolor: t.palette.primary.dark } })}><AddRoundedIcon /></IconButton>
-        </Tooltip>
-      </Stack>
-      <ToReview projects={projects} onOpen={onOpen} />
-      {view === 'list' && <SetupList projects={shown} onOpen={onOpen} />}
-      <Box sx={{ display: view === 'cards' ? 'grid' : 'none', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
-        {shown.map((p) => <ProjectCard key={p.id} p={p} onOpen={() => onOpen(p.id)} />)}
-        {!shown.length && <Typography color="textSecondary" sx={{ py: 6, textAlign: 'center', gridColumn: '1 / -1' }}>No sites here.</Typography>}
-      </Box>
+    <>
+      <DataTable id="setup-sites" title="Sites" what="Sites" cols={cols} rows={rows} rowKey={(r) => r.p.id} onOpen={(r) => onOpen(r.p.id)} quick={['phase', 'city', 'type']} layout="grid" card={(r) => <ProjectCard p={r.p} onOpen={() => onOpen(r.p.id)} />} cardWidth={300} offset={270} empty="No sites yet."
+        extra={archived ? { node: <FormControlLabel label={`Show archived sites (${archived})`} control={<Switch checked={old} onChange={(e) => setOld(e.target.checked)} />} />, on: old, clear: () => setOld(false) } : undefined}
+        more={admin ? [{ label: 'Reset demo sites', icon: <RestartAltRoundedIcon fontSize="small" />, onClick: () => void reset() }] : []}
+        below={() => <ToReview projects={projects} onOpen={onOpen} />}
+        right={<Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setNewOpen(true)}>New site</Button>} />
       <NewProjectDialog open={newOpen} onClose={() => setNewOpen(false)} onCreated={(id) => { setNewOpen(false); onOpen(id) }} />
-    </Stack>
+    </>
   )
 }
 
@@ -156,25 +151,6 @@ function ToReview({ projects, onOpen }: { projects: Project[]; onOpen: (id: stri
   )
 }
 
-function SetupList({ projects, onOpen }: { projects: Project[]; onOpen: (id: string) => void }) {
-  const { walks } = useWalks()
-  const rows = projects.map((p) => { const ids = new Set(projectDrawingIds(p)), ws = walks.filter((w) => ids.has(w.drawingId)), floors = allLevels(p); return { p, floors: floors.length, drawn: floors.filter(({ l }) => drawingsUnder(p, l.id).size).length, walks: ws.filter((w) => w.status === 'published').length, review: ws.filter((w) => w.status === 'review').length, last: ws.map((w) => w.at).sort().at(-1) ?? '' } })
-  type R = (typeof rows)[number]
-  const cols: Col<R>[] = [
-    { id: 'name', label: 'Site', width: 210, value: (r) => r.p.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.p.name}</Typography> },
-    { id: 'city', label: 'City', width: 120, value: (r) => r.p.city },
-    { id: 'type', label: 'Type', width: 110, value: (r) => r.p.type },
-    { id: 'phase', label: 'Phase', width: 190, value: (r) => PHASES.find((x) => x.id === r.p.phase)!.label, sort: (r) => PHASES.findIndex((x) => x.id === r.p.phase), render: (r) => <Dot color={PHASE_COLOR[r.p.phase]}>{PHASES.find((x) => x.id === r.p.phase)!.label}</Dot> },
-    { id: 'buildings', label: 'Buildings', type: 'number', width: 90, value: (r) => r.p.buildings.length },
-    { id: 'drawn', label: 'Floors with a drawing', type: 'number', width: 170, value: (r) => r.drawn, text: (r) => `${r.drawn} of ${r.floors}` },
-    { id: 'walks', label: 'Walks', type: 'number', width: 80, value: (r) => r.walks, text: (r) => (r.walks ? String(r.walks) : '') },
-    { id: 'review', label: 'To review', type: 'number', width: 90, value: (r) => r.review, text: (r) => (r.review ? String(r.review) : '') },
-    { id: 'last', label: 'Last walk', type: 'date', width: 120, value: (r) => r.last, text: (r) => (r.last ? fmtDay(r.last) : '') },
-    { id: 'end', label: 'Planned end', type: 'date', width: 120, value: (r) => r.p.end, text: (r) => (r.p.end ? fmtDay(r.p.end) : '') },
-  ]
-  return <DataTable id="setup-sites" title="Sites" cols={cols} rows={rows} rowKey={(r) => r.p.id} onOpen={(r) => onOpen(r.p.id)} quick={['city', 'type']} offset={330} empty="No sites here." />
-}
-
 function ProjectCard({ p, onOpen }: { p: Project; onOpen: () => void }) {
   const st = useProjectStats(p)
   const pr = projectProgress(p.id, useWork().items)
@@ -184,20 +160,20 @@ function ProjectCard({ p, onOpen }: { p: Project; onOpen: () => void }) {
   const stale = last && daysSince(last) > days && p.phase === 'construction'
   return (
     <Box role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}
-      sx={(t) => ({ cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, p: 1, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), transition: 'transform 150ms, box-shadow 150ms', '&:hover': { transform: 'translateY(-2px)', boxShadow: cardShadow(t.palette.mode, true) } })}>
+      sx={(t) => ({ height: '100%', boxSizing: 'border-box', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, p: 1, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), transition: 'transform 150ms, box-shadow 150ms', '&:hover': { transform: 'translateY(-2px)', boxShadow: cardShadow(t.palette.mode, true) } })}>
       <Box sx={{ position: 'relative' }}>
         <Signature p={p} />
         <Box sx={{ position: 'absolute', left: 14, bottom: 12, right: 14, color: '#FFFFFF' }}>
           <Typography sx={{ fontFamily: TOKENS.font.heading, fontWeight: TOKENS.weight.regular, fontSize: 20, lineHeight: 1.2 }}>{p.name}</Typography>
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', opacity: 0.9 }}>
-            <LocationOnOutlinedIcon sx={{ fontSize: 15 }} /><Typography variant="caption">{p.city} · {p.type}</Typography>
+            <LocationOnOutlinedIcon sx={{ fontSize: 15 }} /><Typography variant="caption">{[p.city, p.type].filter(Boolean).join(' · ')}</Typography>
           </Stack>
         </Box>
-        <Box sx={{ position: 'absolute', top: 10, left: 10 }}><PhaseChip phase={p.phase} /></Box>
+        <Box sx={{ position: 'absolute', top: 10, left: 10 }}><PhaseChip p={p} /></Box>
       </Box>
       {pr.items.length > 0 && <Box sx={{ px: 0.75, pt: 1.5 }}><ProgressBar done={pr.done} planned={pr.planned} /></Box>}
       <Stack direction="row" spacing={0.75} sx={{ px: 0.75, pt: 1.25, pb: 0.5, alignItems: 'center', flexWrap: 'wrap', rowGap: 0.75 }}>
-        <Meta icon={<LayersOutlinedIcon />} label={`${st.levels.length} levels in ${p.buildings.length} building${p.buildings.length > 1 ? 's' : ''}; ${st.withDrawing.length} with a drawing`} value={`${st.withDrawing.length}/${st.levels.length}`} />
+        <Meta icon={<LayersOutlinedIcon />} label={`${st.levels.length} floors, ${st.withDrawing.length} with a drawing`} value={`${st.withDrawing.length}/${st.levels.length}`} />
         <Meta icon={<DirectionsWalkRoundedIcon />} label={`${st.published.length} published walks${st.months ? ` over ${st.months} month${st.months > 1 ? 's' : ''}` : ''}`} value={st.published.length} />
         {st.review > 0 && <Meta icon={<FlagRoundedIcon />} label={`${st.review} walk${st.review > 1 ? 's' : ''} waiting for review`} value={st.review} color={S.warning} />}
         <Box sx={{ flex: 1 }} />
@@ -213,72 +189,46 @@ function ProjectCard({ p, onOpen }: { p: Project; onOpen: () => void }) {
 }
 
 const TYPES: ProjectType[] = ['Office', 'Hotel', 'Hospital', 'Residential', 'Mall', 'Villa', 'Commercial']
-const ROLES: CompanyRole[] = ['Lead contractor', 'Consultant', 'Subcontractor', 'Owner', 'Facility manager']
+/** Only what a site needs to exist. Floors, drawings, work and people are added on their own pages (Khushal, 28 Dec). */
 function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
-  const [f, setF] = useState({ name: '', city: '', country: 'India', type: 'Hotel' as ProjectType, role: 'Lead contractor' as CompanyRole, phase: 'construction' as Phase, start: new Date().toISOString().slice(0, 10), end: '', buildings: '1', floors: '5', basements: '0' })
-  const [files, setFiles] = useState<File[]>([])
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
-  const create = () => {
-    const nb = Math.max(1, Number(f.buildings) || 1), nf = Math.max(1, Number(f.floors) || 1), nbase = Math.max(0, Number(f.basements) || 0)
-    const tag = Date.now().toString(36)
-    const levels = (bi: number) => [
-      ...Array.from({ length: nbase }, (_, i) => ({ id: `${tag}-b${bi}-base-${i}`, name: `Basement ${nbase - i}`, kind: 'basement' as const, versions: [] })),
-      ...Array.from({ length: nf }, (_, i) => ({ id: `${tag}-b${bi}-f-${i}`, name: i === 0 ? 'Ground floor' : `Floor ${i}`, kind: 'floor' as const, versions: [] })),
-    ]
-    const buildings: Building[] = Array.from({ length: nb }, (_, i) => ({ id: `${tag}-b${i}`, name: nb > 1 ? `Building ${String.fromCharCode(65 + i)}` : 'Main building', levels: levels(i) }))
-    const id = projectActions.create({ name: f.name.trim(), city: f.city.trim(), country: f.country, type: f.type, role: f.role, phase: f.phase, start: f.start, end: f.end, buildings })
-    // The project page opens next and goes on with these files.
-    importDrawings({ projectId: id, files })
-    setFiles([])
-    onCreated(id)
-  }
+  const first = { name: '', city: '', type: 'Hotel' as ProjectType, phase: 'construction' as Phase, start: new Date().toISOString().slice(0, 10), end: '' }
+  const [f, setF] = useState(first)
+  const wrong = !!f.end && !!f.start && f.end < f.start
+  const create = () => { const id = projectActions.create({ ...f, name: f.name.trim(), city: f.city.trim(), country: 'India' }); setF(first); onCreated(id) }
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>New site</DialogTitle>
-      <DialogContent dividers>
-        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
-          <TextField label="Site name" value={f.name} onChange={set('name')} autoFocus sx={{ gridColumn: '1 / -1' }} />
-          <TextField label="City" value={f.city} onChange={set('city')} />
-          <TextField select label="Type" value={f.type} onChange={set('type')}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
-          <TextField select label="Our role" value={f.role} onChange={set('role')}>{ROLES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
-          <TextField select label="Phase" value={f.phase} onChange={set('phase')}>{PHASES.map((x) => <MenuItem key={x.id} value={x.id}>{x.label}</MenuItem>)}</TextField>
-          <TextField type="date" label="Start" value={f.start} onChange={set('start')} slotProps={{ inputLabel: { shrink: true } }} />
-          <TextField type="date" label="Planned end" value={f.end} onChange={set('end')} slotProps={{ inputLabel: { shrink: true } }} />
-          <TextField type="number" label="Buildings" value={f.buildings} onChange={set('buildings')} />
-          <TextField type="number" label="Floors per building" value={f.floors} onChange={set('floors')} />
-          <TextField type="number" label="Basements" value={f.basements} onChange={set('basements')} />
-          <Box sx={{ gridColumn: '1 / -1' }}><DrawingFiles label="Add drawings" files={files} onFiles={setFiles} /></Box>
-        </Box>
-        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.5 }}>Floors found in the drawings are placed on these levels, and missing levels are added. You check them first. Everything can be changed later.</Typography>
-      </DialogContent>
+      <DialogContent dividers><SiteFields v={f} set={(x) => setF({ ...f, ...x })} phase wrong={wrong} /></DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={!f.name.trim() || !f.city.trim()} onClick={create}>Create</Button>
+        <Button variant="contained" disabled={!f.name.trim() || wrong} onClick={create}>Create</Button>
       </DialogActions>
     </Dialog>
+  )
+}
+function SiteFields({ v, set, phase, wrong }: { v: Pick<Project, 'name' | 'city' | 'type' | 'phase' | 'start' | 'end'>; set: (x: Partial<Project>) => void; phase?: boolean; wrong: boolean }) {
+  return (
+    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
+      <TextField label="Site name" value={v.name} onChange={(e) => set({ name: e.target.value })} autoFocus sx={{ gridColumn: '1 / -1' }} />
+      <TextField label="City" value={v.city} onChange={(e) => set({ city: e.target.value })} sx={phase ? { gridColumn: '1 / -1' } : undefined} />
+      <TextField select label="Type" value={v.type} onChange={(e) => set({ type: e.target.value as ProjectType })}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
+      {phase && <TextField select label="Phase" value={v.phase} onChange={(e) => set({ phase: e.target.value as Phase })}>{PHASES.map((x) => <MenuItem key={x.id} value={x.id}>{x.label}</MenuItem>)}</TextField>}
+      <TextField type="date" label="Start" value={v.start} onChange={(e) => set({ start: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+      <TextField type="date" label="Planned end" value={v.end} error={wrong} helperText={wrong ? 'Before the start' : undefined} onChange={(e) => set({ end: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+    </Box>
   )
 }
 
 function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => void }) {
   const [f, setF] = useState<Partial<Project>>({})
   const v = { ...p, ...f } as Project
-  const set = (k: keyof Project) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const wrong = !!v.end && !!v.start && v.end < v.start
+  const close = () => { setF({}); onClose() }
   return (
-    <Dialog open={!!p} onClose={() => { setF({}); onClose() }} maxWidth="sm" fullWidth>
+    <Dialog open={!!p} onClose={close} maxWidth="sm" fullWidth>
       <DialogTitle>Edit site</DialogTitle>
-      {p && (
-        <DialogContent dividers>
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
-            <TextField label="Site name" value={v.name} onChange={set('name')} sx={{ gridColumn: '1 / -1' }} />
-            <TextField label="City" value={v.city} onChange={set('city')} />
-            <TextField select label="Type" value={v.type} onChange={set('type')}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
-            <TextField select label="Our role" value={v.role} onChange={set('role')}>{ROLES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
-            <TextField type="date" label="Start" value={v.start} onChange={set('start')} slotProps={{ inputLabel: { shrink: true } }} />
-            <TextField type="date" label="Planned end" value={v.end} onChange={set('end')} slotProps={{ inputLabel: { shrink: true } }} />
-          </Box>
-        </DialogContent>
-      )}
-      <DialogActions><Button onClick={() => { setF({}); onClose() }}>Cancel</Button><Button variant="contained" disabled={!v.name?.trim()} onClick={() => { if (p) projectActions.update(p.id, f); setF({}); onClose() }}>Save</Button></DialogActions>
+      {p && <DialogContent dividers><SiteFields v={v} set={(x) => setF({ ...f, ...x })} wrong={wrong} /></DialogContent>}
+      <DialogActions><Button onClick={close}>Cancel</Button><Button variant="contained" disabled={!v.name?.trim() || wrong} onClick={() => { if (p) projectActions.update(p.id, f); close() }}>Save</Button></DialogActions>
     </Dialog>
   )
 }
@@ -313,7 +263,7 @@ export function ProjectPage({ id, review, onBack, tab, setTab }: { id: string; /
           <Tooltip title="All sites"><IconButton aria-label="All sites" onClick={onBack} sx={{ bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}><ArrowBackRoundedIcon /></IconButton></Tooltip>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography noWrap sx={{ fontFamily: TOKENS.font.heading, fontWeight: TOKENS.weight.regular, fontSize: 22, lineHeight: 1.2 }}>{p.name}</Typography>
-            <Typography variant="caption" noWrap sx={{ display: 'block', opacity: 0.9 }}>{p.city} · {p.type} · {p.role} · {fmtDay(p.start)} → {fmtDay(p.end)}</Typography>
+            <Typography variant="caption" noWrap sx={{ display: 'block', opacity: 0.9 }}>{[p.city, p.type, p.start && p.end ? `${fmtDay(p.start)} to ${fmtDay(p.end)}` : p.end ? `until ${fmtDay(p.end)}` : ''].filter(Boolean).join(' · ')}</Typography>
           </Box>
           <PhaseMenu p={p} />
           <MoreMenu label="Site options" onDark items={[
@@ -417,7 +367,6 @@ function FloorPlans({ p }: { p: Project }) {
   const walks = s.walks.filter((w) => projectDrawingIds(p).includes(w.drawingId))
   const [compare, setCompare] = useState<{ l: Level; kind: SheetKind } | null>(null)
   const [viewing, setViewing] = useState<string | null>(null)
-  const [addB, setAddB] = useState(false)
   const [addL, setAddL] = useState<string | null>(null)
   const [parts, setParts] = useState(true)
   const [addS, setAddS] = useState<FloorRow | null>(null)
@@ -474,10 +423,12 @@ function FloorPlans({ p }: { p: Project }) {
       ]} />
     </>
   ) }
+  const addBuilding = async () => { const n = await askText('Add a building', 'Name', ''); if (n?.trim()) projectActions.addBuilding(p.id, n.trim(), []) }
   const buildingMenu = (b: Building) => (
     <MoreMenu label={`Options for ${b.name}`} items={[
-      { label: 'Add a level', icon: <AddRoundedIcon />, onClick: () => setAddL(b.id) },
+      { label: 'Add floors', icon: <AddRoundedIcon />, onClick: () => setAddL(b.id) },
       { label: 'Rename', icon: <EditOutlinedIcon />, onClick: async () => { const n = await askText('Rename building', 'Building name', b.name); if (n) projectActions.renameBuilding(p.id, b.id, n) } },
+      { label: b.outside ? 'Count as a building' : 'Mark as outside block (parking, sports)', icon: <ApartmentRoundedIcon />, onClick: () => projectActions.setOutside(p.id, b.id, !b.outside) },
       { label: 'Delete building', icon: <DeleteOutlineRoundedIcon />, danger: true, onClick: async () => { if (await askConfirm(`Delete ${b.name}?`, `Its ${floorsOf(b).length} levels go too. Drawings move to "Not placed"; walks are kept.`, 'Delete building')) projectActions.deleteBuilding(p.id, b.id) } },
     ]} />
   )
@@ -486,12 +437,13 @@ function FloorPlans({ p }: { p: Project }) {
       <input ref={fileRef} hidden multiple type="file" accept={DRAWING_TYPES} aria-label="Drawings for this site" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; importDrawings({ projectId: p.id, files, levelId: target.current ?? undefined }) }} />
       <Box onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)} onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); importDrawings({ projectId: p.id, files: [...e.dataTransfer.files] }) }}
         sx={{ borderRadius: `${TOKENS.radius.lg}px`, outline: over ? '2px dashed' : 'none', outlineColor: 'primary.main', outlineOffset: 4 }}>
-        <DataTable id="floors" title={`Floors ${p.name}`} cols={cols} rows={parts || !divided ? rows : rows.filter((r) => r.depth === 1)} rowKey={(r) => r.l.id} quick={['building', 'state']}
-          left={divided ? <Chip label={parts ? 'Hide sections' : 'Show sections'} onClick={() => setParts(!parts)} variant="outlined" /> : undefined} sort={[{ col: 'floor', dir: 'desc' }]} group={['building']} offset={400}
+        {(rows.length > 0 || p.buildings.length > 1) && p.buildings.filter((b) => !b.levels.length).map((b) => <Stack key={b.id} direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.25, pb: 1 }}><ApartmentRoundedIcon fontSize="small" /><Typography variant="body2" sx={{ flex: 1 }}>{b.name}: no floors yet</Typography><Button size="small" onClick={() => setAddL(b.id)}>Add floors</Button>{buildingMenu(b)}</Stack>)}
+        {rows.length ? <DataTable id="floors" what="Floors" title={`Floors ${p.name}`} cols={cols} rows={parts || !divided ? rows : rows.filter((r) => r.depth === 1)} rowKey={(r) => r.l.id} quick={['building', 'state']}
+          sort={[{ col: 'floor', dir: 'desc' }]} group={['building']} offset={390}
           groupActions={(c, g) => (c === 'building' ? buildingMenu(g[0].b) : null)} actions={levelActions} actionsWidth={170}
-          right={<><IconBtn label="Add a building or outside block" onClick={() => setAddB(true)}><DomainAddOutlinedIcon /></IconBtn><Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => pick(null)}>Add drawings</Button></>}
-          empty="No floors yet. Add a building, or drop drawings here." />
-        {p.buildings.filter((b) => !b.levels.length).map((b) => <Stack key={b.id} direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.25, pt: 1 }}><ApartmentRoundedIcon fontSize="small" /><Typography variant="body2" sx={{ flex: 1 }}>{b.name}: no floors yet</Typography>{buildingMenu(b)}</Stack>)}
+          more={[{ label: 'Add a building', icon: <DomainAddOutlinedIcon fontSize="small" />, onClick: () => void addBuilding() }, ...(divided ? [{ label: parts ? 'Hide sections' : 'Show sections', icon: <CallSplitRoundedIcon fontSize="small" />, onClick: () => setParts(!parts) }] : [])]}
+          right={<><Button variant="outlined" startIcon={<AddRoundedIcon />} onClick={() => setAddL('')}>Add floors</Button><Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => pick(null)}>Add drawings</Button></>}
+          empty="No floors yet." /> : <EmptyPage icon={<LayersOutlinedIcon />} title="No floors yet" text="Type the floors, or add the drawings and the floors are read from them." action={<Stack direction="row" spacing={1}><Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setAddL('')}>Add floors</Button><Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => pick(null)}>Add drawings</Button></Stack>} />}
       </Box>
       <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)}>
         {free.map((id) => (
@@ -518,11 +470,10 @@ function FloorPlans({ p }: { p: Project }) {
         </Box>
       )}
       <DrawingViewer p={p} id={viewing} onOpen={setViewing} onCompare={(l, kind) => setCompare({ l, kind })} />
-      <AddLevelDialog p={p} buildingId={addL} onClose={() => setAddL(null)} />
+      <AddFloorsDialog p={p} at={addL} onClose={() => setAddL(null)} />
       {addS && <SectionsDialog p={p} b={addS.b} at={addS.l} inside={addS.depth > 1} onClose={() => setAddS(null)} />}
       {copyS && <CopySectionsDialog p={p} b={copyS.b} from={copyS.l} onClose={() => setCopyS(null)} />}
       <CompareVersions level={compare?.l ?? null} kind={compare?.kind ?? 'Floor plan'} byId={byId} walks={walks} onClose={() => setCompare(null)} />
-      <AddBuildingDialog open={addB} onClose={() => setAddB(false)} onAdd={(n, levels, outside, files) => { const buildingId = projectActions.addBuilding(p.id, n, levels, outside); importDrawings({ projectId: p.id, files, buildingId }); setAddB(false) }} />
     </Stack>
   )
 }
@@ -578,32 +529,6 @@ function CompareVersions({ level, kind, byId, walks, onClose }: { level: Level |
   )
 }
 
-function AddBuildingDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (name: string, levels: string[], outside: boolean, files: File[]) => void }) {
-  const [name, setName] = useState('')
-  const [floors, setFloors] = useState('5')
-  const [base, setBase] = useState('0')
-  const [outside, setOutside] = useState(false)
-  const [files, setFiles] = useState<File[]>([])
-  const levels = () => [...Array.from({ length: Number(base) || 0 }, (_, i) => `Basement ${(Number(base) || 0) - i}`), ...Array.from({ length: Math.max(1, Number(floors) || 1) }, (_, i) => (i === 0 ? 'Ground floor' : `Floor ${i}`))]
-  return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Add a building or block</DialogTitle>
-      <DialogContent dividers>
-        <Stack spacing={2}>
-          <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="Tower C, Sports complex, Parking" />
-          <Stack direction="row" spacing={2}>
-            <TextField type="number" label="Floors" value={floors} onChange={(e) => setFloors(e.target.value)} />
-            <TextField type="number" label="Basements" value={base} onChange={(e) => setBase(e.target.value)} />
-          </Stack>
-          <Chip label={outside ? 'Outside block' : 'Main building'} onClick={() => setOutside(!outside)} variant="outlined" sx={{ alignSelf: 'flex-start' }} />
-          <DrawingFiles label="Add drawings" files={files} onFiles={setFiles} />
-        </Stack>
-      </DialogContent>
-      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!name.trim()} onClick={() => { onAdd(name.trim(), levels(), outside, files); setName(''); setFiles([]) }}>Add</Button></DialogActions>
-    </Dialog>
-  )
-}
-
 /* ---------- team & access */
 function Team({ p }: { p: Project }) {
   const [add, setAdd] = useState(false)
@@ -618,7 +543,7 @@ function Team({ p }: { p: Project }) {
               <Box sx={(t) => ({ width: 36, height: 36, borderRadius: '50%', display: 'grid', placeItems: 'center', fontWeight: TOKENS.weight.medium, bgcolor: alpha(t.palette.primary.main, 0.12), color: 'primary.main' })}>{m.name.split(' ').map((x) => x[0]).slice(0, 2).join('')}</Box>
               <Box sx={{ minWidth: 220 }}>
                 <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{m.name}</Typography>
-                <Typography variant="caption" color="textSecondary">{m.email} · {m.org}</Typography>
+                <Typography variant="caption" color="textSecondary">{m.email}</Typography>
               </Box>
               <Tooltip title={MEMBER_ROLES.find((r) => r.id === m.role)?.can ?? ''}><Chip size="small" label={m.role} color={m.role === 'External' ? 'warning' : 'default'} sx={{ fontWeight: TOKENS.weight.medium }} /></Tooltip>
               <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>{m.scope}{m.until ? ` · until ${fmtDay(m.until)}` : ''}</Typography>
@@ -626,16 +551,6 @@ function Team({ p }: { p: Project }) {
             </Stack>
           ))}
         </Stack>
-      </TmCard>
-      <TmCard title={<Typography variant="h6">Roles</Typography>}>
-        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-          {MEMBER_ROLES.map((r) => (
-            <Box key={r.id} sx={(t) => ({ p: 1.5, borderRadius: `${TOKENS.radius.lg}px`, border: `1px solid ${t.palette.divider}` })}>
-              <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>{r.id}</Typography>
-              <Typography variant="caption" color="textSecondary">{r.can}</Typography>
-            </Box>
-          ))}
-        </Box>
       </TmCard>
       <AddMemberDialog open={add} scopes={scopes} onClose={() => setAdd(false)} onAdd={(m) => { projectActions.addMember(p.id, m); setAdd(false) }} />
     </Stack>
@@ -652,13 +567,12 @@ function AddMemberDialog({ open, scopes, onClose, onAdd }: { open: boolean; scop
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
           <TextField label="Name" value={f.name} onChange={set('name')} autoFocus />
           <TextField label="Email" value={f.email} onChange={set('email')} />
-          <TextField label="Organisation" value={f.org} onChange={set('org')} />
-          <TextField select label="Role" value={f.role} onChange={set('role')}>{MEMBER_ROLES.map((r) => <MenuItem key={r.id} value={r.id}>{r.id}</MenuItem>)}</TextField>
-          <TextField select label="Can see" value={f.scope} onChange={set('scope')} sx={{ gridColumn: '1 / -1' }}>{scopes.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
-          <TextField type="date" label="Access until (optional)" value={f.until} onChange={set('until')} slotProps={{ inputLabel: { shrink: true } }} />
+          <TextField select label="Role" value={f.role} onChange={set('role')} slotProps={{ select: { renderValue: (v) => String(v) } }}>{MEMBER_ROLES.map((r) => <MenuItem key={r.id} value={r.id}><Box><Typography variant="body2">{r.id}</Typography><Typography variant="caption" color="textSecondary">{r.can}</Typography></Box></MenuItem>)}</TextField>
+          <TextField select label="Can see" value={f.scope} onChange={set('scope')}>{scopes.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
+          {f.role === 'External' && <TextField type="date" label="Access until" value={f.until} onChange={set('until')} slotProps={{ inputLabel: { shrink: true } }} />}
         </Box>
       </DialogContent>
-      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!f.name.trim() || !/@/.test(f.email)} onClick={() => onAdd({ ...f, until: f.until || undefined })}>Give access</Button></DialogActions>
+      <DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!f.name.trim() || !/@/.test(f.email)} onClick={() => onAdd({ ...f, until: (f.role === 'External' && f.until) || undefined })}>Give access</Button></DialogActions>
     </Dialog>
   )
 }

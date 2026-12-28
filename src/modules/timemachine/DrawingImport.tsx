@@ -4,12 +4,11 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import ContentCutRoundedIcon from '@mui/icons-material/ContentCutRounded'
 import CropFreeRoundedIcon from '@mui/icons-material/CropFreeRounded'
-import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 import { TOKENS, readable } from '../../theme/graphite'
 import InfoTip from '../tickets/InfoTip'
 import { IconBtn } from './tmWizard'
 import { baseName, DRAWING_TYPES, readDrawings, sheetPicture, sheetsOf, type PageRead, type Sheet } from './drawingFiles'
-import { levelKey } from './levelNames'
+import { levelKey, namesIn } from './levelNames'
 import { allPlaces, currentVersion, floorsOf, getProjects, placesDown, projectActions, PATH, SHEET_KINDS, type Project, type SheetKind } from './projectData'
 import { walkActions } from './walkData'
 
@@ -24,19 +23,6 @@ export const importDrawings = (r: Omit<Request, 'n'>) => { if (r.files.length) p
 export function ImportHost({ p }: { p: Project }) {
   const r = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => request)
   return r?.projectId === p.id ? <ImportDialog key={r.n} p={p} req={r} onClose={() => put(null)} /> : null
-}
-
-/** Button and hidden input for picking several drawings at once. */
-export function DrawingFiles({ files, onFiles, label = 'Drawings' }: { files: File[]; onFiles: (f: File[]) => void; label?: string }) {
-  const ref = useRef<HTMLInputElement>(null)
-  return (
-    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-      <Button variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={() => ref.current?.click()}>{label}</Button>
-      {files.map((f, i) => <Chip key={`${f.name}${i}`} size="small" label={f.name} onDelete={() => onFiles(files.filter((_, k) => k !== i))} sx={{ maxWidth: 220 }} />)}
-      {!files.length && <Typography variant="caption" color="textSecondary">Optional. PDF, PNG or JPG, several at once.</Typography>}
-      <input ref={ref} hidden multiple type="file" accept={DRAWING_TYPES} aria-label={label} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onFiles([...files, ...f]) }} />
-    </Stack>
-  )
 }
 
 /* ---------- the dialog */
@@ -204,29 +190,27 @@ function ImportDialog({ p, req, onClose }: { p: Project; req: Request; onClose: 
   )
 }
 
-/** Name of the level and, in the same step, its drawings. */
-export function AddLevelDialog({ p, buildingId, onClose }: { p: Project; buildingId: string | null; onClose: () => void }) {
-  const [name, setName] = useState('')
-  const [files, setFiles] = useState<File[]>([])
-  const b = p.buildings.find((x) => x.id === buildingId)
-  const twin = b && floorsOf(b).find((l) => name.trim() && levelKey(l.name) === levelKey(name))
-  const close = () => { setName(''); setFiles([]); onClose() }
-  const add = () => {
-    if (!b || !name.trim() || twin) return
-    const levelId = projectActions.addLevel(p.id, b.id, name.trim())
-    importDrawings({ projectId: p.id, files, buildingId: b.id, levelId })
-    close()
-  }
+/** Only the names; the drawings are added on the list, floor by floor or all at once. */
+export function AddFloorsDialog({ p, at, onClose }: { p: Project; /** Building to add to; '' = the first. */ at: string | null; onClose: () => void }) {
+  const [text, setText] = useState('')
+  const [chosen, setChosen] = useState('')
+  const b = p.buildings.find((x) => x.id === (chosen || at)) ?? p.buildings[0]
+  const have = new Set((b ? floorsOf(b) : []).map((l) => levelKey(l.name)))
+  const all = [...new Map(namesIn(text).map((n) => (/^\d+$/.test(n) ? `Floor ${n}` : n)).map((n) => [levelKey(n), n])).entries()]
+  const fresh = all.filter(([k]) => !have.has(k)).map(([, n]) => n)
+  const close = () => { setText(''); setChosen(''); onClose() }
+  const add = () => { if (b && fresh.length) { projectActions.addLevels(p.id, b.id, fresh); close() } }
   return (
-    <Dialog open={!!b} onClose={close} maxWidth="xs" fullWidth>
-      <DialogTitle>Add a level to {b?.name}</DialogTitle>
+    <Dialog open={at !== null && !!b} onClose={close} maxWidth="xs" fullWidth>
+      <DialogTitle>Add floors</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
-          <TextField autoFocus label="Level name" placeholder="Floor 13, Roof, Basement 3" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} error={!!twin} helperText={twin ? `${twin.name} is already here` : undefined} />
-          <DrawingFiles label="Add drawing" files={files} onFiles={setFiles} />
+          {p.buildings.length > 1 && <TextField select label="Building" value={b?.id ?? ''} onChange={(e) => setChosen(e.target.value)}>{p.buildings.map((x) => <MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</TextField>}
+          <TextField autoFocus label="Floors" placeholder="Ground floor, Floor 1 to 12, Roof" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} helperText={all.length > fresh.length ? `${all.length - fresh.length} already here` : '"Floor 1 to 12" makes twelve.'} />
+          {fresh.length > 1 && <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', maxHeight: 160, overflow: 'auto' }}>{fresh.map((n) => <Chip key={n} size="small" label={n} />)}</Stack>}
         </Stack>
       </DialogContent>
-      <DialogActions><Button onClick={close}>Cancel</Button><Button variant="contained" disabled={!name.trim() || !!twin} onClick={add}>Add level</Button></DialogActions>
+      <DialogActions><Button onClick={close}>Cancel</Button><Button variant="contained" disabled={!fresh.length} onClick={add}>Add {fresh.length > 1 ? `${fresh.length} floors` : 'floor'}</Button></DialogActions>
     </Dialog>
   )
 }

@@ -47,3 +47,14 @@ export function levelRank(name: string): number | undefined {
   return { Foundation: -99, 'Lower ground': -0.5, Stilt: -0.2, 'Ground floor': 0, Mezzanine: 0.4, Podium: 0.6, Roof: 999 }[k]
 }
 export const levelKind = (n: string): LevelKind => (/basement/i.test(n) ? 'basement' : /roof|terrace/i.test(n) ? 'roof' : /foundation|footing/i.test(n) ? 'foundation' : /external|outside|parking/i.test(n) ? 'external' : 'floor')
+
+/** "Flat 1 to 8" and "Flat 301-304" become one name each. */
+export function namesIn(text: string): string[] {
+  return text.split(/[,;\n]+/).flatMap((x) => {
+    const t = x.trim()
+    const m = t.match(/^(.*?)(\d+)\s*(?:to|-|–)\s*(?:\1)?(\d+)$/i)
+    if (!m) return t ? [t] : []
+    const a = Number(m[2]), z = Number(m[3])
+    return z > a && z - a < 100 ? Array.from({ length: z - a + 1 }, (_, i) => `${m[1]}${String(a + i).padStart(m[2].length, '0')}`) : [t]
+  })
+}

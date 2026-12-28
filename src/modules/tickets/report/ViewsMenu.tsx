@@ -43,6 +43,7 @@ export function ViewFormDialog({
   mode,
   initial,
   summary,
+  example = 'My open tickets',
   onSubmit,
   onClose,
 }: {
@@ -50,6 +51,7 @@ export function ViewFormDialog({
   mode: 'create' | 'edit'
   initial?: { name: string; description: string; isDefault: boolean }
   summary: ViewSummary
+  example?: string
   onSubmit: (v: { name: string; description: string; isDefault: boolean }) => Promise<void>
   onClose: () => void
 }) {
@@ -108,7 +110,7 @@ export function ViewFormDialog({
           size="small"
           required
           label="View Name"
-          placeholder="e.g., My open tickets"
+          placeholder={`e.g., ${example}`}
           value={name}
           onChange={(e) => setName(e.target.value.slice(0, 50))}
           helperText={`${name.length} / 50`}
@@ -159,9 +161,11 @@ export default function ViewsMenu({
   onStar: (v: ReportView) => void
   onCreate: () => void
   onEdit: (v: ReportView) => void
-  onCopyLink: (v: ReportView) => void
+  /** Left out where a view has no link of its own. */
+  onCopyLink?: (v: ReportView) => void
   onClone: (v: ReportView) => void
-  onShare: (v: ReportView) => void
+  /** Left out where views stay personal. */
+  onShare?: (v: ReportView) => void
   onDelete: (v: ReportView) => void
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -265,9 +269,9 @@ export default function ViewsMenu({
       <Menu open={Boolean(more)} anchorEl={more?.anchor} onClose={() => setMore(null)} sx={{ zIndex: (t) => reportMenuZ(t) + 1 }} slotProps={{ paper: { sx: { minWidth: 230, borderRadius: '14px' } } }}>
         {[
           isMine && { key: 'edit', icon: <EditRoundedIcon fontSize="small" />, label: 'Edit', run: onEdit },
-          { key: 'link', icon: <LinkRoundedIcon fontSize="small" />, label: 'Copy Link', run: onCopyLink },
+          onCopyLink && { key: 'link', icon: <LinkRoundedIcon fontSize="small" />, label: 'Copy Link', run: onCopyLink },
           { key: 'clone', icon: <ContentCopyRoundedIcon fontSize="small" />, label: 'Clone', run: onClone },
-          isMine && {
+          isMine && onShare && {
             key: 'share',
             icon: <PublicRoundedIcon fontSize="small" />,
             label: mv?.sharedDefault ? 'Remove as Default for All Users' : 'Set as Default for All Users',

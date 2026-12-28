@@ -10,7 +10,7 @@ import { useTickets } from '../../state/TicketsContext'
 import { TOKENS, readable } from '../../theme/graphite'
 import { DataTable, type Col } from './DataTable'
 import { canPoll, checkResults, loadResultFile, reloadResult } from './localUi'
-import { MoreMenu } from './MoreMenu'
+import { MoreMenu, type MoreItem } from './MoreMenu'
 import { allPlaces, type Project } from './projectData'
 import { IconBtn } from './tmWizard'
 import { cameraName, dateLook, pictureAt, fmtAt, fmtSec, stepOf, useWalks, walkActions, walkPath, type Walk, type WalkDrawing, type WalkStatus } from './walkData'
@@ -52,7 +52,7 @@ function WalkPreview({ w }: { w: Walk }) {
 interface Row { w: Walk; building: string; floor: string; bi: number; order: number; version?: number; camera: string; seconds: number; unsure: number; tickets: number; work: string }
 
 /** Every walk of a site in one list. In Setup with its status and Review; in Time Machine only the published ones. */
-export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right }: { p: Project; drawings: WalkDrawing[]; walks: Walk[]; onReview?: (id: string) => void; onOpen: (w: Walk) => void; offset?: number; right?: ReactNode }) {
+export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right, more }: { p: Project; drawings: WalkDrawing[]; walks: Walk[]; onReview?: (id: string) => void; onOpen: (w: Walk) => void; offset?: number; right?: ReactNode; more?: MoreItem[] }) {
   const { files } = useWalks()
   const { tickets } = useTickets()
   const work = useWork()
@@ -84,10 +84,10 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
     { id: 'building', label: 'Building', width: 140, value: (r) => r.building, sort: (r) => r.bi, hidden: p.buildings.length < 2 },
     { id: 'floor', label: 'Floor', width: 190, value: (r) => r.floor, sort: (r) => r.order },
     { id: 'version', label: 'Drawing', width: 90, value: (r) => (r.version ? `v${r.version}` : ''), hidden: !rows.some((r) => r.version) },
-    { id: 'camera', label: 'Camera', width: 150, value: (r) => r.camera },
-    { id: 'length', label: 'Length', type: 'number', width: 85, value: (r) => r.seconds, text: (r) => (r.seconds ? fmtSec(r.seconds) : '') },
+    { id: 'camera', label: 'Camera', width: 150, value: (r) => r.camera, hidden: true },
+    { id: 'length', label: 'Length', type: 'number', width: 85, value: (r) => r.seconds, text: (r) => (r.seconds ? fmtSec(r.seconds) : ''), hidden: true },
     { id: 'unsure', label: 'Unsure', type: 'number', width: 90, value: (r) => r.unsure, text: (r) => (r.unsure ? `${r.unsure} s` : ''), render: (r) => (r.unsure ? <Tooltip title="Seconds where the system is not sure of the position"><Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>{r.unsure} s</Typography></Tooltip> : '—') },
-    { id: 'photos', label: 'Photos', type: 'number', width: 85, value: (r) => r.w.photos?.length ?? 0, text: (r) => n(r.w.photos?.length ?? 0) },
+    { id: 'photos', label: 'Photos', type: 'number', width: 85, value: (r) => r.w.photos?.length ?? 0, text: (r) => n(r.w.photos?.length ?? 0), hidden: true },
     { id: 'tickets', label: 'Tickets', type: 'number', width: 85, value: (r) => r.tickets, text: (r) => n(r.tickets) },
     { id: 'work', label: 'Work marked', width: 160, value: (r) => r.work },
     { id: 'known', label: 'Known points', type: 'number', width: 110, value: (r) => r.w.pins.length + (r.w.known?.length ?? 0), hidden: true },
@@ -115,7 +115,7 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
   })
   return (
     <DataTable id={onReview ? 'walks' : 'walks-view'} title={`Walks ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.w.id} quick={[...(onReview ? ['status'] : []), 'building', 'floor']} sort={[{ col: 'date', dir: 'desc' }]}
-      onOpen={(r) => (r.w.status === 'published' ? onOpen(r.w) : r.w.status === 'review' ? onReview?.(r.w.id) : undefined)} actions={actions} actionsWidth={150} right={right} offset={offset}
+      onOpen={(r) => (r.w.status === 'published' ? onOpen(r.w) : r.w.status === 'review' ? onReview?.(r.w.id) : undefined)} actions={actions} actionsWidth={150} right={right} offset={offset} what="Walks" more={more}
       empty={onReview ? 'No walks yet. Press Add walk to add the first one.' : 'No published walks yet. Add and publish one in Time Machine Setup.'} />
   )
 }

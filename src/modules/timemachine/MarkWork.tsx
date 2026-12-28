@@ -18,7 +18,6 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, re
   const [trade, setTrade] = useState<TradeId>('electrical')
   const [stage, setStage] = useState<Stage>('active')
   const [where, setWhere] = useState('')
-  const [note, setNote] = useState('')
   const [thumb, setThumb] = useState<string>()
   const [full, setFull] = useState(false)
   const place = drawingPlace(drawingId)
@@ -29,11 +28,11 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, re
   const here = room && sec ? sec + PATH + room : room
   const rooms = [...new Set([...(item?.rooms ?? []).filter(inside), ...(here ? [here] : []), sec || WHOLE])]
   const at = where && rooms.includes(where) ? where : here && rooms.includes(here) ? here : sec || rooms[0]
-  const start = () => { setOpen(true); setWhere(''); setNote(''); setFull(false); setThumb(undefined); void viewThumb(src, yaw, pitch).then(setThumb) }
+  const start = () => { setOpen(true); setWhere(''); setFull(false); setThumb(undefined); void viewThumb(src, yaw, pitch).then(setThumb) }
   useEffect(() => { if (trigger) start() }, [trigger]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = () => {
     if (!place) return
-    const id = workActions.mark(place.project, place.floor.id, trade, { date, room: at, stage, note: note.trim() || undefined, by: me.name, walkId, i, yaw, thumb })
+    const id = workActions.mark(place.project, place.floor.id, trade, { date, room: at, stage, by: me.name, walkId, i, yaw, thumb })
     if (!workSaved()) { setFull(true); return }
     setOpen(false)
     if (!review) openItem(id)
@@ -54,7 +53,6 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, re
               <TextField select label="Work" value={trade} onChange={(e) => setTrade(e.target.value as TradeId)}>{(place ? tradesOf(place.project.id) : []).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
               <TextField select label={sec ? 'Section' : 'Room'} value={at} onChange={(e) => setWhere(e.target.value)}>{rooms.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}</TextField>
               <ToggleButtonGroup exclusive fullWidth size="small" value={stage} onChange={(_, v) => v && setStage(v)}>{(['none', 'active', 'done'] as Stage[]).map((x) => <ToggleButton key={x} value={x}>{STAGE_LABEL[x]}</ToggleButton>)}</ToggleButtonGroup>
-              <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
               {review && <Typography variant="body2" color="textSecondary">This counts in Progress and Proof after the walk is published.</Typography>}
               {full && <Typography variant="body2" color="error">This browser has no space left, so the mark is lost when the page closes. Remove old local walks and mark it again.</Typography>}
             </Stack>

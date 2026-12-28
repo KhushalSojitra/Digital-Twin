@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Box, Button, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { Button, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CallOutlinedIcon from '@mui/icons-material/CallOutlined'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
@@ -10,7 +10,7 @@ import { TOKENS } from '../../theme/graphite'
 import { askConfirm } from '../../components/AskDialog'
 import InfoTip from '../tickets/InfoTip'
 import { DataTable, type Col } from './DataTable'
-import { DayPicker, EmptyPage, FloorsField, PersonField, Sheet, softBox, useMe } from './pageParts'
+import { DayPicker, EmptyPage, FloorsField, PersonField, Sheet, useMe } from './pageParts'
 import type { Project } from './projectData'
 import { DAYS, docActions, docsOf, dueWalks, newId, person, planLevels, useDocs, type DueWalk, type WalkPlan } from './siteData'
 import { IconBtn } from './tmWizard'
@@ -52,12 +52,12 @@ export function WalkPlanSetup({ p }: { p: Project }) {
     { id: 'who', label: 'Person', width: 180, value: (x) => person(x.who)?.displayName ?? 'Nobody chosen' },
     { id: 'days', label: 'Days', width: 220, value: (x) => (x.days.length === 7 ? 'Every day' : x.days.map((d) => DAYS[d]).join(', ')) },
     { id: 'floors', label: 'Floors and sections', width: 280, value: (x) => (x.levels.length ? planLevels(p, x).map(({ l }) => l.name).join(', ') : 'All with a drawing') },
-    { id: 'from', label: 'From', type: 'date', width: 120, value: (x) => x.from, text: (x) => fmtDay(x.from) },
-    { id: 'until', label: 'Until', type: 'date', width: 120, value: (x) => x.until ?? '', text: (x) => (x.until ? fmtDay(x.until) : '') },
+    { id: 'from', label: 'From', type: 'date', width: 120, value: (x) => x.from, text: (x) => fmtDay(x.from), hidden: true },
+    { id: 'until', label: 'Until', type: 'date', width: 120, value: (x) => x.until ?? '', text: (x) => (x.until ? fmtDay(x.until) : ''), hidden: !plans.some((x) => x.until) },
   ]
   return (
     <>
-      {plans.length ? <DataTable id="plans" title={`Planned walks ${p.name}`} cols={cols} rows={plans} rowKey={(x) => x.id} onOpen={canEdit ? setEdit : undefined} offset={400} empty="" right={add} />
+      {plans.length ? <DataTable id="plans" title={`Planned walks ${p.name}`} cols={cols} rows={plans} rowKey={(x) => x.id} onOpen={canEdit ? setEdit : undefined} offset={400} empty="" what="Planned walks" quick={['who']} right={add} />
         : <EmptyPage icon={<EventRepeatRoundedIcon />} title="No planned walks" text="Anyone can walk any time. Plan a walk only if a floor must be recorded on fixed days. Time Machine then shows who missed it, with buttons to contact them." action={add} />}
       {edit && <PlanSheet p={p} first={edit} onClose={() => setEdit(null)} />}
     </>
@@ -82,25 +82,23 @@ export function WalkPlanPage({ p }: { p: Project }) {
     { id: 'contact', label: 'Contact', width: 170, visual: true, value: () => '', render: (d) => (d.state === 'missed' ? <Contact username={d.plan.who} text={missedText(p, d)} /> : null) },
   ]
   return <DataTable id="due" title={`Planned walks ${p.name}`} cols={cols} rows={due} rowKey={(d) => `${d.plan.id}${d.date}`} quick={['state', 'who']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty={`Nothing was due in the last ${back} days.`}
-    right={<InfoTip label="About: planned walks">A floor or section counts as walked when anybody recorded it on that day. Walks without a plan are always allowed.</InfoTip>} />
+    what="Planned walks" info={<InfoTip label="About: planned walks">A floor counts as walked when anybody recorded it on that day.</InfoTip>} />
 }
+/** "Mon, Thu walk": named by its days, so nobody types it. */
+const autoName = (d: WalkPlan) => (d.days.length === 7 ? 'Daily walk' : `${d.days.map((x) => DAYS[x]).join(', ')} walk`)
 function PlanSheet({ p, first, onClose }: { p: Project; first: WalkPlan; onClose: () => void }) {
   const [d, set] = useState(first)
   const old = !!useDocs().find((x) => x.id === first.id)
-  const ok = d.name.trim() && d.days.length && (!d.until || d.until >= d.from)
+  const ok = d.days.length && (!d.until || d.until >= d.from)
   return (
-    <Sheet open title={old ? 'Planned walk' : 'Plan a walk'} sub={p.name} onClose={onClose} actions={<>
+    <Sheet open title={old ? first.name : 'Plan a walk'} sub={p.name} onClose={onClose} actions={<>
       {old && <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} onClick={async () => { onClose(); if (await askConfirm(`Delete ${d.name}?`, 'The walks already made stay.', 'Delete')) docActions.remove(d.id) }} sx={{ mr: 'auto' }}>Delete</Button>}
-      <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ok} onClick={() => { docActions.put({ ...d, name: d.name.trim() }); onClose() }}>Save</Button></>}>
-      <TextField size="small" label="Name" placeholder="Weekly walk" value={d.name} onChange={(e) => set({ ...d, name: e.target.value })} autoFocus />
+      <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ok} onClick={() => { docActions.put({ ...d, name: !first.name || first.name === autoName(first) ? autoName(d) : first.name }); onClose() }}>Save</Button></>}>
       <PersonField label="Who walks" value={d.who} onChange={(who) => set({ ...d, who })} />
       <FloorsField p={p} label="Floors and sections" empty="All with a drawing" value={d.levels} onChange={(levels) => set({ ...d, levels })} />
       <DayPicker value={d.days} onChange={(days) => set({ ...d, days })} />
-      <Stack direction="row" spacing={1.5}>
-        <TextField size="small" type="date" label="From" value={d.from} onChange={(e) => e.target.value && set({ ...d, from: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
-        <TextField size="small" type="date" label="Until (optional)" value={d.until ?? ''} onChange={(e) => set({ ...d, until: e.target.value || undefined })} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
-      </Stack>
-      <Box sx={softBox}><Typography variant="body2">No reminder is sent yet. A missed walk appears in Time Machine, also under Today, with buttons to contact the person.</Typography></Box>
+      {old && <TextField size="small" type="date" label="Until" value={d.until ?? ''} onChange={(e) => set({ ...d, until: e.target.value || undefined })} slotProps={{ inputLabel: { shrink: true } }} />}
+      <Typography variant="caption" color="textSecondary">No reminder is sent yet. A missed walk shows under Today.</Typography>
     </Sheet>
   )
 }

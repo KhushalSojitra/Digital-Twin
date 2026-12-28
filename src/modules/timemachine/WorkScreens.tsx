@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import DirectionsWalkRoundedIcon from '@mui/icons-material/DirectionsWalkRounded'
@@ -23,13 +23,10 @@ import { BuildingIcon, BuildingLegend, Signature } from './projectLook'
 import { allLevels, drawingsUnder, PHASES, projectDrawingIds, useProjects, type Project } from './projectData'
 import { DataTable, type Col } from './DataTable'
 import { Dot } from './WalksTable'
-import { usePreference } from '../../state/PreferencesContext'
 import { useTickets } from '../../state/TicketsContext'
 import { isCompleted } from '../../data/tickets'
-import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded'
 import { useWalks } from './walkData'
 import { SitePhotos } from './SitePhotos'
-import TableRowsRoundedIcon from '@mui/icons-material/TableRowsRounded'
 import { closeItem, goTo, openItem, useNav } from './workNav'
 import { fingerprint, saveProof } from './proofFile'
 import {
@@ -64,59 +61,51 @@ export function SitesHome() {
   const nav = useNav()
   const walks = useWalks().walks
   const { tickets } = useTickets()
-  const [view, setView] = usePreference<'cards' | 'list'>('tm.sites.view', 'cards', (v) => v === 'cards' || v === 'list')
   const w = useWork()
-  const stale = useStale()
   const rows = projects.map((p): SiteRow => {
     const ids = new Set(projectDrawingIds(p))
     return { p, pr: projectProgress(p.id, w.items), walks: walks.filter((x) => x.status === 'published' && ids.has(x.drawingId)).length, tickets: tickets.filter((t) => t.walk && ids.has(t.walk.drawingId) && !isCompleted(t)).length }
   }).sort((a, b) => b.pr.behind.length - a.pr.behind.length)
   const open = (p: Project) => goTo({ tab: 'progress', project: p.id }) // its phase decides the first page
+  const lost = nav.walk ? 'That walk is not here. It was deleted, or its video is in a folder on another computer.' : nav.claim ? 'This proof is not here. It was deleted, or made in a browser that does not share its data.' : ''
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <Typography variant="h6">{rows.length} site{rows.length === 1 ? '' : 's'}</Typography>
-        <InfoTip label="About: progress">Each trade on each level counts the same. A room counts half when work is in progress and full when it is seen done on a walk. The thin mark is where the plan says the work should be today. This measures work seen, not money spent.</InfoTip>
-        {view === 'cards' && <Box sx={{ pl: 1 }}><BuildingLegend /></Box>}
-        <Box sx={{ flex: 1 }} />
-        <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && setView(v)} aria-label="Show sites as">
-          <ToggleButton value="cards" aria-label="Cards"><Tooltip title="Cards"><GridViewRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
-          <ToggleButton value="list" aria-label="List"><Tooltip title="List"><TableRowsRoundedIcon fontSize="small" /></Tooltip></ToggleButton>
-        </ToggleButtonGroup>
-      </Stack>
-      {nav.walk && <Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>That walk is not here. It was deleted, or its video is in a folder on another computer.</Typography>}
-      {nav.claim && <Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>This proof is not here. It was deleted, or made in a browser that does not share its data.</Typography>}
-      {view === 'list' && <DataTable id="sites" title="Sites" cols={SITE_COLS} rows={rows} rowKey={(x) => x.p.id} onOpen={(x) => open(x.p)} quick={['city', 'phase']} offset={260} empty="No sites yet." />}
-      <Box sx={{ display: view === 'cards' ? 'grid' : 'none', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
-        {rows.map(({ p, pr }) => (
-          <Box key={p.id} role="button" tabIndex={0} onClick={() => open(p)} onKeyDown={(e) => e.key === 'Enter' && open(p)}
-            sx={(t) => ({ cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, p: 1, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), '&:hover': { boxShadow: cardShadow(t.palette.mode, true) } })}>
-            <Box sx={{ position: 'relative' }}>
-              <Signature p={p} h={120} />
-              <Box sx={{ position: 'absolute', left: 14, right: 14, bottom: 10, color: '#FFFFFF' }}>
-                <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: 20, lineHeight: 1.2 }}>{p.name}</Typography>
-                <Typography variant="caption">{p.city}</Typography>
-              </Box>
-            </Box>
-            <Box sx={{ px: 0.75, pt: 1.25, pb: 0.75 }}>
-              {pr.items.length ? (
-                <>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75 }}>
-                    <BuildingIcon mix={workMix(pr.items)} house={p.type === 'Villa'} size={48} />
-                    <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: TOKENS.size.title1, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
-                    <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>done</Typography>
-                    {pr.behind.length > 0 ? <Tag color={S.warning}>{`${pr.behind.length} job${pr.behind.length === 1 ? '' : 's'} behind plan`}</Tag> : pr.planned !== null && pr.done > 0 && pr.done < 100 ? <Tag color={S.success}>On plan</Tag> : null}
-                  </Stack>
-                  <ProgressBar done={pr.done} planned={pr.planned} />
-                  <Typography variant="body2" noWrap sx={{ mt: 1 }}>{pr.done === 100 ? 'All tracked work done' : pr.now.length ? `Now: ${pr.now.map(tradeLabel).join(', ')}` : pr.asOf ? 'Nothing in progress' : 'Work not started'}</Typography>
-                  <Typography variant="caption" sx={{ color: (t) => (pr.asOf && ago(pr.asOf) > stale && pr.done < 100 ? readable(S.warning, t.palette.mode) : 'text.secondary') }}>{pr.asOf ? `Last seen ${fmtDay(pr.asOf)}` : 'Not walked yet'}</Typography>
-                </>
-              ) : <Typography variant="body2" color="textSecondary" sx={{ py: 1 }}>Work is not tracked here yet.</Typography>}
-            </Box>
-          </Box>
-        ))}
+    <DataTable id="sites" title="Sites" what="Sites" cols={SITE_COLS} rows={rows} rowKey={(x) => x.p.id} onOpen={(x) => open(x.p)} quick={['phase', 'city', 'type']} layout="grid" cardWidth={300} offset={235} empty="No sites yet."
+      card={(x) => <SiteCard p={x.p} pr={x.pr} onOpen={() => open(x.p)} />}
+      info={<InfoTip label="About: progress">Each kind of work on each floor counts the same: half when it is in progress, full when it is seen done on a walk. The thin mark is where the plan says the work should be today.</InfoTip>}
+      below={(layout) => <>
+        {lost && <Typography variant="body2" sx={{ color: (t) => readable(S.warning, t.palette.mode) }}>{lost}</Typography>}
+        {layout === 'grid' && <BuildingLegend />}
+      </>} />
+  )
+}
+function SiteCard({ p, pr, onOpen }: { p: Project; pr: ReturnType<typeof projectProgress>; onOpen: () => void }) {
+  const stale = useStale()
+  return (
+    <Box role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}
+      sx={(t) => ({ height: '100%', boxSizing: 'border-box', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, p: 1, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), '&:hover': { boxShadow: cardShadow(t.palette.mode, true) } })}>
+      <Box sx={{ position: 'relative' }}>
+        <Signature p={p} h={120} />
+        <Box sx={{ position: 'absolute', left: 14, right: 14, bottom: 10, color: '#FFFFFF' }}>
+          <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: 20, lineHeight: 1.2 }}>{p.name}</Typography>
+          <Typography variant="caption">{p.city}</Typography>
+        </Box>
       </Box>
-    </Stack>
+      <Box sx={{ px: 0.75, pt: 1.25, pb: 0.75 }}>
+        {pr.items.length ? (
+          <>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75 }}>
+              <BuildingIcon mix={workMix(pr.items)} house={p.type === 'Villa'} size={48} />
+              <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: TOKENS.size.title1, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
+              <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>done</Typography>
+              {pr.behind.length > 0 ? <Tag color={S.warning}>{`${pr.behind.length} job${pr.behind.length === 1 ? '' : 's'} behind plan`}</Tag> : pr.planned !== null && pr.done > 0 && pr.done < 100 ? <Tag color={S.success}>On plan</Tag> : null}
+            </Stack>
+            <ProgressBar done={pr.done} planned={pr.planned} />
+            <Typography variant="body2" noWrap sx={{ mt: 1 }}>{pr.done === 100 ? 'All tracked work done' : pr.now.length ? `Now: ${pr.now.map(tradeLabel).join(', ')}` : pr.asOf ? 'Nothing in progress' : 'Work not started'}</Typography>
+            <Typography variant="caption" sx={{ color: (t) => (pr.asOf && ago(pr.asOf) > stale && pr.done < 100 ? readable(S.warning, t.palette.mode) : 'text.secondary') }}>{pr.asOf ? `Last seen ${fmtDay(pr.asOf)}` : 'Not walked yet'}</Typography>
+          </>
+        ) : <Typography variant="body2" color="textSecondary" sx={{ py: 1 }}>Work is not tracked here yet.</Typography>}
+      </Box>
+    </Box>
   )
 }
 
@@ -125,22 +114,22 @@ const Percent = ({ done, planned }: { done: number; planned: number | null }) =>
 const SITE_COLS: Col<SiteRow>[] = [
   { id: 'name', label: 'Site', width: 200, value: (x) => x.p.name, render: (x) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{x.p.name}</Typography> },
   { id: 'city', label: 'City', width: 120, value: (x) => x.p.city },
-  { id: 'type', label: 'Type', width: 110, value: (x) => x.p.type },
+  { id: 'type', label: 'Type', width: 110, value: (x) => x.p.type, hidden: true },
   { id: 'phase', label: 'Phase', width: 130, value: (x) => PHASES.find((f) => f.id === x.p.phase)?.label ?? x.p.phase },
   { id: 'done', label: 'Done %', type: 'number', width: 170, value: (x) => (x.pr.items.length ? x.pr.done : null), render: (x) => (x.pr.items.length ? <Percent done={x.pr.done} planned={x.pr.planned} /> : 'Not tracked') },
   { id: 'behind', label: 'Behind plan', type: 'number', width: 110, value: (x) => x.pr.behind.length, text: (x) => (x.pr.behind.length ? String(x.pr.behind.length) : '') },
-  { id: 'floors', label: 'Floors', type: 'number', width: 80, value: (x) => allLevels(x.p).length },
-  { id: 'walks', label: 'Walks', type: 'number', width: 80, value: (x) => x.walks },
+  { id: 'floors', label: 'Floors', type: 'number', width: 80, value: (x) => allLevels(x.p).length, hidden: true },
+  { id: 'walks', label: 'Walks', type: 'number', width: 80, value: (x) => x.walks, hidden: true },
   { id: 'tickets', label: 'Open tickets', type: 'number', width: 110, value: (x) => x.tickets, text: (x) => (x.tickets ? String(x.tickets) : '') },
   { id: 'seen', label: 'Last seen', type: 'date', width: 120, value: (x) => x.pr.asOf ?? '', text: (x) => (x.pr.asOf ? fmtDay(x.pr.asOf) : '') },
 ]
 
 const FLOOR_TEXT: Record<Stage, string> = { done: 'Completed', active: 'In progress', none: 'Not started' }
-type Only = Stage | 'late' | 'ahead' | null
+/** Against the plan, for the filter. */
+const paceOf = (r: { behind: number; its: WorkItem[] }) => { const ahead = r.its.some((i) => isAhead(i)); return r.behind ? (ahead ? 'Late and ahead' : 'Late') : ahead ? 'Ahead' : 'On plan' }
 /** Everything about the work on one page: buildings on top, floors down, kinds of work across. A cell opens its pictures. */
 function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
   const { walks } = useWalks()
-  const [only, setOnly] = useState<Only>(null)
   const [building, setBuilding] = useState<string | null>(null)
   const every = levelProgress(p, items)
   const rows = every.map((r, i) => {
@@ -150,7 +139,6 @@ function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
   type Row = (typeof rows)[number]
   const tracked = rows.filter((r) => r.its.length), missing = rows.length - tracked.length
   const inB = tracked.filter((r) => !building || r.b.id === building)
-  const pick = (r: Row, k: Only) => (k === null ? true : k === 'late' ? r.behind > 0 : k === 'ahead' ? r.its.some((i) => isAhead(i)) : r.stage === k)
   const doneOf = (rs: Row[]) => { const its = rs.flatMap((r) => r.its); const n = its.reduce((k, i) => k + itemShare(i), 0) / (its.length || 1); return its.every((i) => itemStage(i) === 'done') ? 100 : Math.min(99, Math.round(n * 100)) }
   const cell = (it: WorkItem, label: string, floor: string) => {
     const st = itemStage(it), share = Math.round(itemShare(it) * 100), late = isBehind(it), early = isAhead(it), c = late ? S.warning : early ? TOKENS.data.ahead : STAGE_COLOR[st], n = pace(it).days
@@ -172,11 +160,12 @@ function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
       text: (r) => { const it = r.by.get(t.id); return it ? `${Math.round(itemShare(it) * 100)}%` : '' },
       render: (r) => { const it = r.by.get(t.id); return it ? cell(it, t.label, r.l.name) : '' },
     })),
+    { id: 'state', label: 'State', width: 120, value: (r) => FLOOR_TEXT[r.stage], sort: (r) => ({ none: 0, active: 1, done: 2 })[r.stage], hidden: true },
+    { id: 'pace', label: 'Against plan', width: 130, value: paceOf, hidden: true },
     { id: 'days', label: 'Days behind', type: 'number', width: 110, value: (r) => r.days, text: (r) => (r.days ? String(r.days) : ''), hidden: true },
     { id: 'planned', label: 'Planned finish', type: 'date', width: 130, value: (r) => r.plannedEnd ?? '', text: (r) => (r.plannedEnd ? fmtDay(r.plannedEnd) : ''), hidden: true },
     { id: 'seen', label: 'Last seen', type: 'date', width: 120, value: (r) => r.asOf ?? '', text: (r) => (r.asOf ? fmtDay(r.asOf) : 'Never'), hidden: true },
   ]
-  const FILTERS: { k: Only; t: string; c?: string }[] = [{ k: null, t: 'All' }, { k: 'done', t: FLOOR_TEXT.done, c: S.success }, { k: 'active', t: FLOOR_TEXT.active, c: S.info }, { k: 'none', t: FLOOR_TEXT.none, c: TOKENS.data.neutral }, { k: 'late', t: 'Late', c: S.warning }, { k: 'ahead', t: 'Ahead', c: TOKENS.data.ahead }]
   return (
     <Stack spacing={1.5}>
       {p.buildings.length > 1 && (
@@ -194,10 +183,9 @@ function ProgressTable({ p, items }: { p: Project; items: WorkItem[] }) {
           })}
         </Stack>
       )}
-      <DataTable id="progress" title={`Progress ${p.name}`} cols={cols} rows={inB.filter((r) => pick(r, only))} rowKey={(r) => r.l.id} sort={[{ col: 'floor', dir: 'desc' }]} group={p.buildings.length > 1 ? ['building'] : []} offset={p.buildings.length > 1 ? 425 : 370} empty="No floors here."
+      <DataTable id="progress" title={`Progress ${p.name}`} cols={cols} what="Floors" rows={inB} quick={['state', 'pace', 'floor']} rowKey={(r) => r.l.id} sort={[{ col: 'floor', dir: 'desc' }]} group={p.buildings.length > 1 ? ['building'] : []} offset={p.buildings.length > 1 ? 425 : 370} empty="No floors here."
         actionsWidth={52} actions={!rows.some((r) => r.walk) ? undefined : (r) => (r.walk ? <IconBtn label={`Walk through ${r.l.name}, ${fmtDay(r.walk.at)}`} onClick={() => goTo({ tab: 'walkthrough', project: p.id, walk: { id: r.walk!.id } })}><DirectionsWalkRoundedIcon /></IconBtn> : null)}
-        left={FILTERS.map((f) => <Chip key={f.k ?? 'all'} label={`${f.t} · ${inB.filter((r) => pick(r, f.k)).length}`} icon={f.c ? <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: f.c, ml: '10px !important' }} /> : undefined} aria-pressed={only === f.k} onClick={() => setOnly(only === f.k ? null : f.k)} color={only === f.k ? 'primary' : 'default'} variant={only === f.k ? 'filled' : 'outlined'} />)}
-        right={<InfoTip label="About: progress">Each kind of work on a floor counts the same: in progress is half, seen done is full. A cell shows how far that work is, in orange how many days it is late, and in violet that it is ahead of plan. Click a cell for its pictures beside the drawing. More columns are under the column icon.</InfoTip>} />
+        info={<InfoTip label="About: progress">In progress counts half, seen done counts full. Orange: late, with the days. Violet: ahead of plan. Click a cell for its pictures.</InfoTip>} />
       {missing > 0 && (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Typography variant="body2" color="textSecondary">{missing === 1 ? '1 floor has no work listed yet.' : `${missing} floors have no work listed yet.`}</Typography>
@@ -300,13 +288,13 @@ export function ProofScreen({ p }: { p: Project }) {
     { id: 'title', label: 'About', width: 300, value: (r) => r.c.title, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.c.title}</Typography> },
     { id: 'floor', label: 'Floor', width: 140, value: (r) => r.level },
     { id: 'work', label: 'Work', width: 120, value: (r) => tradeLabel(r.i.trade) },
-    { id: 'by', label: 'Raised by', width: 160, value: (r) => r.c.raisedBy },
+    { id: 'by', label: 'Raised by', width: 160, value: (r) => r.c.raisedBy, hidden: true },
     { id: 'date', label: 'Date', type: 'date', width: 120, value: (r) => r.c.date, text: (r) => fmtDay(r.c.date) },
     { id: 'says', label: 'The walks show', width: 260, value: (r) => r.says },
     { id: 'verdict', label: 'Decision', width: 130, value: (r) => VERDICT_LABEL[r.c.verdict], render: (r) => <Dot color={VERDICT_COLOR[r.c.verdict]}>{VERDICT_LABEL[r.c.verdict]}</Dot> },
   ]
   return <DataTable id="proof" title={`Proof ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.c.id} onOpen={(r) => goTo({ tab: 'proof', claim: r.c.id })} quick={['floor', 'work', 'verdict']} sort={[{ col: 'date', dir: 'desc' }]} offset={310}
-    right={<InfoTip label="About: proof">For a bill or a disagreement: one page with what the walks show, room by room, with dated pictures. It works for both sides. To make one, press Share proof in a walk, or open a work item and press Make proof.</InfoTip>} empty="No proof made on this site yet." />
+    what="Proofs" info={<InfoTip label="About: proof">One page with what the walks show, room by room, with dated pictures. Make one with Share proof in a walk, or Make proof on a work.</InfoTip>} empty="No proof made on this site yet." />
 }
 
 function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {

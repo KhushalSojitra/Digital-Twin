@@ -16,6 +16,7 @@ export default function ExportDialog({
   views,
   currentViewId,
   buildTable,
+  what = 'Tickets',
   onExported,
   onClose,
 }: {
@@ -24,6 +25,8 @@ export default function ExportDialog({
   currentViewId: string
   /** The rows and visible columns a view produces right now ('current' = what is on screen). */
   buildTable: (viewId: string) => ExportTable
+  /** What a row is, for the texts. */
+  what?: string
   onExported: (format: ExportFormat, table: ExportTable) => void
   onClose: () => void
 }) {
@@ -36,7 +39,7 @@ export default function ExportDialog({
   const summary = table
     ? [
         { icon: <DescriptionOutlinedIcon fontSize="small" />, label: 'Format', value: FORMAT_LABEL[format] },
-        { icon: <ListAltRoundedIcon fontSize="small" />, label: 'Tickets to Export', value: table.rows.length.toLocaleString() },
+        { icon: <ListAltRoundedIcon fontSize="small" />, label: `${what} to Export`, value: table.rows.length.toLocaleString() },
         { icon: <ViewColumnRoundedIcon fontSize="small" />, label: 'Columns to Export', value: String(table.headers.length) },
         { icon: <DescriptionOutlinedIcon fontSize="small" />, label: 'Estimated File Size', value: estimateSize(table, format) },
       ]
@@ -47,7 +50,7 @@ export default function ExportDialog({
       open={open}
       icon={<IosShareRoundedIcon />}
       title="Export Report"
-      info="Exports the tickets and visible columns of the chosen view, with its filters and sorting."
+      info={`Exports the ${what.toLowerCase()} and visible columns of the chosen view, with its filters and sorting.`}
       width={720}
       onClose={onClose}
       footer={

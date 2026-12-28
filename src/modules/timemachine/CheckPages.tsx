@@ -36,7 +36,7 @@ export function ChecklistSetup({ p }: { p: Project }) {
   ]
   return (
     <>
-      {lists.length ? <DataTable id="lists" title={`Checklists ${p.name}`} cols={cols} rows={lists} rowKey={(l) => l.id} onOpen={canEdit ? setEdit : undefined} offset={400} empty="" right={canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={fresh}>Checklist</Button>} />
+      {lists.length ? <DataTable id="lists" title={`Checklists ${p.name}`} cols={cols} rows={lists} rowKey={(l) => l.id} onOpen={canEdit ? setEdit : undefined} offset={400} empty="" what="Checklists" quick={['work', 'when']} right={canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={fresh}>Checklist</Button>} />
         : <EmptyPage icon={<ChecklistRoundedIcon />} title="No checklists yet" text="A checklist says what must be ticked before a work starts, for example before plaster. It is then filled in Time Machine, on every floor." action={canEdit && <Stack direction="row" spacing={1}><Button variant="contained" onClick={starters}>Use 3 ready lists</Button><Button onClick={fresh}>Make my own</Button></Stack>} />}
       {edit && <ListSheet p={p} first={edit} onClose={() => setEdit(null)} />}
     </>
@@ -63,7 +63,7 @@ export function ChecksPage({ p }: { p: Project }) {
     <Stack spacing={1}>
       <Typography variant="body2">Before a work hides something (plaster covers pipes and wires), a person on site checks a few points. Click a floor to tick them. Red: work started, but not all points are OK. <InfoTip label="About: started without all checks">Found by comparing the checklist with what the walks show. No AI is used yet. Once a vision model is connected, its marks go through the same comparison, so this appears without a person marking the work.</InfoTip></Typography>
       <DataTable id="checks" title={`Checklists ${p.name}`} cols={cols} rows={rows} rowKey={key} onOpen={(r) => setOpen(key(r))} quick={['building', 'list', 'state']} sort={[{ col: 'state', dir: 'asc' }]} offset={340} empty="No floors here."
-        left={gaps ? <Dot color={S.danger}>{gaps} started without all checks</Dot> : undefined} />
+        what="Checklists" below={() => (gaps ? <Dot color={S.danger}>{gaps} started without all checks</Dot> : null)} />
       {row && <CheckSheet p={p} row={row} check={docsOf(docs, p.id, 'check').find((c) => c.listId === row.list.id && c.levelId === row.levelId)} onClose={() => setOpen(null)} />}
     </Stack>
   )
@@ -95,15 +95,16 @@ function CheckSheet({ p, row, check, onClose }: { p: Project; row: CheckRow; che
   )
 }
 
+/** "Before plaster": the name says when and which work, so nobody types it. */
+const autoName = (d: Checklist) => `${d.when === 'before' ? 'Before' : 'After'} ${tradeLabel(d.trade).toLowerCase()}`
 function ListSheet({ p, first, onClose }: { p: Project; first: Checklist; onClose: () => void }) {
   const [d, set] = useState(first)
   const old = useDocs().some((x) => x.id === first.id)
   const items = d.items.filter((i) => i.text.trim())
   return (
-    <Sheet open title={old ? 'Checklist' : 'New checklist'} sub={`Used on every floor of ${p.name}`} onClose={onClose} actions={<>
+    <Sheet open title={old ? first.name : 'New checklist'} sub={`Used on every floor of ${p.name}`} onClose={onClose} actions={<>
       {old && <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} sx={{ mr: 'auto' }} onClick={async () => { onClose(); if (await askConfirm(`Delete ${d.name}?`, 'Its answers on every floor are deleted too.', 'Delete')) docActions.remove(d.id) }}>Delete</Button>}
-      <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!d.name.trim() || !items.length} onClick={() => { docActions.put({ ...d, name: d.name.trim(), items }); onClose() }}>Save</Button></>}>
-      <TextField size="small" label="Name" placeholder="Before plaster" value={d.name} onChange={(e) => set({ ...d, name: e.target.value })} />
+      <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!items.length} onClick={() => { docActions.put({ ...d, name: !first.name || first.name === autoName(first) ? autoName(d) : first.name, items }); onClose() }}>Save</Button></>}>
       <Stack direction="row" spacing={1.5}>
         <TextField select size="small" label="When" value={d.when} onChange={(e) => set({ ...d, when: e.target.value as Checklist['when'] })} sx={{ flex: 1 }}><MenuItem value="before">Before the work starts</MenuItem><MenuItem value="after">When the work is done</MenuItem></TextField>
         <TextField select size="small" label="Work" value={d.trade} onChange={(e) => set({ ...d, trade: e.target.value })} sx={{ flex: 1 }}>{tradesOf(p.id).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>

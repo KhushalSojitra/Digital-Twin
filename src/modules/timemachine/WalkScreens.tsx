@@ -6,8 +6,6 @@ import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 import VideoFileOutlinedIcon from '@mui/icons-material/VideoFileOutlined'
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
 import PlayCircleOutlineRoundedIcon from '@mui/icons-material/PlayCircleOutlineRounded'
-import CloudDoneOutlinedIcon from '@mui/icons-material/CloudDoneOutlined'
-import UsbRoundedIcon from '@mui/icons-material/UsbRounded'
 import GpsFixedRoundedIcon from '@mui/icons-material/GpsFixedRounded'
 import PublishRoundedIcon from '@mui/icons-material/PublishRounded'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
@@ -197,7 +195,7 @@ export function WalksSetup({ project, onNewDrawing, ctl }: { project: Project; o
   }
   return (
     <WalksTable p={project} drawings={s.drawings} walks={s.walks} offset={455} onReview={(id) => setScreen({ kind: 'review', id })} onOpen={(w) => goTo({ tab: 'walkthrough', walk: { id: w.id }, fromSetup: true })}
-      right={<><LocalFolderButton />{admin && <IconBtn label="Reset demo data" onClick={async () => { if (await askConfirm('Reset demo data?', 'All walks go back to the demo walks, on every site, for everybody. Added walks and drawings are lost.', 'Reset')) walkActions.reset() }}><RestartAltRoundedIcon /></IconBtn>}</>} />
+      right={<LocalFolderButton />} more={admin ? [{ label: 'Reset demo data', icon: <RestartAltRoundedIcon />, onClick: async () => { if (await askConfirm('Reset demo data?', 'All walks go back to the demo walks, on every site, for everybody. Added walks and drawings are lost.', 'Reset')) walkActions.reset() } }] : []} />
   )
 }
 
@@ -259,7 +257,7 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
     if (mode === 'start') { setStart(p); setMode('dir') } else if (mode === 'end') { setEnd(p); setMode('known') } else setKnown((k) => [...k.filter((q) => Math.abs(q.t - p.t) > 2), p].sort((a, b) => a.t - b.t))
   }
   // Calibration distance: from the drawing's scale when the drawing has one (vector drawing), else typed in.
-  const hasScale = !drawing.src
+  const hasScale = !drawing?.src
   const m = Number(metres)
   const [camH] = useTmSetting('walk.cameraHeightM', 1.7)
   // Sanity check (Calibration page, step 5): video A–B and drawing A–B must roughly agree.
@@ -328,11 +326,11 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
               right={
                 <Stack spacing={1} sx={{ p: 1.5, height: '100%', overflow: 'auto' }}>
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
-                    <Meta icon={<PictureAsPdfOutlinedIcon />} label={`${s.drawings.length} drawing${s.drawings.length > 1 ? 's' : ''}`} value={s.drawings.length} />
                     <Box sx={{ flex: 1 }} />
                     <IconBtn label={drawing?.src ? 'Crop this drawing (walks on it move with it)' : 'Only uploaded drawings can be cropped'} disabled={!drawing?.src} onClick={() => drawing && setCropId(drawing.id)}><CropRoundedIcon /></IconBtn>
                     <IconBtn label={uploading ? 'Reading the file…' : 'Upload a drawing (PDF, PNG, JPG)'} disabled={uploading} onClick={() => drawRef.current?.click()}>{uploading ? <HourglassTopRoundedIcon /> : <UploadFileRoundedIcon />}</IconBtn>
                   </Stack>
+                  {!drawingsByUse.length && <Typography variant="body2" color="textSecondary" sx={{ p: 2, textAlign: 'center' }}>No drawing on this site yet. Upload the plan of the floor that was walked.</Typography>}
                   {[...drawingsByUse].sort((x, y) => Number(latest(y.d.id)) - Number(latest(x.d.id))).map(({ d, n, last }) => {
                     const on = drawing?.id === d.id
                     const at = drawingPlace(d.id)
@@ -394,9 +392,7 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
                       {f.serial && !WALK_CAMERAS[f.serial] && <MenuItem value={f.serial}>{cameraName(f.serial)}</MenuItem>}
                     </TextField>
                     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                      <Tooltip title={f.source === 'automatic' ? 'Automatic upload' : 'Manual transfer'}>{f.source === 'automatic' ? <CloudDoneOutlinedIcon fontSize="small" color="action" /> : <UsbRoundedIcon fontSize="small" color="action" />}</Tooltip>
                       <Meta icon={<TimerOutlinedIcon />} label={`Length ${fmtSec(f.seconds)} · ${(f.sizeMB / 1000).toFixed(1)} GB`} value={fmtSec(f.seconds)} />
-                      {f.gps && <Tooltip title="Has GPS"><GpsFixedRoundedIcon fontSize="small" color="action" /></Tooltip>}
                     </Stack>
                     <Tooltip title={f.at ? 'Recording date-time (from the file; you can correct it)' : 'Date-time missing: camera clock was not set. Enter it.'}>
                       <TextField type="datetime-local" size="small" value={f.at ?? ''} error={!f.at} onChange={(e) => walkActions.updateFile(f.id, { at: e.target.value || null })} slotProps={{ htmlInput: { 'aria-label': 'Date-time' } }} sx={{ width: 196, '& input': { fontSize: 13 } }} />
@@ -500,7 +496,7 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
               right={
                 <Stack spacing={1.25} sx={{ p: 2, height: '100%', overflow: 'auto' }}>
                   {[
-                    { icon: <PictureAsPdfOutlinedIcon />, label: 'Drawing', value: drawing.name },
+                    { icon: <PictureAsPdfOutlinedIcon />, label: 'Drawing', value: drawing?.name ?? '' },
                     ...chosen.map((f) => ({ icon: <VideoFileOutlinedIcon />, label: `Video · ${cameraName(f.serial)}`, value: `${f.name} · ${fmtAt(f.at)}` })),
                     { icon: <PlaceOutlinedIcon />, label: start ? 'Known points (incl. start)' : 'Known points (start not known)', value: String(marks.length) },
                     { icon: <StraightenRoundedIcon />, label: calib ? 'Calibration A–B' : 'Not calibrated: measurements rough', value: calib ? `${calib.metres.toFixed(2)} m` : '—' },

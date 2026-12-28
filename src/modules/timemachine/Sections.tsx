@@ -3,6 +3,7 @@ import { Autocomplete, Box, Button, Checkbox, Chip, FormControlLabel, Stack, Tex
 import { Sheet, softBox } from './pageParts'
 import { floorsOf, getProjects, leafSections, projectActions, sectionsIn, type Building, type Level, type Project } from './projectData'
 import { workActions } from './workData'
+import { namesIn } from './levelNames'
 
 /** Work of a floor is followed over its sections, so it is told when they change. */
 function change(p: Project, floorIds: string[], f: () => void) {
@@ -13,22 +14,11 @@ function change(p: Project, floorIds: string[], f: () => void) {
 }
 const floorOf = (b: Building, l: Level): string => { let at: Level | undefined = b.levels.find((x) => x.id === l.id); while (at?.in) { const up: string = at.in; at = b.levels.find((x) => x.id === up) } return at?.id ?? l.id }
 
-/** "Flat 1 to 8" and "Flat 301-304" become one name each. */
-function names(text: string): string[] {
-  return text.split(/[,;\n]+/).flatMap((x) => {
-    const t = x.trim()
-    const m = t.match(/^(.*?)(\d+)\s*(?:to|-|–)\s*(?:\1)?(\d+)$/i)
-    if (!m) return t ? [t] : []
-    const a = Number(m[2]), z = Number(m[3])
-    return z > a && z - a < 100 ? Array.from({ length: z - a + 1 }, (_, i) => `${m[1]}${String(a + i).padStart(m[2].length, '0')}`) : [t]
-  })
-}
-
 export function SectionsDialog({ p, b, at, inside, onClose }: { p: Project; b: Building; at: Level; /** Dividing a section, not a floor. */ inside: boolean; onClose: () => void }) {
   const [text, setText] = useState('')
   const have = sectionsIn(b, at.id).map((l) => l.name)
   const taken = new Set(have.map((n) => n.toLowerCase()))
-  const fresh = [...new Map(names(text).map((n) => [n.toLowerCase(), n])).values()].filter((n) => !taken.has(n.toLowerCase()))
+  const fresh = [...new Map(namesIn(text).map((n) => [n.toLowerCase(), n])).values()].filter((n) => !taken.has(n.toLowerCase()))
   const save = () => { change(p, [floorOf(b, at)], () => projectActions.addSections(p.id, b.id, at.id, fresh)); onClose() }
   return (
     <Sheet open title={inside ? 'Divide into sub-sections' : 'Divide into sections'} sub={at.name} onClose={onClose} actions={<><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!fresh.length} onClick={save}>Add {fresh.length || ''}</Button></>}>

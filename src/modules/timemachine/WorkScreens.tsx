@@ -10,17 +10,18 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import { MarkCheck } from './MarkCheck'
 import { EvidencePane, STAGE_COLOR } from './Evidence'
 import { useStale } from './settings'
+import { configOf, phaseOf } from './siteConfig'
 import { EmptyPage, useMe } from './pageParts'
 import { SetupButton } from './setupLink'
 import DonutLargeRoundedIcon from '@mui/icons-material/DonutLargeRounded'
-import { unchecked } from './siteData'
+import { getDocs, unchecked } from './siteData'
 import { TOKENS, cardShadow, readable } from '../../theme/graphite'
 import InfoTip from '../tickets/InfoTip'
 import { askConfirm } from '../../components/AskDialog'
 import { IconBtn } from './tmWizard'
 import { TmCard } from './tmUi'
-import { BuildingIcon, BuildingLegend, Signature } from './projectLook'
-import { allLevels, drawingsUnder, PHASES, projectDrawingIds, useProjects, type Project } from './projectData'
+import { BuildingIcon, BuildingLegend, isHouse, Signature } from './projectLook'
+import { allLevels, drawingsUnder, projectDrawingIds, useProjects, type Project } from './projectData'
 import { DataTable, type Col } from './DataTable'
 import { Dot } from './WalksTable'
 import { useTickets } from '../../state/TicketsContext'
@@ -94,7 +95,7 @@ function SiteCard({ p, pr, onOpen }: { p: Project; pr: ReturnType<typeof project
         {pr.items.length ? (
           <>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75 }}>
-              <BuildingIcon mix={workMix(pr.items)} house={p.type === 'Villa'} size={48} />
+              <BuildingIcon mix={workMix(pr.items)} house={isHouse(p.type)} size={48} />
               <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: TOKENS.size.title1, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
               <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>done</Typography>
               {pr.behind.length > 0 ? <Tag color={S.warning}>{`${pr.behind.length} job${pr.behind.length === 1 ? '' : 's'} behind plan`}</Tag> : pr.planned !== null && pr.done > 0 && pr.done < 100 ? <Tag color={S.success}>On plan</Tag> : null}
@@ -115,7 +116,7 @@ const SITE_COLS: Col<SiteRow>[] = [
   { id: 'name', label: 'Site', width: 200, value: (x) => x.p.name, render: (x) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{x.p.name}</Typography> },
   { id: 'city', label: 'City', width: 120, value: (x) => x.p.city },
   { id: 'type', label: 'Type', width: 110, value: (x) => x.p.type, hidden: true },
-  { id: 'phase', label: 'Phase', width: 130, value: (x) => PHASES.find((f) => f.id === x.p.phase)?.label ?? x.p.phase },
+  { id: 'phase', label: 'Phase', width: 130, value: (x) => phaseOf(configOf(getDocs()), x.p.phase).label },
   { id: 'done', label: 'Done %', type: 'number', width: 170, value: (x) => (x.pr.items.length ? x.pr.done : null), render: (x) => (x.pr.items.length ? <Percent done={x.pr.done} planned={x.pr.planned} /> : 'Not tracked') },
   { id: 'behind', label: 'Behind plan', type: 'number', width: 110, value: (x) => x.pr.behind.length, text: (x) => (x.pr.behind.length ? String(x.pr.behind.length) : '') },
   { id: 'floors', label: 'Floors', type: 'number', width: 80, value: (x) => allLevels(x.p).length, hidden: true },
@@ -209,7 +210,7 @@ export function SiteWork({ p, view }: { p: Project; view: 'work' | 'photos' }) {
   return (
     <Stack spacing={1.5}>
       <Stack direction="row" spacing={2} sx={(t) => ({ alignItems: 'center', flexWrap: 'wrap', rowGap: 1, px: 2, py: 1, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode) })}>
-        <BuildingIcon mix={workMix(pr.items)} house={p.type === 'Villa'} size={48} />
+        <BuildingIcon mix={workMix(pr.items)} house={isHouse(p.type)} size={48} />
         <Typography sx={{ fontFamily: TOKENS.font.heading, fontSize: 36, fontWeight: TOKENS.weight.display, lineHeight: 1 }}>{pr.done}%</Typography>
         <Box sx={{ flex: 1, minWidth: 220 }}><ProgressBar done={pr.done} planned={pr.planned} h={12} /></Box>
         <Typography variant="body2" color="textSecondary">{[pr.planned !== null && `Plan today: ${pr.planned}%`, pr.asOf && `Last seen ${fmtDay(pr.asOf)}`, mode === 'ai' && 'AI marks count'].filter(Boolean).join(' · ')}</Typography>

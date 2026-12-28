@@ -2,7 +2,7 @@ import FilterAltRoundedIcon from '@mui/icons-material/FilterAltRounded'
 import { ReportDialog, reportMenuZ } from '../tickets/report/ReportDialog'
 import { Tool } from './DataTable'
 import { useMemo, useState } from 'react'
-import { Box, Button, Chip, Dialog, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Box, Button, Chip, Dialog, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
@@ -137,15 +137,15 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
   const groups = [...new Set(list.map(headOf))]
   const never = latest && !trade && !level ? levels.filter((q) => !q.section && !place.some((x) => levels.find((y) => y.l.id === x.levelId)?.floor === q.floor)) : []
   return (
-    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Seen on site</Typography><InfoTip label="About: seen on site">Latest of every room: the newest picture of each room. Mix: a few pictures from different days and places. "Sample" marks a drawn stand-in used in this demo.</InfoTip></Stack>}>
+    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Seen on site</Typography><InfoTip label="About: seen on site">Latest of every room: the newest picture of each room. Quick look: 8 pictures from different days and rooms. All photos: every one, by date. "Sample" marks a drawn stand-in used in this demo.</InfoTip></Stack>}>
       <Stack direction="row" spacing={0.75} useFlexGap role="toolbar" aria-label="Photos" sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Tool title="Filter" n={chosen} active={chosen > 0} onClick={() => setFilter(true)}><FilterAltRoundedIcon fontSize="small" /></Tool>
         <Typography variant="body2" color="textSecondary" sx={{ pl: 0.75 }}>{[period === 'own' ? `${fmtDay(own.from)} to ${fmtDay(own.to)}` : PERIODS.find(([k]) => k === period)![1], at0?.name, trade && tradeLabel(trade), latest ? `${hits.length} place${hits.length === 1 ? '' : 's'}` : `${hits.length} photo${hits.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</Typography>
         <Box sx={{ flex: 1 }} />
         {view === 'mix' && !latest && hits.length > 8 && <IconBtn label="Show other photos" onClick={() => setSeed(seed + 1)}><ShuffleRoundedIcon /></IconBtn>}
         {!latest && <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && reset(setView)(v)}>
-          <ToggleButton value="mix">Mix</ToggleButton>
-          <ToggleButton value="all">All photos</ToggleButton>
+          <ToggleButton value="mix"><Tooltip title="A few photos from different days and rooms, for a quick look"><span>Quick look</span></Tooltip></ToggleButton>
+          <ToggleButton value="all"><Tooltip title="Every photo of this period, by date"><span>All photos</span></Tooltip></ToggleButton>
         </ToggleButtonGroup>}
       </Stack>
       <ReportDialog open={filter} icon={<FilterAltRoundedIcon />} title="Filter photos" width={460} onClose={() => setFilter(false)} footer={<><Button color="error" disabled={!chosen} onClick={() => { setPeriod('14'); setLevel(''); setTrade(''); setShown(PAGE) }}>Clear all</Button><Box sx={{ flex: 1 }} /><Button variant="contained" onClick={() => setFilter(false)}>Done</Button></>}>

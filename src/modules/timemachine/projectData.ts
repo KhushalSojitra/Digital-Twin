@@ -7,21 +7,10 @@ import { levelKind, levelRank } from './levelNames'
 import { DIRECTORY } from '../../auth/users'
 import { addSource, isShared, myId, touched } from './shared'
 
-export type Phase = 'design' | 'construction' | 'handover' | 'maintenance'
-export const PHASES: { id: Phase; label: string }[] = [
-  { id: 'design', label: 'Design' },
-  { id: 'construction', label: 'Construction' },
-  { id: 'handover', label: 'Handover' },
-  { id: 'maintenance', label: 'Operations & maintenance' },
-]
-/** What a phase changes in Time Machine (Khushal, 24 Dec). Nothing is deleted: a hidden tab comes back with the phase. */
-export const PHASE_VIEW: Record<Phase, { hide: ('checks' | 'money' | 'reports')[]; says: string }> = {
-  design: { hide: ['checks', 'money', 'reports'], says: 'Hides checklists, bills and handover. No warnings about late work' },
-  construction: { hide: [], says: 'Shows everything. Warns about late work and floors without a recent walk' },
-  handover: { hide: [], says: 'Opens on Handover, to finish what is missing' },
-  maintenance: { hide: ['checks', 'money'], says: 'Opens on Walks. Hides checklists and bills. No warnings about late work' },
-}
-export type ProjectType = 'Office' | 'Hotel' | 'Hospital' | 'Residential' | 'Mall' | 'Villa' | 'Commercial'
+/** Id of a phase in siteConfig.ts, where its name and what it shows are kept. */
+export type Phase = string
+/** One of the types in siteConfig.ts. */
+export type ProjectType = string
 export type CompanyRole = 'Lead contractor' | 'Consultant' | 'Subcontractor' | 'Owner' | 'Facility manager'
 export type LevelKind = 'foundation' | 'basement' | 'floor' | 'roof' | 'external'
 

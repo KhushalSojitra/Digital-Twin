@@ -1,5 +1,6 @@
 import { alpha, createTheme, type PaletteMode } from '@mui/material/styles'
 import type { Brand } from './brand'
+import { autocompleteDefaults, menuDefaults } from './fitMenus'
 
 /**
  * OominiEye theme — follows the Figma design "OominiEye_Ticket" (Nov 2026).
@@ -256,7 +257,9 @@ export function buildTheme(mode: PaletteMode) {
           tooltip: { borderRadius: radius.sm + 2, fontSize: size.caption, fontWeight: weight.medium, backgroundColor: alpha(c.header, 0.94) },
         },
       },
+      MuiAutocomplete: { defaultProps: autocompleteDefaults },
       MuiMenu: {
+        defaultProps: menuDefaults,
         styleOverrides: {
           paper: {
             borderRadius: radius.lg,

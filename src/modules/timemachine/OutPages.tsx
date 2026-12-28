@@ -116,7 +116,7 @@ ${missing.length ? `<h2>Not in this pack</h2>${ul(missing.map(esc), '')}` : ''}<
   }
   return (
     <Stack spacing={1.5}>
-    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '380px minmax(0, 1fr)' }, alignItems: 'start' }}>
+    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, alignItems: 'stretch' }}>
       <TmCard title={`${ready} of ${list.length} ready`} actions={<InfoTip label="About: handover">For the day the building is given to its owner: final drawings, warranties, manuals, certificates, open work and tickets in one file. What is missing is written on its first page.</InfoTip>}>
         <Box>{list.map((x) => (
           <Stack key={x.t} direction="row" spacing={1} sx={{ py: 0.75, alignItems: 'center' }}>
@@ -127,7 +127,7 @@ ${missing.length ? `<h2>Not in this pack</h2>${ul(missing.map(esc), '')}` : ''}<
         <Button variant="contained" startIcon={<DownloadRoundedIcon />} disabled={busy} onClick={() => void pack()}>{busy ? 'Making the pack' : 'Download handover pack'}</Button>
         {note && <Typography variant="body2" color="textSecondary">{note}</Typography>}
       </TmCard>
-      <PapersTable p={p} />
+      <TmCard title={`Papers · ${papers.length}`}><PapersTable p={p} /></TmCard>
     </Box>
     </Stack>
   )
@@ -141,13 +141,13 @@ export function PapersTable({ p, setup }: { p: Project; setup?: boolean }) {
   const [note, setNote] = useState('')
   const get = async (x: Paper) => { const b = await readPaper(x); if (b) saveBlob(b, x.file ?? x.name); else setNote(`"${x.name}" could not be opened. It may be only on the computer where it was added.`) }
   const cols: Col<Paper>[] = [
-    { id: 'name', label: 'Paper', width: 280, value: (x) => x.name, render: (x) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{x.name}</Typography> },
-    { id: 'group', label: 'Kind', width: 150, value: (x) => x.group },
-    { id: 'date', label: 'Added', type: 'date', width: 120, value: (x) => x.date, text: (x) => fmtDay(x.date) },
+    { id: 'name', label: 'Paper', width: setup ? 280 : 190, value: (x) => x.name, render: (x) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{x.name}</Typography> },
+    { id: 'group', label: 'Kind', width: setup ? 150 : 120, value: (x) => x.group },
+    { id: 'date', label: 'Added', type: 'date', width: 110, value: (x) => x.date, text: (x) => fmtDay(x.date) },
   ]
   return (
     <Box>
-      <DataTable id="papers" title={`Handover papers ${p.name}`} cols={cols} rows={papers} rowKey={(x) => x.id} onOpen={(x) => void get(x)} quick={['group']} offset={355} what="Papers" actionsWidth={90} empty={setup ? 'No papers yet. Add warranties, manuals, test certificates and approvals.' : 'No papers yet.'}
+      <DataTable id="papers" title={`Handover papers ${p.name}`} cols={cols} rows={papers} rowKey={(x) => x.id} onOpen={(x) => void get(x)} quick={['group']} offset={setup ? 355 : 420} flat={!setup} what="Papers" actionsWidth={setup ? 90 : 56} empty={setup ? 'No papers yet. Add warranties, manuals, test certificates and approvals.' : 'No papers yet.'}
         actions={(x) => <><IconBtn label="Download" onClick={() => void get(x)}><DownloadRoundedIcon /></IconBtn>{setup && canEdit && <IconBtn label="Delete" onClick={async () => { if (!await askConfirm(`Delete ${x.name}?`, 'The file is removed too.', 'Delete')) return; docActions.remove(x.id); if (x.path) { if (isShared()) void dropFile(x.path); void dropPicture(x.path).catch(() => undefined) } }}><DeleteOutlineRoundedIcon /></IconBtn>}</>}
         right={setup && canEdit && <Button variant="contained" startIcon={<UploadFileRoundedIcon />} onClick={() => setAdding(true)}>Add papers</Button>} />
       {adding && <AddPapers p={p} onClose={() => setAdding(false)} />}

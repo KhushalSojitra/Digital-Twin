@@ -230,6 +230,8 @@ interface Props {
    * this camera's tickets (and their sub-tasks). From the Earth view every ticket is listed.
    */
   cameraScoped?: boolean
+  /** Named after the title when the list is not all tickets. */
+  scopeLabel?: string
 }
 
 const popoverZ = (t: { zIndex: { modal: number } }) => t.zIndex.modal + 6
@@ -275,6 +277,7 @@ export default function TicketManageDialog({
   onGoToCamera,
   scopeRequest,
   cameraScoped = false,
+  scopeLabel,
 }: Props) {
   const theme = useTheme()
   const isXs = useMediaQuery(theme.breakpoints.down('sm'))
@@ -878,7 +881,7 @@ export default function TicketManageDialog({
             <TicketManagementIcon />
           </Box>
           <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600, lineHeight: 1.2 }}>
-            Ticket Management
+            Ticket Management{scopeLabel ? ` · ${scopeLabel}` : ''}
           </Typography>
           <Box
             sx={(th) => ({

@@ -11,13 +11,16 @@ import CallSplitRoundedIcon from '@mui/icons-material/CallSplitRounded'
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded'
 import SubdirectoryArrowRightRoundedIcon from '@mui/icons-material/SubdirectoryArrowRightRounded'
 import { CopySectionsDialog, SectionsDialog } from './Sections'
-import { EmptyPage, useMe } from './pageParts'
+import { EmptyPage, Sheet, useMe } from './pageParts'
 import { docActions } from './siteData'
 import { useStale } from './settings'
+import { SiteKindsSheet } from './SetupSheets'
+import { phaseColor, phaseOf, phaseSays, usePhase, useSiteConfig } from './siteConfig'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { FormControlLabel, Switch, alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography, ToggleButton, ToggleButtonGroup } from '@mui/material'
+import { Divider, FormControlLabel, Switch, alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, TextField, Tooltip, Typography, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
 import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
@@ -43,7 +46,7 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { TOKENS, cardShadow, readable } from '../../theme/graphite'
-import { AskHost, askConfirm, askText } from '../../components/AskDialog'
+import { askConfirm, askText } from '../../components/AskDialog'
 import { IconTabs, type IconTabItem } from '../../components/ui/figma'
 import InfoTip from '../tickets/InfoTip'
 import { IconBtn } from './tmWizard'
@@ -63,8 +66,8 @@ import { Meta, WalksSetup, type WalkScreen } from './WalkScreens'
 import { goTo } from './workNav'
 import { fmtAt, useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
 import {
-  allLevels, allPlaces, drawingsUnder, floorsOf, leafSections, MAX_DEPTH, PATH, placesDown, sectionsIn, currentVersion, getProjects, kindOf, MEMBER_ROLES, PHASE_VIEW, PHASES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
-  type Building, type DrawingVersion, type Level, type MemberRole, type Phase, type Project, type ProjectType, type SheetKind,
+  allLevels, allPlaces, drawingsUnder, floorsOf, leafSections, MAX_DEPTH, PATH, placesDown, sectionsIn, currentVersion, getProjects, kindOf, MEMBER_ROLES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
+  type Building, type DrawingVersion, type Level, type MemberRole, type Project, type SheetKind,
 } from './projectData'
 
 const S = TOKENS.status
@@ -91,15 +94,15 @@ function useProjectStats(p: Project) {
     return { walks, published, review, processing, last, months, levels, withDrawing, recent }
   }, [p, s.walks, stale])
 }
-const PHASE_COLOR: Record<Phase, string> = { design: TOKENS.light.textSecondary, construction: TOKENS.light.primary, handover: S.info, maintenance: S.success }
 function PhaseChip({ p }: { p: Project }) {
-  const c = p.archived ? TOKENS.data.neutral : PHASE_COLOR[p.phase]
-  return <Chip size="small" label={p.archived ? 'Archived' : PHASES.find((x) => x.id === p.phase)!.label} sx={{ height: 24, bgcolor: 'background.paper', color: 'text.primary', '&::before': { content: '""', width: 8, height: 8, ml: 1, borderRadius: '50%', bgcolor: c } }} />
+  const now = usePhase(p), c = p.archived ? TOKENS.data.neutral : phaseColor(p.phase)
+  return <Chip size="small" label={p.archived ? 'Archived' : now.label} sx={{ height: 24, bgcolor: 'background.paper', color: 'text.primary', '&::before': { content: '""', width: 8, height: 8, ml: 1, borderRadius: '50%', bgcolor: c } }} />
 }
 
 /* ================================================================ Portfolio (landing) */
 export function ProjectsHome({ onOpen }: { onOpen: (id: string, review?: string) => void }) {
   const { admin } = useMe()
+  const conf = useSiteConfig()
   const projects = useProjects()
   const { walks } = useWalks()
   const [old, setOld] = useState(false)
@@ -107,12 +110,12 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string, review?: string)
   const archived = projects.filter((p) => p.archived).length
   const rows = projects.filter((p) => old || !p.archived).map((p) => { const ids = new Set(projectDrawingIds(p)), ws = walks.filter((w) => ids.has(w.drawingId)), floors = allLevels(p); return { p, floors: floors.length, drawn: floors.filter(({ l }) => drawingsUnder(p, l.id).size).length, walks: ws.filter((w) => w.status === 'published').length, review: ws.filter((w) => w.status === 'review').length, last: ws.map((w) => w.at).sort().at(-1) ?? '' } })
   type R = (typeof rows)[number]
-  const phase = (r: R) => (r.p.archived ? 'Archived' : PHASES.find((x) => x.id === r.p.phase)!.label)
+  const phase = (r: R) => (r.p.archived ? 'Archived' : phaseOf(conf, r.p.phase).label)
   const cols: Col<R>[] = [
     { id: 'name', label: 'Site', width: 210, value: (r) => r.p.name, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.p.name}</Typography> },
     { id: 'city', label: 'City', width: 120, value: (r) => r.p.city },
     { id: 'type', label: 'Type', width: 110, value: (r) => r.p.type },
-    { id: 'phase', label: 'Phase', width: 190, value: phase, sort: (r) => (r.p.archived ? 9 : PHASES.findIndex((x) => x.id === r.p.phase)), render: (r) => <Dot color={r.p.archived ? TOKENS.data.neutral : PHASE_COLOR[r.p.phase]}>{phase(r)}</Dot> },
+    { id: 'phase', label: 'Phase', width: 190, value: phase, sort: (r) => (r.p.archived ? 99 : conf.phases.findIndex((x) => x.id === r.p.phase)), render: (r) => <Dot color={r.p.archived ? TOKENS.data.neutral : phaseColor(r.p.phase)}>{phase(r)}</Dot> },
     { id: 'drawn', label: 'Floors with a drawing', type: 'number', width: 170, value: (r) => r.drawn, text: (r) => `${r.drawn} of ${r.floors}` },
     { id: 'review', label: 'Walks to review', type: 'number', width: 130, value: (r) => r.review, text: (r) => (r.review ? String(r.review) : '') },
     { id: 'last', label: 'Last walk', type: 'date', width: 120, value: (r) => r.last, text: (r) => (r.last ? fmtDay(r.last) : '') },
@@ -157,7 +160,8 @@ function ProjectCard({ p, onOpen }: { p: Project; onOpen: () => void }) {
   // Work can have been seen on walks that are not in this demo.
   const last = [st.last?.slice(0, 10), pr.asOf].filter((x) => !!x).sort().at(-1)
   const days = useStale()
-  const stale = last && daysSince(last) > days && p.phase === 'construction'
+  const watch = usePhase(p).stale
+  const stale = last && daysSince(last) > days && watch
   return (
     <Box role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}
       sx={(t) => ({ height: '100%', boxSizing: 'border-box', cursor: 'pointer', borderRadius: `${TOKENS.radius.lg}px`, p: 1, bgcolor: 'background.paper', boxShadow: cardShadow(t.palette.mode), transition: 'transform 150ms, box-shadow 150ms', '&:hover': { transform: 'translateY(-2px)', boxShadow: cardShadow(t.palette.mode, true) } })}>
@@ -188,31 +192,31 @@ function ProjectCard({ p, onOpen }: { p: Project; onOpen: () => void }) {
   )
 }
 
-const TYPES: ProjectType[] = ['Office', 'Hotel', 'Hospital', 'Residential', 'Mall', 'Villa', 'Commercial']
 /** Only what a site needs to exist. Floors, drawings, work and people are added on their own pages (Khushal, 28 Dec). */
 function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
-  const first = { name: '', city: '', type: 'Hotel' as ProjectType, phase: 'construction' as Phase, start: new Date().toISOString().slice(0, 10), end: '' }
+  const first = { name: '', city: '', type: '', phase: '', start: new Date().toISOString().slice(0, 10), end: '' }
+  const c = useSiteConfig()
   const [f, setF] = useState(first)
+  const [gear, setGear] = useState(false)
+  // Nothing chosen yet, or the choice was removed behind the gear.
+  const v = { ...f, type: c.types.includes(f.type) ? f.type : c.types[0], phase: (c.phases.find((x) => x.id === f.phase) ?? c.phases.find((x) => x.id === 'construction') ?? c.phases[0]).id }
   const wrong = !!f.end && !!f.start && f.end < f.start
-  const create = () => { const id = projectActions.create({ ...f, name: f.name.trim(), city: f.city.trim(), country: 'India' }); setF(first); onCreated(id) }
+  const create = () => { const id = projectActions.create({ ...v, name: f.name.trim(), city: f.city.trim(), country: 'India' }); setF(first); onCreated(id) }
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>New site</DialogTitle>
-      <DialogContent dividers><SiteFields v={f} set={(x) => setF({ ...f, ...x })} phase wrong={wrong} /></DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={!f.name.trim() || wrong} onClick={create}>Create</Button>
-      </DialogActions>
-    </Dialog>
+    <Sheet open={open} title="New site" gear={{ label: 'Types and phases', onClick: () => setGear(true) }} onClose={onClose} actions={<><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!f.name.trim() || wrong} onClick={create}>Create</Button></>}>
+      <SiteFields v={v} set={(x) => setF({ ...f, ...x })} phase wrong={wrong} />
+      {gear && <SiteKindsSheet onClose={() => setGear(false)} />}
+    </Sheet>
   )
 }
 function SiteFields({ v, set, phase, wrong }: { v: Pick<Project, 'name' | 'city' | 'type' | 'phase' | 'start' | 'end'>; set: (x: Partial<Project>) => void; phase?: boolean; wrong: boolean }) {
+  const c = useSiteConfig()
   return (
-    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
+    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr', pt: 0.5 }}>
       <TextField label="Site name" value={v.name} onChange={(e) => set({ name: e.target.value })} autoFocus sx={{ gridColumn: '1 / -1' }} />
       <TextField label="City" value={v.city} onChange={(e) => set({ city: e.target.value })} sx={phase ? { gridColumn: '1 / -1' } : undefined} />
-      <TextField select label="Type" value={v.type} onChange={(e) => set({ type: e.target.value as ProjectType })}>{TYPES.map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
-      {phase && <TextField select label="Phase" value={v.phase} onChange={(e) => set({ phase: e.target.value as Phase })}>{PHASES.map((x) => <MenuItem key={x.id} value={x.id}>{x.label}</MenuItem>)}</TextField>}
+      <TextField select label="Type" value={v.type} onChange={(e) => set({ type: e.target.value })}>{(c.types.includes(v.type) ? c.types : [...c.types, v.type]).map((x) => <MenuItem key={x} value={x}>{x}</MenuItem>)}</TextField>
+      {phase && <TextField select label="Phase" value={v.phase} onChange={(e) => set({ phase: e.target.value })}>{c.phases.map((x) => <MenuItem key={x.id} value={x.id}>{x.label}</MenuItem>)}</TextField>}
       <TextField type="date" label="Start" value={v.start} onChange={(e) => set({ start: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
       <TextField type="date" label="Planned end" value={v.end} error={wrong} helperText={wrong ? 'Before the start' : undefined} onChange={(e) => set({ end: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
     </Box>
@@ -223,13 +227,13 @@ function EditProjectDialog({ p, onClose }: { p: Project | null; onClose: () => v
   const [f, setF] = useState<Partial<Project>>({})
   const v = { ...p, ...f } as Project
   const wrong = !!v.end && !!v.start && v.end < v.start
+  const [gear, setGear] = useState(false)
   const close = () => { setF({}); onClose() }
   return (
-    <Dialog open={!!p} onClose={close} maxWidth="sm" fullWidth>
-      <DialogTitle>Edit site</DialogTitle>
-      {p && <DialogContent dividers><SiteFields v={v} set={(x) => setF({ ...f, ...x })} wrong={wrong} /></DialogContent>}
-      <DialogActions><Button onClick={close}>Cancel</Button><Button variant="contained" disabled={!v.name?.trim() || wrong} onClick={() => { if (p) projectActions.update(p.id, f); close() }}>Save</Button></DialogActions>
-    </Dialog>
+    <Sheet open={!!p} title="Edit site" gear={{ label: 'Types and phases', onClick: () => setGear(true) }} onClose={close} actions={<><Button onClick={close}>Cancel</Button><Button variant="contained" disabled={!v.name?.trim() || wrong} onClick={() => { if (p) projectActions.update(p.id, f); close() }}>Save</Button></>}>
+      {p && <SiteFields v={v} set={(x) => setF({ ...f, ...x })} wrong={wrong} />}
+      {gear && <SiteKindsSheet onClose={() => setGear(false)} />}
+    </Sheet>
   )
 }
 
@@ -245,13 +249,17 @@ const PGROUPS: (IconTabItem<PGroup> & { pages: { id: PTab; label: string }[] })[
   { value: 'team', label: 'Team & access', icon: <GroupOutlinedIcon />, pages: [{ id: 'team', label: 'Team & access' }] },
 ]
 
-export function ProjectPage({ id, review, onBack, tab, setTab }: { id: string; /** Open this walk for review. */ review?: string; onBack: () => void; tab: PTab; setTab: (t: PTab) => void }) {
+export function ProjectPage({ id, review, onBack, tab: asked, setTab }: { id: string; /** Open this walk for review. */ review?: string; onBack: () => void; tab: PTab; setTab: (t: PTab) => void }) {
   const p = useProjects().find((x) => x.id === id)
   const photoRef = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState(false)
-  const [walkScreen, setWalkScreen] = useState<WalkScreen>(review && tab === 'walks' ? { kind: 'review', id: review } : { kind: 'list' })
+  const [walkScreen, setWalkScreen] = useState<WalkScreen>(review && asked === 'walks' ? { kind: 'review', id: review } : { kind: 'list' })
+  const conf = useSiteConfig()
+  // Fixed cameras come once the building stands: the phase says when the tab is there.
+  const groups = PGROUPS.filter((g) => g.value !== 'cameras' || !p || phaseOf(conf, p.phase).show.includes('cameras'))
+  const group = groups.find((g) => g.pages.some((x) => x.id === asked)) ?? PGROUPS[0]
+  const tab = group.pages.some((x) => x.id === asked) ? asked : group.pages[0].id
   const busy = tab === 'walks' && walkScreen.kind !== 'list'
-  const group = PGROUPS.find((g) => g.pages.some((x) => x.id === tab)) ?? PGROUPS[0]
   const go = (t: PTab) => { setWalkScreen({ kind: 'list' }); setTab(t) }
   if (!p) return <TmCard title="Site"><Typography color="textSecondary">This site no longer exists.</Typography><Button onClick={onBack} sx={{ mt: 1 }}>Back to sites</Button></TmCard>
   return (
@@ -276,7 +284,7 @@ export function ProjectPage({ id, review, onBack, tab, setTab }: { id: string; /
         </Stack>
       </Box>}
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center', borderBottom: 1, borderColor: 'divider', '& .MuiTabs-root': { flex: 1, minWidth: 0, mb: 0 } }}>
-        <IconTabs value={group.value} onChange={(g) => go(PGROUPS.find((x) => x.value === g)!.pages[0].id)} items={PGROUPS} />
+        <IconTabs value={group.value} onChange={(g) => go(PGROUPS.find((x) => x.value === g)!.pages[0].id)} items={groups} />
         {!busy && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => { setTab('walks'); setWalkScreen({ kind: 'new' }) }} sx={{ flexShrink: 0 }}>Add walk</Button>}
       </Stack>
       {group.pages.length > 1 && !busy && (
@@ -294,7 +302,6 @@ export function ProjectPage({ id, review, onBack, tab, setTab }: { id: string; /
       {tab === 'walks' && !busy && <WalkStats p={p} />}
       {tab === 'walks' && <WalksSetup project={p} onNewDrawing={(d) => projectActions.addUnassigned(p.id, d)} ctl={[walkScreen, setWalkScreen]} />}
       {tab === 'team' && <Team p={p} />}
-      <AskHost />
       <ImportHost p={p} />
       <EditProjectDialog p={editing ? p : null} onClose={() => setEditing(false)} />
     </Stack>
@@ -305,13 +312,17 @@ export function ProjectPage({ id, review, onBack, tab, setTab }: { id: string; /
 function PhaseMenu({ p }: { p: Project }) {
   const [el, setEl] = useState<HTMLElement | null>(null)
   const { canEdit } = useMe()
-  const now = PHASES.find((x) => x.id === p.phase)!
+  const conf = useSiteConfig(), now = phaseOf(conf, p.phase)
+  const [gear, setGear] = useState(false)
   return (
     <>
       <Tooltip title={canEdit ? 'Change the phase of this site' : 'Phase of this site'}><span><Button aria-label={`Phase: ${now.label}`} disabled={!canEdit} onClick={(e) => setEl(e.currentTarget)} endIcon={canEdit ? <ExpandMoreRoundedIcon /> : undefined} sx={{ height: 36, bgcolor: TOKENS.overlay.bg, color: '#FFFFFF', '&:hover': { bgcolor: TOKENS.overlay.bgHover }, '&.Mui-disabled': { color: '#FFFFFF' } }}>{now.label}</Button></span></Tooltip>
       <Menu anchorEl={el} open={!!el} onClose={() => setEl(null)}>
-        {PHASES.map((x) => <MenuItem key={x.id} selected={x.id === p.phase} onClick={() => { projectActions.update(p.id, { phase: x.id }); setEl(null) }}><ListItemText primary={x.label} secondary={PHASE_VIEW[x.id].says} /></MenuItem>)}
+        {conf.phases.map((x) => <MenuItem key={x.id} selected={x.id === p.phase} onClick={() => { projectActions.update(p.id, { phase: x.id }); setEl(null) }}><ListItemText primary={x.label} secondary={phaseSays(x)} /></MenuItem>)}
+        <Divider component="li" />
+        <MenuItem onClick={() => { setEl(null); setGear(true) }}><ListItemIcon><SettingsOutlinedIcon fontSize="small" /></ListItemIcon><ListItemText>Types and phases</ListItemText></MenuItem>
       </Menu>
+      {gear && <SiteKindsSheet onClose={() => setGear(false)} />}
     </>
   )
 }

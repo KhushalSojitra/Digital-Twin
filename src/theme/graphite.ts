@@ -1,6 +1,7 @@
 import { alpha, createTheme, darken, lighten, type PaletteMode } from '@mui/material/styles'
 
 import type { Brand } from './brand'
+import { autocompleteDefaults, menuDefaults } from './fitMenus'
 import graphite from './graphite.theme.json'
 
 /**
@@ -278,7 +279,9 @@ export function buildGraphite(mode: PaletteMode) {
           tooltip: { borderRadius: radius.sm + 2, fontSize: size.caption, fontWeight: weight.medium, backgroundColor: alpha(c.header, 0.94) },
         },
       },
+      MuiAutocomplete: { defaultProps: autocompleteDefaults },
       MuiMenu: {
+        defaultProps: menuDefaults,
         styleOverrides: {
           paper: {
             borderRadius: radius.lg,

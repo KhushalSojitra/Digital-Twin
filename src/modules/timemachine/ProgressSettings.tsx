@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Box, Button, Chip, FormControlLabel, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, FormControlLabel, Radio, RadioGroup, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import { TOKENS, readable } from '../../theme/graphite'
-import { askConfirm } from '../../components/AskDialog'
+import { askConfirm, askText } from '../../components/AskDialog'
 import { useMe } from './pageParts'
 import type { Project } from './projectData'
-import { getWork, settingsOf, tradesOf, useWork, workActions, type CountMode } from './workData'
+import { getWork, settingsOf, TRADES, tradesOf, useWork, workActions, type CountMode } from './workData'
 
 const MODES: { id: CountMode; label: string; text: string }[] = [
   { id: 'people', label: 'People mark the work', text: 'Only what a person marks is counted. AI suggestions are hidden.' },
@@ -28,28 +28,30 @@ export function WhoDecides({ p }: { p: Project }) {
   )
 }
 
-/** Which kinds of work a site has. */
+/** Which types of work a site has. The same list behind every gear that offers it. */
 export function KindsOfWork({ p }: { p: Project }) {
   useWork()
   const { canEdit } = useMe()
-  const all = tradesOf(p.id)
+  const all = tradesOf(p.id), gone = TRADES.filter((t) => settingsOf(p.id).hide?.includes(t.id))
   const [name, setName] = useState('')
+  const back = gone.find((t) => t.label.toLowerCase() === name.trim().toLowerCase())
   const twin = all.some((t) => t.label.toLowerCase() === name.trim().toLowerCase())
-  const add = () => { if (!canEdit || !name.trim() || twin) return; workActions.addTrade(p, name.trim()); setName('') }
+  const add = () => { if (!canEdit || !name.trim() || twin) return; if (back) workActions.bringBack(p.id, back.id); else workActions.addKind(p.id, name.trim()); setName('') }
+  const rename = async (id: string, label: string) => { const v = (await askText('Rename type of work', 'Name', label))?.trim(); if (v && v !== label && !all.some((t) => t.id !== id && t.label.toLowerCase() === v.toLowerCase())) workActions.renameKind(p.id, id, v) }
   const remove = async (id: string, label: string) => {
-    const n = getWork().items.filter((i) => i.projectId === p.id && i.trade === id).reduce((k, i) => k + i.sightings.length, 0)
-    if (await askConfirm(`Remove ${label}?`, n ? `${n} mark${n === 1 ? '' : 's'} and any proof of this work are deleted too.` : 'It is no longer followed on any floor.', 'Remove')) workActions.removeTrade(p.id, id)
+    const its = getWork().items.filter((i) => i.projectId === p.id && i.trade === id), n = its.reduce((k, i) => k + i.sightings.length, 0)
+    if (!its.length || await askConfirm(`Remove ${label}?`, `It is taken off ${its.length} floor${its.length === 1 ? '' : 's'}${n ? `. ${n} mark${n === 1 ? '' : 's'} and any proof of this work are deleted too` : ''}.`, 'Remove')) workActions.removeTrade(p.id, id)
   }
   return (
     <Stack spacing={2}>
-        <Typography variant="body2" sx={{ fontWeight: TOKENS.weight.medium }}>Kinds of work on this site</Typography>
-        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          {all.map((t) => <Chip key={t.id} label={t.label} variant={t.own ? 'outlined' : 'filled'} onDelete={t.own && canEdit ? () => void remove(t.id, t.label) : undefined} />)}
-        </Stack>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
-          <TextField size="small" label="Add your own" placeholder="Waterproofing, HVAC, False ceiling" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} error={twin && !!name.trim()} helperText={twin && name.trim() ? 'Already in the list' : 'Added to every floor as not started, so the % goes down until it is marked. For some floors only, use Add work.'} sx={{ flex: 1 }} />
-          <Button variant="contained" disabled={!canEdit || !name.trim() || twin} onClick={add} sx={{ mt: 0.25 }}>Add</Button>
-        </Stack>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        {all.map((t) => <Tooltip key={t.id} title={t.own && canEdit ? 'Click to rename' : ''}><Chip label={t.label} onClick={t.own && canEdit ? () => void rename(t.id, t.label) : undefined} onDelete={canEdit && all.length > 1 ? () => void remove(t.id, t.label) : undefined} /></Tooltip>)}
+      </Stack>
+      {canEdit && <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+        <TextField size="small" label="Add a type" placeholder="Waterproofing, HVAC, False ceiling" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} error={twin} helperText={twin ? 'Already in the list' : undefined} sx={{ flex: 1 }} />
+        <Button variant="contained" disabled={!name.trim() || twin} onClick={add} sx={{ height: 40 }}>Add</Button>
+      </Stack>}
+      {gone.length > 0 && canEdit && <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}><Typography variant="body2" color="textSecondary">Removed:</Typography>{gone.map((t) => <Chip key={t.id} variant="outlined" label={`+ ${t.label}`} aria-label={`Use ${t.label} again`} onClick={() => workActions.bringBack(p.id, t.id)} />)}</Stack>}
     </Stack>
   )
 }

@@ -14,8 +14,10 @@ import { MoreMenu, type MoreItem } from './MoreMenu'
 import { allPlaces, type Project } from './projectData'
 import { IconBtn } from './tmWizard'
 import { cameraName, dateLook, pictureAt, fmtAt, fmtSec, stepOf, useWalks, walkActions, walkPath, type Walk, type WalkDrawing, type WalkStatus } from './walkData'
-import { tradeLabel, useWork, workActions } from './workData'
+import { fmtDay, tradeLabel, useWork, workActions } from './workData'
 import { viewThumb } from './workPictures'
+import { Contact, missedText } from './PlanPages'
+import { person, type DueWalk } from './siteData'
 
 const S = TOKENS.status
 export const WALK_STATUS: Record<WalkStatus, { label: string; color: string; order: number }> = {
@@ -49,10 +51,10 @@ function WalkPreview({ w }: { w: Walk }) {
     : <Box sx={{ width: 50, height: 31, borderRadius: '4px', bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'text.secondary', '& svg': { fontSize: 18 } }}><DirectionsWalkRoundedIcon /></Box>
 }
 
-interface Row { w: Walk; building: string; floor: string; bi: number; order: number; version?: number; camera: string; seconds: number; unsure: number; tickets: number; work: string }
+interface Row { w: Walk; due?: DueWalk; building: string; floor: string; bi: number; order: number; version?: number; camera: string; seconds: number; unsure: number; tickets: number; work: string }
 
 /** Every walk of a site in one list. In Setup with its status and Review; in Time Machine only the published ones. */
-export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right, more }: { p: Project; drawings: WalkDrawing[]; walks: Walk[]; onReview?: (id: string) => void; onOpen: (w: Walk) => void; offset?: number; right?: ReactNode; more?: MoreItem[] }) {
+export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right, more, due = [] }: { /** Planned walks that nobody made, or that are due today. */ due?: DueWalk[];  p: Project; drawings: WalkDrawing[]; walks: Walk[]; onReview?: (id: string) => void; onOpen: (w: Walk) => void; offset?: number; right?: ReactNode; more?: MoreItem[] }) {
   const { files } = useWalks()
   const { tickets } = useTickets()
   const work = useWork()
@@ -63,7 +65,8 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
     const seen = new Map<string, Set<string>>()
     for (const it of work.items) if (it.projectId === p.id) for (const s of it.sightings) if (s.walkId) seen.set(s.walkId, (seen.get(s.walkId) ?? new Set()).add(tradeLabel(it.trade)))
     const camera = new Map(files.map((f) => [f.id, f.serial]))
-    return walks.map((w): Row => {
+    const planned = due.map((d): Row => ({ due: d, w: { id: `due|${d.plan.id}|${d.date}`, drawingId: '', files: [], at: d.date, pins: [], status: 'queued', progress: 0, base: [], createdAt: '' }, building: '', floor: d.missed.length > 3 ? `${d.missed.length} of ${d.total} floors` : d.missed.map((m) => m.name).join(', '), bi: 1e9, order: 1e9, camera: '', seconds: 0, unsure: 0, tickets: 0, work: '' }))
+    return [...planned, ...walks.map((w): Row => {
       const at = place.get(w.drawingId)
       const busy = w.status === 'queued' || w.status === 'processing'
       const path = busy ? [] : walkPath(w)
@@ -71,18 +74,19 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
         w, building: at?.b ?? 'Not placed', floor: at?.l ?? drawings.find((d) => d.id === w.drawingId)?.name ?? 'Not placed', bi: at?.bi ?? 1e9, order: at?.order ?? 1e9, version: at?.v,
         camera: cameraName(camera.get(w.files[0]) ?? ''), seconds: path.at(-1)?.t ?? 0, unsure: path.filter((q) => q.conf < 0.6).length, tickets: count.get(w.id) ?? 0, work: [...(seen.get(w.id) ?? [])].join(', '),
       }
-    })
-  }, [p, drawings, walks, files, tickets, work.items])
-  const status = (r: Row) => (r.w.edited && r.w.status !== 'queued' && r.w.status !== 'processing' ? { label: 'Submit again', color: S.warning, order: 0 } : WALK_STATUS[r.w.status])
+    })]
+  }, [p, drawings, walks, files, tickets, work.items, due])
+  const status = (r: Row) => (r.due ? (r.due.state === 'today' ? { label: 'Due today', color: S.info, order: 1 } : { label: 'Missed', color: S.danger, order: 0 }) : !onReview ? { label: 'Walked', color: S.success, order: 2 } : r.w.edited && r.w.status !== 'queued' && r.w.status !== 'processing' ? { label: 'Submit again', color: S.warning, order: 0 } : WALK_STATUS[r.w.status])
   const n = (v: number) => (v ? String(v) : '')
   const cols: Col<Row>[] = [
-    ...(onReview ? [{ id: 'status', label: 'Status', width: 140, value: (r: Row) => status(r).label, sort: (r: Row) => status(r).order, render: (r: Row) => (r.w.status === 'processing' || r.w.status === 'queued'
+    ...(onReview || due.length ? [{ id: 'status', label: 'Status', width: 140, value: (r: Row) => status(r).label, sort: (r: Row) => status(r).order, render: (r: Row) => (!r.due && (r.w.status === 'processing' || r.w.status === 'queued')
       ? <Tooltip title={r.w.local ? `Waiting for results/${r.w.id}/result.json in your folder` : r.w.status === 'queued' ? 'Waiting for the processing server' : `${stepOf(r.w.progress).label} · ${r.w.progress}%`}><Box><Dot color={status(r).color}>{status(r).label}</Dot><LinearProgress variant={r.w.status === 'queued' || r.w.local ? 'indeterminate' : 'determinate'} value={r.w.progress} sx={{ height: 3, borderRadius: 2 }} /></Box></Tooltip>
       : <Dot color={status(r).color}>{status(r).label}</Dot>) }] : []),
-    { id: 'photo', label: 'Picture', width: 76, visual: true, value: () => '', render: (r) => <WalkPreview w={r.w} /> },
-    { id: 'date', label: 'Date', type: 'date', width: 185, value: (r) => r.w.at, text: (r) => fmtAt(r.w.at) },
+    { id: 'photo', label: 'Picture', width: 76, visual: true, value: () => '', render: (r) => (r.due ? null : <WalkPreview w={r.w} />) },
+    { id: 'date', label: 'Date', type: 'date', width: 185, value: (r) => r.w.at, text: (r) => (r.due ? fmtDay(r.w.at) : fmtAt(r.w.at)) },
     { id: 'building', label: 'Building', width: 140, value: (r) => r.building, sort: (r) => r.bi, hidden: p.buildings.length < 2 },
     { id: 'floor', label: 'Floor', width: 190, value: (r) => r.floor, sort: (r) => r.order },
+    ...(due.length ? [{ id: 'who', label: 'Planned for', width: 150, value: (r: Row) => (r.due ? person(r.due.plan.who)?.displayName ?? 'Nobody chosen' : '') }] : []),
     { id: 'version', label: 'Drawing', width: 90, value: (r) => (r.version ? `v${r.version}` : ''), hidden: !rows.some((r) => r.version) },
     { id: 'camera', label: 'Camera', width: 150, value: (r) => r.camera, hidden: true },
     { id: 'length', label: 'Length', type: 'number', width: 85, value: (r) => r.seconds, text: (r) => (r.seconds ? fmtSec(r.seconds) : ''), hidden: true },
@@ -114,8 +118,8 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
     )
   })
   return (
-    <DataTable id={onReview ? 'walks' : 'walks-view'} title={`Walks ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.w.id} quick={[...(onReview ? ['status'] : []), 'building', 'floor']} sort={[{ col: 'date', dir: 'desc' }]}
-      onOpen={(r) => (r.w.status === 'published' ? onOpen(r.w) : r.w.status === 'review' ? onReview?.(r.w.id) : undefined)} actions={actions} actionsWidth={150} right={right} offset={offset} what="Walks" more={more}
+    <DataTable id={onReview ? 'walks' : 'walks-view'} title={`Walks ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.w.id} quick={['status', 'building', 'floor', 'who']} sort={[{ col: 'date', dir: 'desc' }]}
+      onOpen={(r) => (r.due ? undefined : r.w.status === 'published' ? onOpen(r.w) : r.w.status === 'review' ? onReview?.(r.w.id) : undefined)} actions={actions || (due.length ? (r) => (r.due?.state === 'missed' && person(r.due.plan.who) ? <Contact username={r.due.plan.who} text={missedText(p, r.due)} /> : null) : undefined)} actionsWidth={onReview ? 150 : 120} right={right} offset={offset} what="Walks" more={more}
       empty={onReview ? 'No walks yet. Press Add walk to add the first one.' : 'No published walks yet. Add and publish one in Time Machine Setup.'} />
   )
 }

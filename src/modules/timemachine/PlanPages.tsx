@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Button, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CallOutlinedIcon from '@mui/icons-material/CallOutlined'
@@ -8,17 +8,12 @@ import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
 import WhatsAppIcon from '@mui/icons-material/WhatsApp'
 import { TOKENS } from '../../theme/graphite'
 import { askConfirm } from '../../components/AskDialog'
-import InfoTip from '../tickets/InfoTip'
 import { DataTable, type Col } from './DataTable'
 import { DayPicker, EmptyPage, FloorsField, PersonField, Sheet, useMe } from './pageParts'
 import type { Project } from './projectData'
-import { DAYS, docActions, docsOf, dueWalks, newId, person, planLevels, useDocs, type DueWalk, type WalkPlan } from './siteData'
+import { DAYS, docActions, docsOf, newId, person, planLevels, useDocs, type DueWalk, type WalkPlan } from './siteData'
 import { IconBtn } from './tmWizard'
-import { useTmSetting } from './tmUi'
-import { useWalks } from './walkData'
-import { Dot } from './WalksTable'
 import { fmtDay, PACE_LABEL, today, type PaceKind } from './workData'
-import { SetupButton } from './setupLink'
 
 const S = TOKENS.status
 export const PACE_COLOR: Record<PaceKind, string> = { late: S.danger, over: S.warning, ahead: TOKENS.data.ahead, ok: S.success, none: TOKENS.data.neutral, done: S.success, slow: S.warning }
@@ -64,26 +59,6 @@ export function WalkPlanSetup({ p }: { p: Project }) {
   )
 }
 
-/** Time Machine: which planned walks were done, and who missed one. */
-export function WalkPlanPage({ p }: { p: Project }) {
-  const docs = useDocs()
-  const walks = useWalks().walks
-  const [back] = useTmSetting('plan.backDays', 30)
-  const due = useMemo(() => dueWalks(p, docs, walks, back), [p, docs, walks, back])
-  if (!docsOf(docs, p.id, 'plan').length) return <EmptyPage icon={<EventRepeatRoundedIcon />} title="No planned walks" text="Anyone can walk any time. When walks are planned, you see here who did them, who missed one, and how to contact them." action={<SetupButton site={p.id} page="plan" label="Plan walks in Setup" main />} />
-  const state = { done: { t: 'Done', c: S.success, o: 2 }, missed: { t: 'Missed', c: S.danger, o: 0 }, today: { t: 'Due today', c: S.info, o: 1 } } as const
-  const cols: Col<DueWalk>[] = [
-    { id: 'state', label: 'Status', width: 130, value: (d) => state[d.state].t, sort: (d) => state[d.state].o, render: (d) => <Dot color={state[d.state].c}>{state[d.state].t}</Dot> },
-    { id: 'date', label: 'Date', type: 'date', width: 130, value: (d) => d.date, text: (d) => fmtDay(d.date) },
-    { id: 'plan', label: 'Walk', width: 170, value: (d) => d.plan.name },
-    { id: 'who', label: 'Person', width: 170, value: (d) => person(d.plan.who)?.displayName ?? 'Nobody chosen' },
-    { id: 'floors', label: 'Floors walked', width: 120, value: (d) => d.total - d.missed.length, type: 'number', text: (d) => `${d.total - d.missed.length} of ${d.total}` },
-    { id: 'missed', label: 'Not walked', width: 260, value: (d) => d.missed.map((m) => m.name).join(', ') },
-    { id: 'contact', label: 'Contact', width: 170, visual: true, value: () => '', render: (d) => (d.state === 'missed' ? <Contact username={d.plan.who} text={missedText(p, d)} /> : null) },
-  ]
-  return <DataTable id="due" title={`Planned walks ${p.name}`} cols={cols} rows={due} rowKey={(d) => `${d.plan.id}${d.date}`} quick={['state', 'who']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty={`Nothing was due in the last ${back} days.`}
-    what="Planned walks" info={<InfoTip label="About: planned walks">A floor counts as walked when anybody recorded it on that day.</InfoTip>} />
-}
 /** "Mon, Thu walk": named by its days, so nobody types it. */
 const autoName = (d: WalkPlan) => (d.days.length === 7 ? 'Daily walk' : `${d.days.map((x) => DAYS[x]).join(', ')} walk`)
 function PlanSheet({ p, first, onClose }: { p: Project; first: WalkPlan; onClose: () => void }) {

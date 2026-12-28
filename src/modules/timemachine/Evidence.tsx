@@ -6,6 +6,7 @@ import { usePreference } from '../../state/PreferencesContext'
 import { useLocalPicture, walkFiles } from './localUi'
 import { currentVersion, drawingPlace, getProjects, kindOf, sheetKindsOf, versionsOf, type SheetKind } from './projectData'
 import { sightingPicture } from './proofFile'
+import { SetupButton } from './setupLink'
 import { SplitPane } from './SplitPane'
 import { TmViewer } from './tmUi'
 import { atSecond, camYaw, dateLook, fmtAt, fmtSec, pictureAt, useWalks, walkPath, type Walk } from './walkData'
@@ -96,15 +97,18 @@ export function EvidencePane({ it, focus, height = 'max(340px, calc(100vh - 470p
             </Tooltip>) })}
         </Stack>
       )}
-      <SplitPane height={height}
+      {!d && s ? <>
+        <SightingView key={s.id} it={it} s={s} height={height} onYaw={setYaw} />
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="body2" color="textSecondary">{spot ? 'The drawing of this walk is no longer on the floor.' : 'Sample of this demo. On a real site a picture always comes from a walk, and a walk needs a drawing.'}</Typography><SetupButton site={it.projectId} page="overview" label="Add a drawing" /></Stack>
+      </> : <SplitPane height={height}
         left={d ? <>
           <WalkMap key={d.id} drawing={d} tints={tints} onRoomClick={(r) => it.rooms.includes(r) && go(r)} spots={marks.filter((m) => m.id !== s?.id)} onSpotClick={(id) => { const m = marks.find((x) => x.id === id); if (m) go(m.room, id) }} at={here?.at} yaw={here ? camYaw(here.walk, here.at, yaw ?? s?.yaw ?? here.at.heading) : undefined} showDots={false} />
           <Stack direction="row" spacing={1} sx={{ position: 'absolute', left: 12, bottom: 12, alignItems: 'center', maxWidth: 'calc(100% - 24px)' }}>
             {kinds.length > 1 && <TextField select size="small" value={shown} onChange={(e) => setKind(e.target.value as SheetKind)} slotProps={{ htmlInput: { 'aria-label': 'Drawing' } }} sx={{ bgcolor: 'background.paper', borderRadius: 1 }}>{kinds.map((k) => <MenuItem key={k} value={k}>{k}</MenuItem>)}</TextField>}
             <Typography variant="caption" sx={{ px: 1, py: 0.5, borderRadius: 1, bgcolor: 'background.paper' }}>{kinds.length > 1 ? '' : `${shown} `}{version && level && versionsOf(level, shown!).length > 1 ? `v${version.version}` : ''}{spot && !here ? ' Places are marked on the floor plan' : kinds.length > 1 ? '' : 'as drawn'}</Typography>
           </Stack>
-        </> : <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center', p: 2 }}><Typography variant="body2" color="textSecondary">No drawing on this floor yet, so there is nothing to compare with.</Typography></Stack>}
-        right={s ? <SightingView key={s.id} it={it} s={s} height={height} onYaw={setYaw} /> : <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center', p: 2 }}><Typography variant="body2" color="textSecondary">{room} was never seen on a walk.</Typography></Stack>} />
+        </> : <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center', p: 2 }}><Typography variant="body2" color="textSecondary">No drawing on this floor yet.</Typography></Stack>}
+        right={s ? <SightingView key={s.id} it={it} s={s} height={height} onYaw={setYaw} /> : <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center', p: 2 }}><Typography variant="body2" color="textSecondary">{room} was never seen on a walk.</Typography></Stack>} />}
       {s && (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Typography variant="body2" sx={{ flex: 1 }}>{says}</Typography>

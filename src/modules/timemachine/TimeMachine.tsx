@@ -11,7 +11,7 @@ import { IconTabs, PageHeader, closeButtonSx, type IconTabItem } from '../../com
 import { usePreference } from '../../state/PreferencesContext'
 import { monitoringSettings, setupSettings, type ScreenSet } from './ScreenSettings'
 import { ProjectPage, ProjectsHome } from './ProjectScreens'
-import { PHASE_VIEW, projectDrawingIds, useProjects, type Phase, type Project } from './projectData'
+import { projectDrawingIds, useProjects, type Project } from './projectData'
 import { SiteWalks } from './SiteWalks'
 import { ProofScreen, SitesHome, SiteWork, WorkDialog } from './WorkScreens'
 import { goTo, useNav, type Nav, type SiteView } from './workNav'
@@ -29,7 +29,8 @@ import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined'
 import TodayRoundedIcon from '@mui/icons-material/TodayRounded'
 import { SharedChip, SharedData } from './SharedBar'
 import { TodayPage } from './TodayPage'
-import { WalkPlanPage } from './PlanPages'
+import { configOf, phaseOf } from './siteConfig'
+import { TicketsButton } from './SiteTickets'
 import { CamerasPage } from './CamerasPage'
 import { ChecksPage } from './CheckPages'
 import { BillsPage, ContractorsPage } from './MoneyPages'
@@ -41,7 +42,7 @@ import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined'
 /** The feature's own line; the product's line is in the header. */
 const TAGLINE = 'Every day of your site, one click away'
 
-function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, back, ai, page, tagline, children }: { /** Last step of the trail, when it is not the open tab. */ page?: string; back?: { label: string; on: () => void }; /** What the assistant is asked about. */ ai: { where: string; project?: string }; title: string; tagline?: string; icon: ReactElement; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; /** The settings of the screen that is open. */ settings?: ScreenSet; children: ReactNode }) {
+function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, back, ai, page, tagline, tickets, children }: { tickets?: ReactNode;  /** Last step of the trail, when it is not the open tab. */ page?: string; back?: { label: string; on: () => void }; /** What the assistant is asked about. */ ai: { where: string; project?: string }; title: string; tagline?: string; icon: ReactElement; tabs: IconTabItem<T>[]; tab: T; setTab: (t: T) => void; /** The settings of the screen that is open. */ settings?: ScreenSet; children: ReactNode }) {
   const current = tabs.find((t) => t.value === tab) ?? tabs[0]
   const [open, setOpen] = useState(false)
   return (
@@ -55,11 +56,12 @@ function Shell<T extends string>({ title, icon, tabs, tab, setTab, settings, bac
         {/* The assistant is always the last button, so it never moves; the gear stands before it. */}
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
           <SharedChip />
+          {tickets}
           {settings && <Tooltip title={settings.title}><IconButton aria-label="Settings" onClick={() => setOpen(true)}><SettingsOutlinedIcon /></IconButton></Tooltip>}
           <AiButton where={ai.where} project={ai.project} suggestions={ai.project ? ASK_SITE : ASK_ALL} />
         </Stack>
       </Stack>
-      <Dialog open={open && !!settings} onClose={() => setOpen(false)} maxWidth="md" fullWidth>
+      <Dialog open={open && !!settings} onClose={() => setOpen(false)} maxWidth={settings?.wide ? 'lg' : 'md'} fullWidth>
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <SettingsOutlinedIcon />
           <Typography variant="h6" sx={{ flex: 1 }}>{settings?.title}</Typography>
@@ -82,14 +84,12 @@ type Group = 'progress' | 'walks' | 'checks' | 'contractors' | 'money' | 'report
 /** Six tabs; the pages of a tab are the small buttons under it. */
 const GROUPS: (IconTabItem<Group> & { pages: { id: Page; label: string }[] })[] = [
   { value: 'progress', label: 'Progress', icon: <DonutLargeRoundedIcon />, pages: [{ id: 'work', label: 'Work' }, { id: 'photos', label: 'Seen on site' }] },
-  { value: 'walks', label: 'Walks', icon: <DirectionsWalkRoundedIcon />, pages: [{ id: 'walkthrough', label: 'Walkthrough' }, { id: 'plan', label: 'Planned walks' }, { id: 'cameras', label: 'Cameras' }] },
+  { value: 'walks', label: 'Walks', icon: <DirectionsWalkRoundedIcon />, pages: [{ id: 'walkthrough', label: 'All walks' }, { id: 'cameras', label: 'Cameras' }] },
   { value: 'checks', label: 'Checklists', icon: <ChecklistRoundedIcon />, pages: [{ id: 'checks', label: 'Checklists' }] },
   { value: 'contractors', label: 'Contractors', icon: <EngineeringOutlinedIcon />, pages: [{ id: 'contractors', label: 'Contractors' }] },
   { value: 'money', label: 'Bills & proof', icon: <ReceiptLongOutlinedIcon />, pages: [{ id: 'bills', label: 'Bills' }, { id: 'proof', label: 'Proof' }] },
   { value: 'reports', label: 'Handover', icon: <SummarizeOutlinedIcon />, pages: [{ id: 'handover', label: 'Handover' }] },
 ]
-
-const START: Record<Phase, Page> = { design: 'work', construction: 'work', handover: 'handover', maintenance: 'walkthrough' }
 
 /** The site a move belongs to: named, or found from its walk or its proof (shared links carry only those). */
 function siteOf(nav: Nav, sites: Project[]) {
@@ -107,31 +107,33 @@ export default function TimeMachine() {
 function Monitoring() {
   const nav = useNav()
   const p = siteOf(nav, useProjects())
-  const docs = useDocs(), { claims } = useWork()
+  const docs = useDocs(), conf = configOf(docs), { claims } = useWork()
   const [home, setHome] = usePreference<'sites' | 'today'>('tm.home.tab', 'sites', (v) => v === 'sites' || v === 'today')
   if (!p) return (
-    <Shell title="Time Machine" tagline={TAGLINE} icon={<HistoryRoundedIcon />} ai={{ where: 'All sites' }} settings={monitoringSettings(home)} tabs={[{ value: 'sites', label: 'Sites', icon: <WorkspacesOutlinedIcon /> }, { value: 'today', label: 'Today', icon: <TodayRoundedIcon /> }]} tab={home} setTab={setHome}>
+    <Shell title="Time Machine" tagline={TAGLINE} icon={<HistoryRoundedIcon />} ai={{ where: 'All sites' }} tickets={<TicketsButton />} settings={monitoringSettings(home)} tabs={[{ value: 'sites', label: 'Sites', icon: <WorkspacesOutlinedIcon /> }, { value: 'today', label: 'Today', icon: <TodayRoundedIcon /> }]} tab={home} setTab={setHome}>
       {home === 'today' && !nav.walk && !nav.claim ? <TodayPage /> : <SitesHome />}
       <WorkDialog />
       <AskHost />
     </Shell>
   )
-  const page: Page = nav.tab === 'walkthrough' || nav.tab === 'proof' ? nav.tab : nav.view ?? START[p.phase]
+  const phase = phaseOf(conf, p.phase)
+  const cameras = phase.show.includes('cameras') && docs.some((d) => d.kind === 'cam' && d.siteId === p.id)
+  const page: Page = nav.tab === 'walkthrough' || nav.tab === 'proof' ? nav.tab : nav.view === 'cameras' && !cameras ? 'walkthrough' : nav.view ?? phase.first
   const open = (t: Page) => goTo(t === 'walkthrough' || t === 'proof' ? { tab: t, project: p.id } : { tab: 'progress', project: p.id, view: t })
   const group = GROUPS.find((g) => g.pages.some((x) => x.id === page))!
+  const pages = group.pages.filter((x) => x.id !== 'cameras' || cameras)
   // The phase hides tabs, but never one that is open or that holds a bill or proof nobody decided yet.
   const undecided = docs.some((d) => d.kind === 'bill' && d.siteId === p.id && d.decision === 'open') || claims.some((c) => c.verdict === 'open' && c.itemId.startsWith(`${p.id}|`))
-  const tabs = GROUPS.filter((g) => g === group || !PHASE_VIEW[p.phase].hide.some((h) => h === g.value) || (g.value === 'money' && undecided))
+  const tabs = GROUPS.filter((g) => g === group || g.value === 'progress' || g.value === 'walks' || phase.show.includes(g.value) || (g.value === 'money' && undecided))
   const inside = page === 'walkthrough' && !!nav.walk // the picture needs the height
   const key = `${p.id}${nav.open ?? ''}`
-  const body = page === 'walkthrough' ? <SiteWalks key={p.id} p={p} /> : page === 'proof' ? <ProofScreen p={p} /> : page === 'plan' ? <WalkPlanPage key={key} p={p} />
-    : page === 'cameras' ? <CamerasPage key={key} p={p} /> : page === 'checks' ? <ChecksPage key={key} p={p} /> : page === 'contractors' ? <ContractorsPage key={key} p={p} /> : page === 'bills' ? <BillsPage key={key} p={p} />
+  const body = page === 'walkthrough' ? <SiteWalks key={p.id} p={p} /> : page === 'proof' ? <ProofScreen p={p} /> : page === 'cameras' ? <CamerasPage key={key} p={p} /> : page === 'checks' ? <ChecksPage key={key} p={p} /> : page === 'contractors' ? <ContractorsPage key={key} p={p} /> : page === 'bills' ? <BillsPage key={key} p={p} />
       : page === 'handover' ? <HandoverPage key={key} p={p} /> : <SiteWork key={p.id} p={p} view={page} />
   return (
-    <Shell title="Time Machine · Sites" page={p.name} icon={<HistoryRoundedIcon />} back={{ label: 'All sites', on: () => goTo({ tab: 'progress' }) }} settings={monitoringSettings(page, p)} ai={{ where: p.name, project: p.id }} tabs={tabs} tab={group.value} setTab={(g) => open(GROUPS.find((x) => x.value === g)!.pages[0].id)}>
-      {group.pages.length > 1 && !inside && (
+    <Shell title="Time Machine · Sites" page={p.name} icon={<HistoryRoundedIcon />} back={{ label: 'All sites', on: () => goTo({ tab: 'progress' }) }} tickets={<TicketsButton key={p.id} p={p} />} settings={monitoringSettings(page, p, inside)} ai={{ where: p.name, project: p.id }} tabs={tabs} tab={group.value} setTab={(g) => open(GROUPS.find((x) => x.value === g)!.pages[0].id)}>
+      {pages.length > 1 && !inside && (
         <ToggleButtonGroup size="small" exclusive value={page} onChange={(_, v: Page | null) => v && open(v)} aria-label={`${group.label} pages`} sx={{ mb: 1.5, mt: -1 }}>
-          {group.pages.map((x) => <ToggleButton key={x.id} value={x.id} sx={{ px: 2 }}>{x.label}</ToggleButton>)}
+          {pages.map((x) => <ToggleButton key={x.id} value={x.id} sx={{ px: 2 }}>{x.label}</ToggleButton>)}
         </ToggleButtonGroup>
       )}
       {body}
@@ -160,10 +162,11 @@ function Setup() {
   const p = projects.find((x) => x.id === openId)
   const tabs: IconTabItem<'projects'>[] = [{ value: 'projects', label: p ? p.name : 'Sites', icon: <WorkspacesOutlinedIcon /> }]
   return (
-    <Shell title={p ? 'Time Machine Setup · Sites' : 'Time Machine Setup'} icon={<SettingsSuggestRoundedIcon />} ai={p ? { where: p.name, project: p.id } : { where: 'All sites' }} settings={p ? setupSettings(ptab, p) : setupSettings('sites')} tabs={tabs} tab="projects" setTab={() => {}}>
+    <Shell title={p ? 'Time Machine Setup · Sites' : 'Time Machine Setup'} icon={<SettingsSuggestRoundedIcon />} ai={p ? { where: p.name, project: p.id } : { where: 'All sites' }} settings={p ? setupSettings(ptab) : setupSettings('sites')} tabs={tabs} tab="projects" setTab={() => {}}>
       {p ? <ProjectPage key={p.id} id={p.id} review={review} onBack={() => setOpenId('')} tab={ptab} setTab={setPtab} />
         : <ProjectsHome onOpen={(id, walk) => { setReview(walk); setOpenId(id); setPtab(walk ? 'walks' : 'overview') }} />}
       <WorkDialog />
+      <AskHost />
     </Shell>
   )
 }

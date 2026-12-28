@@ -11,6 +11,7 @@ import { EmptyPage, Sheet, softBox, useMe } from './pageParts'
 import type { Project } from './projectData'
 import { checkRows, pointsLeft, docActions, docsOf, newId, STARTERS, useDocs, type Answer, type Check, type Checklist, type CheckRow } from './siteData'
 import { IconBtn } from './tmWizard'
+import { WorkTypesSheet } from './SetupSheets'
 import { Dot } from './WalksTable'
 import { fmtDay, tradeLabel, tradesOf, useWork } from './workData'
 import { SetupButton } from './setupLink'
@@ -26,6 +27,7 @@ export function ChecklistSetup({ p }: { p: Project }) {
   const { canEdit } = useMe()
   const lists = docsOf(useDocs(), p.id, 'list')
   const [edit, setEdit] = useState<Checklist | null>(null)
+  const [gear, setGear] = useState(false)
   const fresh = () => setEdit({ kind: 'list', id: newId('list'), siteId: p.id, name: '', trade: tradesOf(p.id)[0].id, when: 'before', items: [{ id: newId('i'), text: '' }] })
   const starters = () => STARTERS.forEach((s) => { const id = newId('list'); docActions.put({ kind: 'list', id, siteId: p.id, name: s.name, trade: s.trade, when: s.when, items: s.items.map((text, i) => ({ id: `${id}-${i}`, text })) }) })
   const cols: Col<Checklist>[] = [
@@ -36,8 +38,9 @@ export function ChecklistSetup({ p }: { p: Project }) {
   ]
   return (
     <>
-      {lists.length ? <DataTable id="lists" title={`Checklists ${p.name}`} cols={cols} rows={lists} rowKey={(l) => l.id} onOpen={canEdit ? setEdit : undefined} offset={400} empty="" what="Checklists" quick={['work', 'when']} right={canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={fresh}>Checklist</Button>} />
+      {lists.length ? <DataTable id="lists" title={`Checklists ${p.name}`} cols={cols} rows={lists} rowKey={(l) => l.id} onOpen={canEdit ? setEdit : undefined} offset={400} empty="" what="Checklists" quick={['work', 'when']} gear={{ label: 'Types of work', onClick: () => setGear(true) }} right={canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={fresh}>Checklist</Button>} />
         : <EmptyPage icon={<ChecklistRoundedIcon />} title="No checklists yet" text="A checklist says what must be ticked before a work starts, for example before plaster. It is then filled in Time Machine, on every floor." action={canEdit && <Stack direction="row" spacing={1}><Button variant="contained" onClick={starters}>Use 3 ready lists</Button><Button onClick={fresh}>Make my own</Button></Stack>} />}
+      {gear && <WorkTypesSheet p={p} onClose={() => setGear(false)} />}
       {edit && <ListSheet p={p} first={edit} onClose={() => setEdit(null)} />}
     </>
   )
@@ -99,15 +102,17 @@ function CheckSheet({ p, row, check, onClose }: { p: Project; row: CheckRow; che
 const autoName = (d: Checklist) => `${d.when === 'before' ? 'Before' : 'After'} ${tradeLabel(d.trade).toLowerCase()}`
 function ListSheet({ p, first, onClose }: { p: Project; first: Checklist; onClose: () => void }) {
   const [d, set] = useState(first)
+  const [gear, setGear] = useState(false)
+  useWork() // a type added behind the gear can be chosen at once
   const old = useDocs().some((x) => x.id === first.id)
   const items = d.items.filter((i) => i.text.trim())
   return (
-    <Sheet open title={old ? first.name : 'New checklist'} sub={`Used on every floor of ${p.name}`} onClose={onClose} actions={<>
+    <Sheet open title={old ? first.name : 'New checklist'} sub={`Used on every floor of ${p.name}`} gear={{ label: 'Types of work', onClick: () => setGear(true) }} onClose={onClose} actions={<>
       {old && <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} sx={{ mr: 'auto' }} onClick={async () => { onClose(); if (await askConfirm(`Delete ${d.name}?`, 'Its answers on every floor are deleted too.', 'Delete')) docActions.remove(d.id) }}>Delete</Button>}
-      <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!items.length} onClick={() => { docActions.put({ ...d, name: !first.name || first.name === autoName(first) ? autoName(d) : first.name, items }); onClose() }}>Save</Button></>}>
+      <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!items.length || !tradesOf(p.id).some((t) => t.id === d.trade)} onClick={() => { docActions.put({ ...d, name: !first.name || first.name === autoName(first) ? autoName(d) : first.name, items }); onClose() }}>Save</Button></>}>
       <Stack direction="row" spacing={1.5}>
         <TextField select size="small" label="When" value={d.when} onChange={(e) => set({ ...d, when: e.target.value as Checklist['when'] })} sx={{ flex: 1 }}><MenuItem value="before">Before the work starts</MenuItem><MenuItem value="after">When the work is done</MenuItem></TextField>
-        <TextField select size="small" label="Work" value={d.trade} onChange={(e) => set({ ...d, trade: e.target.value })} sx={{ flex: 1 }}>{tradesOf(p.id).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
+        <TextField select size="small" label="Type of work" value={tradesOf(p.id).some((t) => t.id === d.trade) ? d.trade : ''} onChange={(e) => set({ ...d, trade: e.target.value })} sx={{ flex: 1 }}>{tradesOf(p.id).map((t) => <MenuItem key={t.id} value={t.id}>{t.label}</MenuItem>)}</TextField>
       </Stack>
       <Stack spacing={1}>
         {d.items.map((i, n) => (
@@ -118,6 +123,7 @@ function ListSheet({ p, first, onClose }: { p: Project; first: Checklist; onClos
         ))}
         <Button size="small" startIcon={<AddRoundedIcon />} sx={{ alignSelf: 'flex-start' }} onClick={() => set({ ...d, items: [...d.items, { id: newId('i'), text: '' }] })}>Add a line</Button>
       </Stack>
+      {gear && <WorkTypesSheet p={p} onClose={() => setGear(false)} />}
     </Sheet>
   )
 }

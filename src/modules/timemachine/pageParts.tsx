@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Autocomplete, Box, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import { useAuth } from '../../auth/AuthContext'
 import { DIRECTORY } from '../../auth/users'
 import { TOKENS, cardShadow } from '../../theme/graphite'
@@ -11,11 +12,12 @@ import { IconBtn } from './tmWizard'
 /** Viewers look; everyone else may change things. The database refuses a Viewer's change too. */
 export function useMe() { const { currentUser } = useAuth(); return { name: currentUser?.displayName ?? 'You', canEdit: !!currentUser && currentUser.role !== 'Viewer', admin: currentUser?.role === 'Administrator' } }
 
-export function Sheet({ title, sub, open, onClose, actions, children, wide }: { title: ReactNode; sub?: ReactNode; open: boolean; onClose: () => void; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
+export function Sheet({ title, sub, open, onClose, actions, children, wide, gear }: { /** Opens the settings this window needs, on top of it. */ gear?: { label: string; onClick: () => void };  title: ReactNode; sub?: ReactNode; open: boolean; onClose: () => void; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
     <Dialog open={open} onClose={onClose} maxWidth={wide ? 'lg' : 'sm'} fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}><Typography variant="h6" noWrap>{title}</Typography>{sub && <Typography variant="body2" color="textSecondary">{sub}</Typography>}</Box>
+        {gear && <IconBtn label={gear.label} onClick={gear.onClick}><SettingsOutlinedIcon /></IconBtn>}
         <IconBtn label="Close" close onClick={onClose}><CloseRoundedIcon /></IconBtn>
       </DialogTitle>
       <DialogContent dividers><Stack spacing={2}>{children}</Stack></DialogContent>

@@ -26,7 +26,12 @@ export const PAPER_GROUPS = ['Warranty', 'Manual', 'Test certificate', 'Approval
 export interface Paper extends Base { kind: 'paper'; group: (typeof PAPER_GROUPS)[number]; name: string; path?: string; file?: string; size?: number; date: string }
 /** A camera installed in the building, at its place on the drawing. */
 export interface SiteCamera extends Base { kind: 'cam'; name: string; type: '360' | 'cctv'; levelId: string; drawingId: string; x: number; y: number; heading: number; /** Camera of the live system. */ device?: string }
-export type Doc = WalkPlan | Checklist | Check | Contractor | Bill | ReportSetup | Paper | SiteCamera
+/** Tabs a phase shows or hides, the page a site opens on, and what Today warns about: late work and checks, floors without a walk. */
+export type PhaseTab = 'checks' | 'contractors' | 'money' | 'reports' | 'cameras'
+export interface PhaseConf { id: string; label: string; show: PhaseTab[]; first: 'work' | 'walkthrough' | 'checks' | 'contractors' | 'bills' | 'handover'; late: boolean; stale: boolean }
+/** Types and phases of all sites; see siteConfig.ts. */
+export interface SiteConfig extends Base { kind: 'config'; types: string[]; phases: PhaseConf[] }
+export type Doc = SiteConfig | WalkPlan | Checklist | Check | Contractor | Bill | ReportSetup | Paper | SiteCamera
 
 const KEY = 'tm.docs.v1'
 const list = (id: string, siteId: string, name: string, trade: TradeId, when: Checklist['when'], texts: string[]): Checklist => ({ kind: 'list', id, siteId, name, trade, when, items: texts.map((text, i) => ({ id: `${id}-${i}`, text })) })
@@ -72,6 +77,7 @@ addSource({
   },
 })
 export const useDocs = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => state)
+export const getDocs = () => state
 export function docsOf<K extends Doc['kind']>(all: Doc[], siteId: string, kind: K) { return all.filter((d): d is Extract<Doc, { kind: K }> => d.siteId === siteId && d.kind === kind) }
 export const newId = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
 export const docActions = {

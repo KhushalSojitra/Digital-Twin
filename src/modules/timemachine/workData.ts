@@ -31,14 +31,14 @@ export const TRADES: Trade[] = [
 
 /** Who decides the progress of a site: people only, AI with a person confirming, or AI by itself. */
 export type CountMode = 'people' | 'confirm' | 'ai'
-export interface WorkSettings { mode: CountMode; own: { id: string; label: string }[] }
+export interface WorkSettings { mode: CountMode; own: { id: string; label: string }[]; /** Standard types this site does not use. */ hide?: string[] }
 const SETTINGS_KEY = 'tm.work.settings'
 const isSettings = (v: unknown): v is Record<string, WorkSettings> => !!v && typeof v === 'object' && Object.values(v).every((x) => Array.isArray(x?.own))
 let settings: Record<string, WorkSettings> = (() => { try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'); return isSettings(v) ? v : {} } catch { return {} } })()
 export const settingsOf = (projectId: string): WorkSettings => settings[projectId] ?? { mode: 'confirm', own: [] }
 const ownTrade = (o: { id: string; label: string }): Trade => ({ ...o, own: true, words: new RegExp(o.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') })
-/** The kinds of work a site follows: the standard ones, always, then its own. */
-export const tradesOf = (projectId: string): Trade[] => [...TRADES, ...settingsOf(projectId).own.map(ownTrade)]
+/** The types of work a site follows: the standard ones it did not remove, then its own. */
+export const tradesOf = (projectId: string): Trade[] => [...TRADES.filter((t) => !settingsOf(projectId).hide?.includes(t.id)), ...settingsOf(projectId).own.map(ownTrade)]
 const everyTrade = () => [...Object.values(settings).flatMap((s) => s.own.map(ownTrade)), ...TRADES]
 export const tradeLabel = (t: TradeId) => everyTrade().find((x) => x.id === t)?.label ?? 'Removed work'
 
@@ -243,20 +243,17 @@ export const workActions = {
     emit({ ...state, items: [...state.items, ...allLevels(p).filter(({ l }) => !have.has(l.id)).flatMap(({ l }) => tradesOf(p.id).map((t) => blank(p, l.id, t.id)))] })
   },
   setMode(projectId: string, mode: CountMode) { saveSettings(projectId, { mode }) },
-  /** Follow one more kind of work on every floor of a site that is tracked. */
-  addTrade(p: Project, label: string) {
-    const id = `own-${uid('')}`
-    saveSettings(p.id, { own: [...settingsOf(p.id).own, { id, label }] })
-    if (state.items.some((i) => i.projectId === p.id)) emit({ ...state, items: [...state.items, ...allLevels(p).filter(({ l }) => state.items.some((i) => i.levelId === l.id)).map(({ l }) => blank(p, l.id, id))] })
-    return id
-  },
   /** A new kind of work for a site, not put on any floor yet. */
   addKind(projectId: string, label: string) { const id = `own-${uid('')}`; saveSettings(projectId, { own: [...settingsOf(projectId).own, { id, label }] }); return id },
+  renameKind(projectId: string, id: string, label: string) { saveSettings(projectId, { own: settingsOf(projectId).own.map((o) => (o.id === id ? { ...o, label } : o)) }) },
+  /** Use a standard type again. */
+  bringBack(projectId: string, id: string) { saveSettings(projectId, { hide: settingsOf(projectId).hide?.filter((x) => x !== id) }) },
   /** Take a work off its floor, with what was seen of it and any proof made from it. */
   removeWork(id: string) { emit({ items: state.items.filter((i) => i.id !== id), claims: state.claims.filter((c) => c.itemId !== id) }) },
   removeTrade(projectId: string, trade: TradeId) {
     const gone = new Set(state.items.filter((i) => i.projectId === projectId && i.trade === trade).map((i) => i.id))
-    saveSettings(projectId, { own: settingsOf(projectId).own.filter((o) => o.id !== trade) })
+    const s = settingsOf(projectId)
+    saveSettings(projectId, TRADES.some((t) => t.id === trade) ? { hide: [...(s.hide ?? []), trade] } : { own: s.own.filter((o) => o.id !== trade) })
     emit({ items: state.items.filter((i) => !gone.has(i.id)), claims: state.claims.filter((c) => !gone.has(c.itemId)) })
   },
   update(id: string, patch: Partial<Pick<WorkItem, 'contractor' | 'plannedStart' | 'plannedEnd'>>) { editItem(id, (i) => ({ ...i, ...patch })) },

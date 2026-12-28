@@ -12,6 +12,7 @@ import IosShareRoundedIcon from '@mui/icons-material/IosShareRounded'
 import LastPageRoundedIcon from '@mui/icons-material/LastPageRounded'
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import SwapVertRoundedIcon from '@mui/icons-material/SwapVertRounded'
 import UnfoldLessRoundedIcon from '@mui/icons-material/UnfoldLessRounded'
 import UnfoldMoreRoundedIcon from '@mui/icons-material/UnfoldMoreRounded'
@@ -74,6 +75,10 @@ interface Props<R> {
   below?: (layout: ReportConfig['layout']) => ReactNode
   /** Explains how a number is counted. */
   info?: ReactNode
+  /** Opens the settings of this list; stands before list/grid. */
+  gear?: { label: string; onClick: () => void }
+  /** Inside a card: no card of its own. */
+  flat?: boolean
   /** More choices behind ⋮, after Export and Grouping. */
   more?: MoreItem[]
   /** The main button of the page, last in the toolbar. */
@@ -110,7 +115,7 @@ export function Tool({ title, n = 0, active, onClick, children }: { title: strin
  * filter, columns; list or grid and ⋮ (export, grouping) on the right; pages below. Filters are only inside the filter
  * window. Made for hundreds of floors and thousands of walks.
  */
-export function DataTable<R>({ id, cols, rows, rowKey, onOpen, actions, actionsWidth = 60, quick = [], extra, sort = [], group = [], layout = 'list', card, cardWidth = 260, groupActions, below, info, more = [], right, empty, offset = 330, title, what = 'Rows' }: Props<R>) {
+export function DataTable<R>({ id, cols, rows, rowKey, onOpen, actions, actionsWidth = 60, quick = [], extra, sort = [], group = [], layout = 'list', card, cardWidth = 260, groupActions, below, info, gear, flat, more = [], right, empty, offset = 330, title, what = 'Rows' }: Props<R>) {
   const me = useAuth().currentUser?.id ?? ''
   const start: ReportConfig = { columns: cols.map((c) => ({ id: c.id, visible: !c.hidden, width: c.width ?? 130 })), sort, filter: emptyFilter(), group, layout, pageSize: 100 }
   const has = (c: string) => cols.some((x) => x.id === c)
@@ -241,6 +246,7 @@ export function DataTable<R>({ id, cols, rows, rowKey, onOpen, actions, actionsW
         {keys.length > 0 && <Tool title={shut.size ? 'Expand all groups' : 'Collapse all groups'} onClick={() => setShut(shut.size ? new Set() : new Set(keys))}>{shut.size ? <UnfoldMoreRoundedIcon fontSize="small" /> : <UnfoldLessRoundedIcon fontSize="small" />}</Tool>}
         <Box sx={{ flex: 1 }} />
         {info}
+        {gear && <Tool title={gear.label} onClick={gear.onClick}><SettingsOutlinedIcon fontSize="small" /></Tool>}
         <Stack direction="row" sx={{ border: 1, borderColor: 'divider', borderRadius: '10px', overflow: 'hidden' }}>
           {(['list', 'grid'] as const).map((x) => (
             <Tooltip key={x} title={x === 'list' ? 'List view' : 'Grid view'}>
@@ -255,7 +261,7 @@ export function DataTable<R>({ id, cols, rows, rowKey, onOpen, actions, actionsW
         {right}
       </Stack>
       {below?.(cfg.layout)}
-      <Box sx={(t) => (cfg.layout === 'list' ? { borderRadius: `${TOKENS.radius.lg}px`, boxShadow: cardShadow(t.palette.mode), bgcolor: 'background.paper', overflow: 'hidden' } : {})}>
+      <Box sx={(t) => (cfg.layout === 'list' ? { borderRadius: `${TOKENS.radius.lg}px`, ...(flat ? { border: 1, borderColor: 'divider' } : { boxShadow: cardShadow(t.palette.mode) }), bgcolor: 'background.paper', overflow: 'hidden' } : {})}>
         {cfg.layout === 'grid' ? (
           <Box sx={{ ...tall, mx: -1, px: 1, pt: 0.5, pb: 1.5 }}>
             <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: `repeat(auto-fill, minmax(${cardWidth}px, 1fr))` }}>

@@ -14,6 +14,7 @@ import { useWalks } from './walkData'
 import { fmtDay, isBehind, pace, settingsOf, today, tradeLabel, useWork } from './workData'
 import { goTo } from './workNav'
 import { useStale } from './settings'
+import { configOf, phaseOf } from './siteConfig'
 
 interface Todo { key: string; title: string; sub: string; right: ReactNode; /** Higher = first. */ rank: number; /** Shown in full, on more lines. */ long?: boolean }
 
@@ -48,10 +49,10 @@ export function TodayPage() {
       for (const d of dueWalks(p, docs, ws.walks, stale0)) if (d.state === 'missed') missed.push({ key: `${d.plan.id}${d.date}`, title: `${d.plan.name}, ${p.name}`, sub: `${fmtDay(d.date)} · ${person(d.plan.who)?.displayName ?? 'nobody chosen'} · ${d.missed.length} of ${d.total} floors not walked`, rank: Date.parse(d.date), right: <Contact username={d.plan.who} text={missedText(p, d)} /> })
       // One line per kind of work, not one per floor: a tower would fill the page.
       const by = new Map<string, typeof its>()
-      const building = p.phase === 'construction' || p.phase === 'handover' // before and after, late work is not a daily task
+      const phase = phaseOf(configOf(docs), p.phase), building = phase.late // set per phase: before and after building, late work is not a daily task
       if (building) for (const i of its) if (isBehind(i)) by.set(i.trade, [...(by.get(i.trade) ?? []), i])
       for (const [trade, a] of by) { const max = Math.max(...a.map((i) => pace(i).days)); late.push({ key: `${p.id}${trade}`, title: `${tradeLabel(trade)}, ${p.name}`, sub: `${a.length} floor${a.length === 1 ? '' : 's'} · up to ${max} day${max === 1 ? '' : 's'} late`, rank: max, right: go('See', () => goTo({ tab: 'progress', project: p.id, view: 'work' })) }) }
-      if (p.phase === 'construction') {
+      if (phase.stale) {
         const old = allPlaces(p).filter(({ l: lv }) => currentVersion(lv)).flatMap(({ l: lv }) => { const v = new Set(versionsOf(lv).map((x) => x.drawingId)); const last = walks.filter((x) => v.has(x.drawingId)).map((x) => x.at.slice(0, 10)).sort().at(-1); const n = last ? Math.round((Date.parse(now) - Date.parse(last)) / 864e5) : Infinity; return n > stale0 ? [{ name: lv.name, n }] : [] })
         if (old.length) stale.push({ key: p.id, title: p.name, sub: `${old.length} floor${old.length === 1 ? '' : 's'}: ${old.slice(0, 4).map((x) => x.name).join(', ')}${old.length > 4 ? ' …' : ''}`, rank: old.length, right: go('See walks', () => goTo({ tab: 'walkthrough', project: p.id })) })
       }

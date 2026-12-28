@@ -62,6 +62,7 @@ import { MarkWork } from './MarkWork'
 import { ShareProof } from './ShareProof'
 import { MoreMenu } from './MoreMenu'
 import { camPins } from './CamerasPage'
+import { configOf, phaseOf } from './siteConfig'
 import { useDocs, type SiteCamera } from './siteData'
 import { useMe } from './pageParts'
 import { currentVersion, drawingPlace, kindOf, projectDrawingIds, type Project } from './projectData'
@@ -793,7 +794,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
   const tickets = useWalkTickets()
   const ticketPins = useTicketPins(walk?.drawingId ?? '')
   const docs = useDocs()
-  const cams = useMemo(() => camPins(docs.filter((c): c is SiteCamera => c.kind === 'cam' && c.drawingId === walk?.drawingId)), [docs, walk?.drawingId])
+  const cams = useMemo(() => camPins(!walk || !phaseOf(configOf(docs), drawingPlace(walk.drawingId)?.project.phase ?? '').show.includes('cameras') ? [] : docs.filter((c): c is SiteCamera => c.kind === 'cam' && c.drawingId === walk?.drawingId)), [docs, walk])
   const shot = useRef<(() => ViewMenu) | null>(null)
   const [askMark, setAskMark] = useState(0)
   // Walks on every version of this floor's plan, for comparing versions side by side.

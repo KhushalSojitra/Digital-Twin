@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import { levelKind, levelRank } from './levelNames'
 import { DIRECTORY } from '../../auth/users'
+import { sampleDrawingId } from './sampleDrawings'
 import { addSource, isShared, myId, touched } from './shared'
 
 /** Id of a phase in siteConfig.ts, where its name and what it shows are kept. */
@@ -66,6 +67,9 @@ const floors = (b: string, from: number, to: number, kind: LevelKind = 'floor'):
     return { id: `${b}-${kind}-${n}`, name, kind, versions: [] }
   })
 
+/** The same floors with their sample drawing. */
+const drawn = (levels: Level[]): Level[] => levels.map((l) => ({ ...l, versions: [{ drawingId: sampleDrawingId(l.id), version: 1, uploadedAt: '2026-03-02' }] }))
+
 function seed(): Project[] {
   return [
     {
@@ -91,9 +95,9 @@ function seed(): Project[] {
       id: 'p-hotel', name: 'Lakeview Hotel', city: 'Udaipur', country: 'India', type: 'Hotel', role: 'Lead contractor', phase: 'construction',
       start: '2026-03-01', end: '2027-09-30', hue: 210, unassigned: [],
       buildings: [
-        { id: 'hA', name: 'Tower A', levels: [...floors('hA', -2, -1, 'basement'), ...floors('hA', 0, 12)] },
-        { id: 'hB', name: 'Tower B', levels: [...floors('hB', -1, -1, 'basement'), ...floors('hB', 0, 8)] },
-        { id: 'hS', name: 'Sports complex', outside: true, levels: floors('hS', 0, 0) },
+        { id: 'hA', name: 'Tower A', levels: drawn([...floors('hA', -2, -1, 'basement'), ...floors('hA', 0, 12)]) },
+        { id: 'hB', name: 'Tower B', levels: drawn([...floors('hB', -1, -1, 'basement'), ...floors('hB', 0, 8)]) },
+        { id: 'hS', name: 'Sports complex', outside: true, levels: drawn(floors('hS', 0, 0)) },
       ],
       members: [{ id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' }],
     },

@@ -11,7 +11,7 @@ import { Contact, missedText } from './PlanPages'
 import { MarkCheck } from './MarkCheck'
 import { TmCard } from './tmUi'
 import { useWalks } from './walkData'
-import { fmtDay, isBehind, pace, settingsOf, today, tradeLabel, useWork } from './workData'
+import { counted, fmtDay, isBehind, pace, settingsOf, today, tradeLabel, useWork } from './workData'
 import { goTo } from './workNav'
 import { useStale } from './settings'
 import { configOf, phaseOf } from './siteConfig'
@@ -53,7 +53,7 @@ export function TodayPage() {
       if (building) for (const i of its) if (isBehind(i)) by.set(i.trade, [...(by.get(i.trade) ?? []), i])
       for (const [trade, a] of by) { const max = Math.max(...a.map((i) => pace(i).days)); late.push({ key: `${p.id}${trade}`, title: `${tradeLabel(trade)}, ${p.name}`, sub: `${a.length} floor${a.length === 1 ? '' : 's'} · up to ${max} day${max === 1 ? '' : 's'} late`, rank: max, right: go('See', () => goTo({ tab: 'progress', project: p.id, view: 'work' })) }) }
       if (phase.stale) {
-        const old = allPlaces(p).filter(({ l: lv }) => currentVersion(lv)).flatMap(({ l: lv }) => { const v = new Set(versionsOf(lv).map((x) => x.drawingId)); const last = walks.filter((x) => v.has(x.drawingId)).map((x) => x.at.slice(0, 10)).sort().at(-1); const n = last ? Math.round((Date.parse(now) - Date.parse(last)) / 864e5) : Infinity; return n > stale0 ? [{ name: lv.name, n }] : [] })
+        const old = allPlaces(p).filter(({ l: lv }) => currentVersion(lv)).flatMap(({ l: lv }) => { const v = new Set(versionsOf(lv).map((x) => x.drawingId)); const last = [...walks.filter((x) => v.has(x.drawingId)).map((x) => x.at.slice(0, 10)), ...its.filter((i) => i.levelId === lv.id).flatMap((i) => counted(i).map((x) => x.date))].sort().at(-1); const n = last ? Math.round((Date.parse(now) - Date.parse(last)) / 864e5) : Infinity; return n > stale0 ? [{ name: lv.name, n }] : [] })
         if (old.length) stale.push({ key: p.id, title: p.name, sub: `${old.length} floor${old.length === 1 ? '' : 's'}: ${old.slice(0, 4).map((x) => x.name).join(', ')}${old.length > 4 ? ' …' : ''}`, rank: old.length, right: go('See walks', () => goTo({ tab: 'walkthrough', project: p.id })) })
       }
       if (building) for (const c of checkRows(p, docs, w.items)) if (c.state === 'gap') gaps.push({ key: `${c.list.id}${c.levelId}`, title: `${tradeLabel(c.list.trade)} ${c.list.when === 'before' ? 'started' : 'was finished'} on ${c.level}, ${p.name}`, sub: `${pointsLeft(c)}`, long: true, rank: c.bad, right: go('Check now', () => goTo({ tab: 'progress', project: p.id, view: 'checks', open: `${c.list.id}|${c.levelId}` })) })

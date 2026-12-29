@@ -54,7 +54,7 @@ export function samplePicture(trade: TradeId, stage: Stage): string {
   }
   const ceiling = trade === 'structure' && at < 2 ? '#BFD3DE' : '#D5D2CB'
   const side = trade === 'structure' || trade === 'brick' ? (trade === 'brick' && at === 2 ? '#9C5A40' : '#AFC4CF') : early && at < 2 ? '#9C5A40' : '#BEBAB1'
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300"><rect width="480" height="300" fill="${side}"/><path d="M0 0H480L390 46H90Z" fill="${ceiling}"/><path d="M0 300L90 214H390L480 300Z" fill="#8F8B84"/>${wall}${extra}<rect x="8" y="274" width="104" height="18" rx="4" fill="#000" opacity=".55"/><text x="60" y="287" font-family="sans-serif" font-size="11" fill="#FFF" text-anchor="middle">Sample picture</text></svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300"><rect width="480" height="300" fill="${side}"/><path d="M0 0H480L390 46H90Z" fill="${ceiling}"/><path d="M0 300L90 214H390L480 300Z" fill="#8F8B84"/>${wall}${extra}<rect x="368" y="274" width="104" height="18" rx="4" fill="#000" opacity=".55"/><text x="420" y="287" font-family="sans-serif" font-size="11" fill="#FFF" text-anchor="middle">Sample picture</text></svg>`
   const url = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
   cache.set(key, url)
   return url

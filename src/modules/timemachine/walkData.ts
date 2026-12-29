@@ -1,4 +1,5 @@
 import { dropPicture, getPicture, putPicture } from './drawingStore'
+import { hotelDrawings } from './sampleDrawings'
 import { addSource, dropFile, getFile, isShared, myId, sendFile, touched, type Rec } from './shared'
 import { useSyncExternalStore } from 'react'
 
@@ -236,7 +237,7 @@ function seed(): State {
     { id: 'w3', drawingId: 'V2', files: ['f6'], at: '2026-12-11T10:05', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(5), createdAt: '2026-12-11T12:00', photos: shots('w3', [25, 70]) },
     { id: 'w4', drawingId: 'V2', files: ['f7'], at: '2026-12-11T15:20', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(6), createdAt: '2026-12-11T17:10' },
   ]
-  return { drawings: [SAMPLE_DRAWING, { ...SAMPLE_DRAWING, id: 'V2', name: 'Villa A · First floor (sample)' }], files, walks }
+  return { drawings: [SAMPLE_DRAWING, { ...SAMPLE_DRAWING, id: 'V2', name: 'Villa A · First floor (sample)' }, ...hotelDrawings()], files, walks }
 }
 
 function stored(): State | null {

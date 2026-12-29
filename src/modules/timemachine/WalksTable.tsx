@@ -37,7 +37,7 @@ const made = new Map<string, Promise<string | undefined>>()
 function WalkPreview({ w }: { w: Walk }) {
   const path = w.status === 'queued' || w.status === 'processing' || w.local ? [] : walkPath(w)
   const q = path[Math.floor(path.length / 2)]
-  const src = q && pictureAt(q.x, q.y)
+  const src = q && pictureAt(q.x, q.y, w)
   const key = src ? `${src}|${Math.round(q.heading / 45)}` : ''
   const [pic, setPic] = useState<string>()
   useEffect(() => {
@@ -47,7 +47,7 @@ function WalkPreview({ w }: { w: Walk }) {
     void made.get(key)!.then((x) => on && setPic(x))
     return () => { on = false }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  return pic ? <Box component="img" src={pic} alt="" sx={{ width: 50, height: 31, objectFit: 'cover', borderRadius: '4px', display: 'block', filter: dateLook(w.at) }} />
+  return pic ? <Box component="img" src={pic} alt="" sx={{ width: 50, height: 31, objectFit: 'cover', borderRadius: '4px', display: 'block', filter: dateLook(w.at, w.drawingId) }} />
     : <Box sx={{ width: 50, height: 31, borderRadius: '4px', bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'text.secondary', '& svg': { fontSize: 18 } }}><DirectionsWalkRoundedIcon /></Box>
 }
 

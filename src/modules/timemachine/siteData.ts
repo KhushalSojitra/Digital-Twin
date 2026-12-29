@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import { DIRECTORY, type User } from '../../auth/users'
 import { allLevels, allPlaces, currentVersion, type Project } from './projectData'
+import { HOTEL_FIRMS, HOTEL_ROUND, hotelChecks } from './sampleHotel'
 import { addSource, isShared, touched, type Rec } from './shared'
 import type { Walk } from './walkData'
 import { itemStage, personShare, settingsOf, type TradeId, type WorkItem } from './workData'
@@ -41,6 +42,20 @@ export const STARTERS: { name: string; trade: TradeId; when: Checklist['when']; 
   { name: 'Before tiling', trade: 'tiling', when: 'before', items: ['Floor level checked', 'Waterproofing tested in wet rooms', 'Tile type and size approved'] },
   { name: 'Before painting', trade: 'painting', when: 'before', items: ['Plaster is dry', 'Cracks repaired', 'Colour approved'] },
 ]
+/** Lakeview Hotel: contractors, checklists, the weekly round and bills. Invented people; example.com receives no mail. */
+function hotelDocs(): Doc[] {
+  const siteId = 'p-hotel', people = ['Ramesh Mehta', 'Kavita Joshi', 'Imran Shaikh', 'Suresh Rathore', 'Neha Paliwal', 'Mohan Suthar']
+  const bill = (id: string, no: string, trade: TradeId, floors: number[], date: string, rest: Partial<Bill> = {}): Bill => ({ kind: 'bill', id, siteId, contractor: HOTEL_FIRMS[trade], no, date, amount: '', lines: floors.map((n) => ({ itemId: `p-hotel|hA-floor-${n}|${trade}`, claimed: 100 })), decision: 'open', ...rest })
+  return [
+    ...[...new Set(Object.values(HOTEL_FIRMS))].map((name, i): Contractor => ({ kind: 'contractor', id: `hotel-firm-${i}`, siteId, name, person: people[i], phone: '', email: `${name.split(' ')[0].toLowerCase()}@example.com` })),
+    ...STARTERS.map((s, i) => list(`hotel-list-${i}`, siteId, s.name, s.trade, s.when, s.items)),
+    ...STARTERS.flatMap((s, i) => hotelChecks(s.trade, s.items.length).map(({ levelId, at, answers }): Check => ({ kind: 'check', id: `chk|hotel-list-${i}|${levelId}`, siteId, listId: `hotel-list-${i}`, levelId, answers: Object.fromEntries(answers.flatMap((a, n) => (a ? [[`hotel-list-${i}-${n}`, { a, ...(a === 'no' ? { note: 'Water still standing in two bathrooms' } : {}), by: 'Site reviewer', at }]] : []))) }))),
+    { kind: 'plan', id: 'hotel-plan', siteId, name: 'Weekly round', levels: [], who: 'michael', days: [2], from: HOTEL_ROUND },
+    bill('hotel-bill-1', 'BL-0412', 'electrical', [7, 8, 9, 10], '2026-12-24'),
+    bill('hotel-bill-2', 'MT-2207', 'tiling', [3, 4, 5], '2026-12-23'),
+    bill('hotel-bill-3', 'AB-0098', 'structure', [9, 10, 11], '2026-12-10', { decision: 'pay', by: 'Site reviewer', decidedAt: '2026-12-14' }),
+  ]
+}
 function seed(): Doc[] {
   return [
     ...STARTERS.map((s, i) => list(`villa-list-${i}`, 'p-villa', s.name, s.trade, s.when, s.items)),
@@ -50,6 +65,7 @@ function seed(): Doc[] {
     { kind: 'cam', id: 'villa-cam-1', siteId: 'p-villa', name: 'Living 360', type: '360', levelId: 'villa-g', drawingId: 'V1', x: 400, y: 170, heading: 90, device: 'construction-360' },
     { kind: 'cam', id: 'villa-cam-2', siteId: 'p-villa', name: 'Corridor CCTV', type: 'cctv', levelId: 'villa-g', drawingId: 'V1', x: 780, y: 340, heading: 270, device: 'construction-cctv-zone' },
     { kind: 'bill', id: 'villa-bill-1', siteId: 'p-villa', contractor: 'Marble & Tile Co.', no: 'MT-118', date: '2026-12-14', amount: '', lines: [{ itemId: 'p-villa|villa-g|tiling', claimed: 100 }], decision: 'open' },
+    ...hotelDocs(),
   ]
 }
 function stored(): Doc[] | null {

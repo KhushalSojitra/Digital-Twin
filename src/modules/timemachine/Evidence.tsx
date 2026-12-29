@@ -12,7 +12,7 @@ import { TmViewer } from './tmUi'
 import { atSecond, camYaw, dateLook, fmtAt, fmtSec, pictureAt, useWalks, walkPath, type Walk } from './walkData'
 import { WalkMap } from './WalkMap'
 import { goTo } from './workNav'
-import { counted, fmtDay, roomSightings, roomState, STAGE_LABEL, tradeLabel, WHOLE, type Sighting, type Stage, type TradeId, type WorkItem } from './workData'
+import { counted, fmtDay, markIn, roomSightings, roomState, STAGE_LABEL, tradeLabel, WHOLE, type Sighting, type Stage, type TradeId, type WorkItem } from './workData'
 
 const S = TOKENS.status
 export const STAGE_COLOR: Record<Stage, string> = { none: TOKENS.data.neutral, active: S.info, done: S.success }
@@ -33,11 +33,11 @@ export function SightingView({ it, s, height, onYaw }: { it: WorkItem; s: Sighti
   const [how, setHow] = usePreference<'360' | 'shot'>('tm.evidence.view', '360', (v) => v === '360' || v === 'shot')
   const [view, setView] = useState({ yaw: s.yaw ?? spot?.at.heading ?? 0, pitch: -5, fov: 85 })
   const local = useLocalPicture(walkFiles(spot?.walk), spot?.at.t ?? 0, spot?.walk.frames?.[spot.at.i], spot?.walk.id)
-  const p = spot && atSecond(spot.at.t)
+  const p = spot && atSecond(spot.at.t, spot.walk.drawingId)
   const round = !!spot && how === '360'
   return (
     <Box sx={{ position: 'relative', height }}>
-      {round ? <TmViewer src={local ?? pictureAt(p!.x, p!.y)} filter={dateLook(spot.walk.at)} view={view} onViewChange={(v) => { setView(v); onYaw?.(v.yaw) }} height={height} snapshot={false} info={<><strong>{fmtDay(s.date)}</strong> · {s.room}</>} />
+      {round ? <TmViewer src={local ?? pictureAt(p!.x, p!.y, spot.walk)} filter={dateLook(spot.walk.at, spot.walk.drawingId)} view={view} onViewChange={(v) => { setView(v); onYaw?.(v.yaw) }} height={height} snapshot={false} info={<><strong>{fmtDay(s.date)}</strong> · {s.room}</>} />
         : <Box component="img" src={sightingPicture(it, s)} alt={`${tradeLabel(it.trade)}, ${s.room}, ${STAGE_LABEL[s.stage]}`} sx={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', bgcolor: 'action.hover', borderRadius: `${TOKENS.radius.md}px` }} />}
       <Tooltip title={spot ? '' : 'This date has only a snapshot: its walk is not in the system'}>
         <ToggleButtonGroup size="small" exclusive value={round ? '360' : 'shot'} onChange={(_, v) => v && setHow(v)} aria-label="Show as" sx={{ position: 'absolute', left: 12, bottom: 12, zIndex: 4, bgcolor: 'background.paper' }}>
@@ -58,7 +58,8 @@ export function EvidencePane({ it, focus, height = 'max(340px, calc(100vh - 470p
   const seen = roomSightings(it, room)
   const list = focus && focus.room === room && !seen.some((s) => s.id === focus.id) ? [...seen, focus].sort((a, b) => a.date.localeCompare(b.date)) : seen
   const [pick, setPick] = useState(focus?.id)
-  const s = list.find((x) => x.id === pick) ?? list.at(-1)
+  const raw = list.find((x) => x.id === pick) ?? list.at(-1)
+  const s = useMemo(() => raw && markIn(raw, room), [raw, room])
   const spot = useSpot(s)
   const [yaw, setYaw] = useState<number>()
   useEffect(() => setYaw(undefined), [s?.id])
@@ -79,7 +80,7 @@ export function EvidencePane({ it, focus, height = 'max(340px, calc(100vh - 470p
   const marks = useMemo(() => {
     const all = [...counted(it), ...(focus ? [focus] : [])]
     return it.rooms.concat(focus && !it.rooms.includes(focus.room) ? [focus.room] : []).flatMap((r) => {
-      const x = focus?.room === r ? focus : all.filter((q) => q.room === r && q.walkId).at(-1)
+      const m = focus?.room === r ? focus : all.filter((q) => (q.room === r || q.room === WHOLE) && q.walkId).at(-1), x = m && markIn(m, r)
       const w = x && walks.find((q) => q.id === x.walkId), at = w && w.drawingId === drawingId && x!.i !== undefined ? walkPath(w)[x!.i] : undefined
       return x && at ? [{ id: x.id, room: r, x: at.x, y: at.y, color: STAGE_COLOR[x.stage], label: `${r}: ${STAGE_LABEL[x.stage].toLowerCase()}, ${fmtDay(x.date)}` }] : []
     })

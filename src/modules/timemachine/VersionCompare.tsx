@@ -114,7 +114,7 @@ function Side({ walk, walks, path, k, view, height, matches, onWalk, onGo, onVie
   const drawing = s.drawings.find((d) => d.id === walk.drawingId) ?? s.drawings[0]
   const p = path[k]
   const live = useLocalPicture(walkFiles(walk), p.t, walk.frames?.[p.i], walk.id)
-  const spot = atSecond(p.t)
+  const spot = atSecond(p.t, walk.drawingId)
   const [size] = useTmSetting('walk.arrowSize', 54)
   const [opacity] = useTmSetting('walk.arrowOpacity', 80)
   const [camH] = useTmSetting('walk.cameraHeightM', 1.7)
@@ -130,7 +130,7 @@ function Side({ walk, walks, path, k, view, height, matches, onWalk, onGo, onVie
           marks={matches.map((m, n) => ({ ...m, label: String(n + 1), color: TOKENS.data.calibration }))} tickets={pins} onTicketClick={(id, el) => tickets.openPin(id, el, () => (shot.current ? spotOf(walk, drawing, p, k, shot.current()) : null), (q) => { const v = lookAt(q, walk, path); if (v) { onGo(v.i); onView({ ...view, yaw: v.yaw, pitch: v.pitch }) } })} />
       </Box>
       <Box sx={box}>
-        <TmViewer snapshot={false} src={live ?? pictureAt(spot.x, spot.y)} filter={dateLook(walk.at)} view={view} onViewChange={onView} height={`calc(${height} * 0.5)`} fadeKey={live ?? pictureAt(spot.x, spot.y)} shotRef={shot} marks={<TicketMarks walk={walk} at={p} tickets={tickets} />}
+        <TmViewer snapshot={false} src={live ?? pictureAt(spot.x, spot.y, walk)} filter={dateLook(walk.at, walk.drawingId)} view={view} onViewChange={onView} height={`calc(${height} * 0.5)`} fadeKey={live ?? pictureAt(spot.x, spot.y, walk)} shotRef={shot} marks={<TicketMarks walk={walk} at={p} tickets={tickets} />}
           onMenu={(m) => tickets.openMenu(spotOf(walk, drawing, p, k, m), m)}
           info={<strong>{name(walk)}</strong>}
           overlay={<PathChevrons path={path} i={k} view={walk.local ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={size} opacity={opacity} onGo={onGo} />} />

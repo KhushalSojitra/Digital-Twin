@@ -11,6 +11,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { allLevels, currentVersion, floorsOf, getProjects, leafSections, PATH, type Project } from './projectData'
+import { HOTEL_FIRMS, HOTEL_ROUND, HOTEL_SEEN, HOTEL_TRADES, hotelDays, hotelLevels, hotelWalkDays, sampleDrawingId } from './sampleHotel'
 import { getWalkState, roomAt, walkPath } from './walkData'
 import { addSource, isShared, touched, type Rec } from './shared'
 
@@ -90,10 +91,11 @@ const ROOMS = ['Living', 'Dining', 'Kitchen', 'Corridor', 'Bedroom 1', 'Bath', '
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T12:00Z`).getTime() + n * 864e5).toISOString().slice(0, 10)
 type Row = [date: string, stage: Stage, rooms: string[], note?: string, walk?: string]
 
-/** Where a demo walk passes through a room; nothing when it never did, so no picture is tied to a room the walker skipped. */
+/** Where a walk passes through a room; nothing when it never did, so no picture is tied to a room the walker skipped. */
 function spotIn(walkId: string, room: string): { walkId?: string; i?: number } {
-  const w = getWalkState().walks.find((x) => x.id === walkId)
-  const hits = w ? walkPath(w).flatMap((q, i) => (roomAt(q.x, q.y)?.name === room ? [i] : [])) : []
+  const { walks, drawings } = getWalkState()
+  const w = walks.find((x) => x.id === walkId), d = drawings.find((x) => x.id === w?.drawingId)
+  const hits = w && d ? walkPath(w).flatMap((q, i) => (roomAt(q.x, q.y, d)?.name === room ? [i] : [])) : []
   return hits.length ? { walkId, i: hits[Math.floor(hits.length / 2)] } : {}
 }
 
@@ -136,12 +138,40 @@ function villa(): WorkItem[] {
   ].map((it) => (it.id === 'p-villa|villa-1|plaster' ? { ...it, sightings: [...it.sightings, { id: 'sug-1', date: '2026-12-11', room: 'Living', stage: 'active' as Stage, note: 'Wet plaster on one wall', by: 'Local vision model', ...spotIn('w4', 'Living'), suggested: true }] } : it))
 }
 
+/** A mark on the whole floor, looked at for one room: the walk shows every room it passed, so it opens there. */
+export function markIn(s: Sighting, room: string): Sighting {
+  if (s.room !== WHOLE || room === WHOLE || !s.walkId) return s
+  return { ...s, room, yaw: undefined, i: undefined, walkId: undefined, ...spotIn(s.walkId, room) }
+}
+
+/** Lakeview Hotel: every room of every floor, with the walks that saw it. */
+function hotel(): WorkItem[] {
+  const drawings = new Map(getWalkState().drawings.map((d) => [d.id, d]))
+  return hotelLevels.flatMap((levelId) => {
+    const names = drawings.get(sampleDrawingId(levelId))?.rooms?.filter((r) => !r.outdoor && !['Lift', 'Stairs', 'Ramp'].includes(r.name)).map((r) => r.name) ?? [WHOLE]
+    const walked = new Set(hotelWalkDays(levelId))
+    return HOTEL_TRADES.map((trade): WorkItem => {
+      const d = hotelDays(levelId, trade), rooms = trade === 'structure' ? [WHOLE] : names, id = `${levelId}-${trade}`
+      const see = (date: string, stage: Stage, where: string[]): Sighting[] => (date > HOTEL_SEEN ? [] : where.map((room, k) => {
+        const walkId = walked.has(date) ? `h-${levelId}-${date}` : undefined
+        return { id: `${id}-${stage}${where.length > 1 || room !== WHOLE ? `-${k}` : ''}`, date, room, stage, by: 'Site reviewer', ...(walkId ? (room === WHOLE ? { walkId, i: 0 } : spotIn(walkId, room)) : {}) }
+      }))
+      const sightings = [...see(d.before, 'none', [WHOLE]), ...see(d.begun, 'active', [WHOLE]), ...(rooms.length > 1 ? see(d.half, 'done', rooms.slice(0, Math.ceil(rooms.length / 2))) : []), ...see(d.done, 'done', [WHOLE])]
+      const it: WorkItem = { id: `p-hotel|${levelId}|${trade}`, projectId: 'p-hotel', levelId, trade, contractor: HOTEL_FIRMS[trade], plannedStart: d.plannedStart, plannedEnd: d.plannedEnd, rooms, sightings }
+      // Two marks of the AI that wait for a person: the next rooms of a work in progress.
+      const next = rooms[Math.ceil(rooms.length / 2)]
+      if (HOTEL_AI.includes(id) && next && sightings.length) it.sightings = [...sightings, { id: `${id}-ai`, date: HOTEL_ROUND, room: next, stage: 'done', by: 'Local vision model', ...spotIn(`h-${levelId}-${HOTEL_ROUND}`, next), suggested: true }]
+      return it
+    })
+  })
+}
+const HOTEL_AI = ['hA-floor-7-tiling', 'hA-floor-8-plaster']
+
 /** Bigger sample projects: one item per level and trade, dates stepping up the building. */
 function tower(p: Project, from: string, step: number, len: number, seenUntil: string, slow: number): WorkItem[] {
   const order: TradeId[] = ['structure', 'brick', 'plumbing', 'electrical', 'plaster', 'tiling', 'painting', 'doors']
   return p.buildings.flatMap((b) => b.levels.flatMap((l, li) => order.map((trade, ti) => {
-    // Tower B of the hotel runs ahead of its plan, so the demo shows both.
-    const lag = b.id === 'hB' ? -Math.round(li * 1.6) - 10 : Math.round(li * slow)
+    const lag = Math.round(li * slow)
     const plannedStart = addDays(from, li * step + ti * len)
     const plannedEnd = addDays(plannedStart, len)
     const s0 = addDays(plannedStart, lag), s1 = addDays(plannedEnd, lag + 4)
@@ -158,13 +188,14 @@ function seed(): State {
   return {
     items: [
       ...of('p-villa', villa),
-      ...of('p-hotel', (p) => tower(p, '2026-03-05', 16, 24, '2026-12-18', 1.6)),
+      ...of('p-hotel', hotel),
       ...of('p-hospital', (p) => tower(p, '2027-02-01', 20, 30, '2026-12-18', 0)),
       ...of('p-river', (p) => tower(p, '2024-04-10', 14, 30, '2026-12-12', 0)),
     ],
     claims: [
       { id: 'c1', itemId: 'p-villa|villa-g|tiling', title: 'Final bill: floor tiling, ground floor', raisedBy: 'Marble & Tile Co.', date: '2026-12-14', says: 'done', verdict: 'open' },
       { id: 'c2', itemId: 'p-villa|villa-g|electrical', title: 'Payment refused: electrical, ground floor', raisedBy: 'Accounts', date: '2026-12-15', says: 'notdone', verdict: 'open' },
+      { id: 'c3', itemId: 'p-hotel|hA-floor-5|plaster', title: 'Plaster, Tower A floor 5', raisedBy: 'Aravalli Builders', date: '2026-12-21', says: 'done', verdict: 'open' },
     ],
   }
 }

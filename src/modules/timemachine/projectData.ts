@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import { levelKind, levelRank } from './levelNames'
 import { DIRECTORY } from '../../auth/users'
-import { sampleDrawingId } from './sampleDrawings'
+import { sampleDrawingId } from './sampleHotel'
 import { addSource, isShared, myId, touched } from './shared'
 
 /** Id of a phase in siteConfig.ts, where its name and what it shows are kept. */
@@ -99,7 +99,12 @@ function seed(): Project[] {
         { id: 'hB', name: 'Tower B', levels: drawn([...floors('hB', -1, -1, 'basement'), ...floors('hB', 0, 8)]) },
         { id: 'hS', name: 'Sports complex', outside: true, levels: drawn(floors('hS', 0, 0)) },
       ],
-      members: [{ id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' }],
+      members: [
+        { id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' },
+        { id: 'm2', name: 'Site engineer', email: 'engineer@example.com', org: 'OomniEye', role: 'Reviewer', scope: 'Whole project' },
+        { id: 'm3', name: 'Site operator', email: 'operator@example.com', org: 'OomniEye', role: 'Capture operator', scope: 'Whole project' },
+        { id: 'm4', name: 'Marwar Tiles', email: 'tiles@example.com', org: 'Contractor', role: 'External', scope: 'Tower A', until: '2027-03-31' },
+      ],
     },
     {
       id: 'p-hospital', name: 'City Hospital', city: 'Pune', country: 'India', type: 'Hospital', role: 'Consultant', phase: 'design',

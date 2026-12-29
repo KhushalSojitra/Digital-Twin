@@ -1,5 +1,5 @@
 import { dropPicture, getPicture, putPicture } from './drawingStore'
-import { hotelDrawings } from './sampleDrawings'
+import { HOTEL_REVIEW, hotelDrawings, hotelLevelOf, hotelLevels, hotelPhoto, hotelRoute, hotelWalkDays, sampleDrawingId } from './sampleHotel'
 import { addSource, dropFile, getFile, isShared, myId, sendFile, touched, type Rec } from './shared'
 import { useSyncExternalStore } from 'react'
 
@@ -59,20 +59,27 @@ const ROOM_PICTURE: Record<string, string> = {
 }
 
 export const roomAt = (x: number, y: number, d: WalkDrawing = SAMPLE_DRAWING) => d.rooms?.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
-export const pictureAt = (x: number, y: number) => ROOM_PICTURE[roomAt(x, y)?.name ?? 'Corridor'] ?? '/panoramas/construction_site.png'
+/** Demo picture of a place: Lakeview Hotel by its room and how far the floor was that day, else the villa's by room. */
+export function pictureAt(x: number, y: number, w?: { drawingId?: string; at?: string | null }) {
+  const level = hotelLevelOf(w?.drawingId)
+  if (level && hotelRoute(w!.drawingId)) return hotelPhoto(level, roomAt(x, y, hotelPlan(w!.drawingId!))?.name ?? 'Corridor', (w!.at ?? now()).slice(0, 10))
+  return ROOM_PICTURE[roomAt(x, y)?.name ?? 'Corridor'] ?? '/panoramas/construction_site.png'
+}
+let plans: Map<string, WalkDrawing> | undefined
+const hotelPlan = (id: string) => (plans ??= new Map(hotelDrawings().map((d) => [d.id, d]))).get(id)
 
 /** One view point on the path (about every metre). */
 export interface PathPoint { i: number; t: number; x: number; y: number; heading: number; conf: number }
 
 /** The route walked in the sample video: garden → living → corridor → rooms → back → dining → kitchen. */
-const ROUTE: [number, number][] = [
+const VILLA_ROUTE: [number, number][] = [
   [150, 470], [150, 170], [260, 170], [410, 170], [410, 300], [410, 340], [370, 340], [370, 380], [370, 480], [370, 340],
   [540, 340], [540, 380], [540, 470], [540, 340], [700, 340], [700, 380], [700, 480], [700, 340], [800, 340], [880, 420],
   [880, 300], [800, 340], [410, 340], [410, 170], [560, 170], [660, 170], [760, 130], [860, 130],
 ]
 
 /** The true walk, one point per metre, one second per metre. */
-function truePath(): PathPoint[] {
+function truePath(ROUTE: [number, number][]): PathPoint[] {
   const out: PathPoint[] = []
   for (let k = 0; k < ROUTE.length - 1; k++) {
     const [ax, ay] = ROUTE[k]
@@ -86,21 +93,31 @@ function truePath(): PathPoint[] {
   out.push({ i: out.length, t: out.length, x: lx, y: ly, heading: out.at(-1)!.heading, conf: 1 })
   return out
 }
-export const TRUE_PATH = truePath()
+const TRUE_PATH = truePath(VILLA_ROUTE)
+const hotelPaths = new Map<string, PathPoint[]>()
+/** Where the walker really went on a drawing. */
+function trueOf(drawingId?: string) {
+  const way = hotelRoute(drawingId)
+  if (!way) return TRUE_PATH
+  const key = String(way)
+  if (!hotelPaths.has(key)) hotelPaths.set(key, truePath(way))
+  return hotelPaths.get(key)!
+}
 export const WALK_SECONDS = TRUE_PATH.length - 1
 
 /** Where the walker really was at second t of the video (used to show the right picture while scrubbing). */
-export function atSecond(t: number): PathPoint {
-  return TRUE_PATH[Math.max(0, Math.min(TRUE_PATH.length - 1, Math.round(t)))]
+export function atSecond(t: number, drawingId?: string): PathPoint {
+  const way = trueOf(drawingId)
+  return way[Math.max(0, Math.min(way.length - 1, Math.round(t)))]
 }
 
 /**
  * The computed path before review: good locally, but a dark stretch (garage, ~55–75 s) drifted,
  * as the 14 Dec experiment found. Those points get low confidence so they are flagged, never shown as correct.
  */
-function computedPath(seed: number, range?: [number, number]): PathPoint[] {
-  return TRUE_PATH.filter((p) => !range || (p.t >= range[0] && p.t <= range[1])).map((p) => {
-    const dark = p.t >= 55 && p.t <= 75
+function computedPath(seed: number, range?: [number, number], drawingId?: string, sure = false): PathPoint[] {
+  return trueOf(drawingId).filter((p) => !range || (p.t >= range[0] && p.t <= range[1])).map((p) => {
+    const dark = !sure && p.t >= 55 && p.t <= 75
     const k = dark ? Math.sin(((p.t - 55) / 20) * Math.PI) : 0
     const wobble = Math.sin(p.t * 0.7 + seed) * 3
     return { ...p, x: p.x + k * 55 + wobble, y: p.y - k * 35 + wobble * 0.6, conf: dark ? 0.35 : 0.85 + 0.15 * Math.abs(Math.sin(p.t + seed)) }
@@ -211,6 +228,21 @@ const KEY = 'tm.walks.v5'
 const listeners = new Set<() => void>()
 const now = () => new Date().toISOString().slice(0, 16)
 
+/** The walks of Lakeview Hotel, one on each day of its schedule, and one that waits for a check. */
+function hotelWalks(): Pick<State, 'files' | 'walks'> {
+  const files: VideoFile[] = [], walks: Walk[] = []
+  const add = (level: string, n: number, day: string, review: boolean) => {
+    const id = `h-${level}-${review ? 'check' : day}`, drawingId = sampleDrawingId(level), way = trueOf(drawingId)
+    const k = hotelLevels.indexOf(level), time = `${String(9 + (k % 7)).padStart(2, '0')}:${String((k * 11 + n * 7) % 60).padStart(2, '0')}`
+    files.push({ id: `f-${id}`, name: `VID_${day.replaceAll('-', '')}_${time.replace(':', '')}00_00_${String(100 + k).padStart(3, '0')}.insv`, serial: k % 2 ? 'IXSE4R7K9' : 'IXSE4R2A1', at: `${day}T${time}`, seconds: way.length - 1, sizeMB: 900 + k * 9, gps: false, source: 'automatic', walkId: id })
+    const base = computedPath(k + n, undefined, drawingId, !review).map((p) => ({ ...p, x: Math.round(p.x), y: Math.round(p.y), heading: Math.round(p.heading), conf: Math.round(p.conf * 100) / 100 }))
+    walks.push({ id, drawingId, files: [`f-${id}`], at: `${day}T${time}`, start: { t: 0, x: way[0].x, y: way[0].y }, pins: [], status: review ? 'review' : 'published', progress: 100, base, createdAt: `${day}T${time}` })
+  }
+  for (const level of hotelLevels) hotelWalkDays(level).forEach((day, n) => add(level, n, day, false))
+  add(HOTEL_REVIEW, 9, '2026-12-28', true)
+  return { files, walks }
+}
+
 function seed(): State {
   const files: VideoFile[] = [
     { id: 'f0', name: 'VID_20261205_094012_00_188.insv', serial: 'IXSE4R7K9', at: '2026-12-05T09:40', seconds: 34, sizeMB: 640, gps: false, source: 'manual', walkId: 'w0' },
@@ -237,7 +269,8 @@ function seed(): State {
     { id: 'w3', drawingId: 'V2', files: ['f6'], at: '2026-12-11T10:05', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(5), createdAt: '2026-12-11T12:00', photos: shots('w3', [25, 70]) },
     { id: 'w4', drawingId: 'V2', files: ['f7'], at: '2026-12-11T15:20', start: startPin, pins: [], status: 'published', progress: 100, base: computedPath(6), createdAt: '2026-12-11T17:10' },
   ]
-  return { drawings: [SAMPLE_DRAWING, { ...SAMPLE_DRAWING, id: 'V2', name: 'Villa A · First floor (sample)' }, ...hotelDrawings()], files, walks }
+  const hotel = hotelWalks()
+  return { drawings: [SAMPLE_DRAWING, { ...SAMPLE_DRAWING, id: 'V2', name: 'Villa A · First floor (sample)' }, ...hotelDrawings()], files: [...files, ...hotel.files], walks: [...walks, ...hotel.walks] }
 }
 
 function stored(): State | null {
@@ -361,7 +394,7 @@ function tick() {
     if (!mine(w)) return w // a local walk waits for its result file
     if (w.status === 'processing') {
       const p = Math.min(100, w.progress + 4)
-      return p >= 100 ? { ...w, progress: 100, status: 'review' as const, base: computedPath(Math.random() * 6) } : { ...w, progress: p }
+      return p >= 100 ? { ...w, progress: 100, status: 'review' as const, base: computedPath(Math.random() * 6, undefined, w.drawingId) } : { ...w, progress: p }
     }
     if (w.status === 'queued' && !started && !state.walks.some((x) => mine(x) && x.status === 'processing')) {
       started = true
@@ -547,7 +580,8 @@ export const fmtSec = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(
 export const fmtAt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Date-time missing')
 
 /** How the site looked on a date (demo stand-in for real change between walks): older = greyer, browner. */
-export function dateLook(iso: string) {
+export function dateLook(iso: string, drawingId?: string) {
+  if (hotelRoute(drawingId)) return undefined // its photos change by themselves
   const day = (Date.parse(iso) - Date.parse('2026-12-01T00:00')) / 86_400_000
   const k = Math.max(0, Math.min(1, day / 14))
   return `saturate(${(0.45 + k * 0.7).toFixed(2)}) sepia(${(0.35 - k * 0.3).toFixed(2)}) brightness(${(0.9 + k * 0.15).toFixed(2)})`

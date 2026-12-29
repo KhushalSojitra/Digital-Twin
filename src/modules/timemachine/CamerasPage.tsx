@@ -175,8 +175,8 @@ function useLastWalk(c: SiteCamera, d: WalkDrawing) {
   const [near] = useTmSetting('cam.nearM', 3)
   const last = useMemo(() => walks.filter((w) => w.drawingId === d.id && w.status === 'published').sort((a, b) => b.at.localeCompare(a.at)).flatMap((w) => { const path = walkPath(w), q = matchAt(c, path, near).q; return q ? [{ w, q, i: path.indexOf(q) }] : [] })[0], [walks, d.id, c.x, c.y, near]) // eslint-disable-line react-hooks/exhaustive-deps
   const local = useLocalPicture(walkFiles(last?.w), last?.q.t ?? 0, last?.w.frames?.[last.q.i], last?.w.id)
-  const t = last && atSecond(last.q.t)
-  return { near, last, yaw: last ? yawIn(last.w, last.q, c.heading) : 0, src: last ? local ?? pictureAt(t!.x, t!.y) : undefined }
+  const t = last && atSecond(last.q.t, last.w.drawingId)
+  return { near, last, yaw: last ? yawIn(last.w, last.q, c.heading) : 0, src: last ? local ?? pictureAt(t!.x, t!.y, last.w) : undefined }
 }
 
 /** Time Machine: the camera live, or the last walk of the same place, in a card as large as the drawing. */
@@ -188,7 +188,7 @@ function Watch({ c, d }: { c: SiteCamera; d: WalkDrawing }) {
   const showWalk = walk && !!last
   return (
     <Box sx={{ position: 'relative', height: '100%' }}>
-      {showWalk ? <TmViewer src={src!} filter={dateLook(last.w.at)} view={view} onViewChange={setView} height="100%" snapshot={false} info={<><strong>{fmtAt(last.w.at)}</strong> · last walk here</>} />
+      {showWalk ? <TmViewer src={src!} filter={dateLook(last.w.at, last.w.drawingId)} view={view} onViewChange={setView} height="100%" snapshot={false} info={<><strong>{fmtAt(last.w.at)}</strong> · last walk here</>} />
         : device ? <LiveFeed key={device.id} device={device} height="100%" /> : <Middle><Typography variant="body2" color="textSecondary">This camera is not linked to a live camera yet.</Typography></Middle>}
       {last && <ToggleButtonGroup size="small" exclusive value={showWalk ? 'walk' : 'live'} onChange={(_, v) => v && setWalk(v === 'walk')} aria-label="Show" sx={{ position: 'absolute', left: 12, bottom: 12, zIndex: 4, bgcolor: 'background.paper' }}><ToggleButton value="live">Live</ToggleButton><ToggleButton value="walk">Last walk</ToggleButton></ToggleButtonGroup>}
     </Box>

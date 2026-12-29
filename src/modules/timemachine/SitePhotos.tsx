@@ -51,7 +51,7 @@ function walkPhotos(w: Walk, d: WalkDrawing | undefined, levelId: string, level:
   if (!path.length) return []
   const base = { date: w.at.slice(0, 10), levelId, level, round: true }
   const clock = (t: number) => { const x = new Date(`${w.at}Z`); x.setUTCSeconds(x.getUTCSeconds() + t); return x.toISOString().slice(11, 16) }
-  const at = (i: number, id: string, what: string): Photo => ({ ...base, id, what, src: pictureAt(path[i].x, path[i].y), time: clock(path[i].t), room: roomAt(path[i].x, path[i].y, d)?.name, walk: { id: w.id, i } })
+  const at = (i: number, id: string, what: string): Photo => ({ ...base, id, what, src: pictureAt(path[i].x, path[i].y, w), time: clock(path[i].t), room: roomAt(path[i].x, path[i].y, d)?.name, walk: { id: w.id, i } })
   // One view per room, from the middle of the walker's time in it.
   const rooms = new Map<string, number[]>()
   path.forEach((q, i) => { const r = roomAt(q.x, q.y, d)?.name ?? `part ${Math.floor((i / path.length) * 6)}`; rooms.set(r, [...(rooms.get(r) ?? []), i]) })

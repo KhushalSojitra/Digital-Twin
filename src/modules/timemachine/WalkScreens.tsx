@@ -69,7 +69,7 @@ import { useMe } from './pageParts'
 import { currentVersion, drawingPlace, kindOf, projectDrawingIds, type Project } from './projectData'
 import { WalksTable } from './WalksTable'
 import { VersionCompare } from './VersionCompare'
-import { lookAt, spotOf, TicketMarks, useTicketPins, useWalkTickets } from './WalkTickets'
+import { lookAt, spotOf, TicketMarks, useTicketPins, useWalkTickets, yawIn } from './WalkTickets'
 import { askConfirm } from '../../components/AskDialog'
 import { goTo } from './workNav'
 import { STAGE_LABEL, tradeLabel, useWork, workActions } from './workData'
@@ -740,7 +740,10 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
   // Dates and compare stay on the same drawing (one floor); other floors are picked in the side panel.
   const sameDrawing = useMemo(() => published.filter((w) => w.drawingId === walk?.drawingId), [published, walk?.drawingId])
   const walkOnDay = (d: string) => sameDrawing.find((w) => w.at.startsWith(d))
-  const days = useMemo(() => [...new Set(sameDrawing.map((w) => w.at.slice(0, 10)))], [sameDrawing])
+  // Every walk by its moment: one day can have two (morning and evening).
+  const days = useMemo(() => sameDrawing.map((w) => w.at.slice(0, 16)), [sameDrawing])
+  const twice = (w: Walk) => sameDrawing.filter((x) => x.at.slice(0, 10) === w.at.slice(0, 10)).length > 1
+  const shortAt = (w: Walk) => (twice(w) ? new Date(w.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : fmtAt(w.at).split(',')[0])
   const [panel, setPanel] = usePreference<boolean>('tm.walk.panel2', false, (v) => typeof v === 'boolean')
   const path = useMemo(() => (walk ? walkPath(walk) : []), [walk])
   const [cid, setCid] = useState<string | null>(null)
@@ -826,9 +829,11 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
   const m = other ? matchAt(p, path2, radius, perMetre(walk.drawingId)) : undefined
   const both = !!(other && m?.q)
   const truth2 = m?.q ? atSecond(m.q.t, other!.drawingId) : undefined
-  const v2 = locked ? view : view2
-  const setV2 = (v: View) => (locked ? setView(v) : setView2(v))
-  const compareDays = days.filter((d) => d !== walk.at.slice(0, 10))
+  // Two cameras never face exactly the same way: turn the other picture so both look the same way on the drawing.
+  const turned = (v: View, from: [Walk, PathPoint], to: [Walk, PathPoint]): View => ({ ...v, yaw: yawIn(to[0], to[1], camYaw(from[0], from[1], v.yaw)) })
+  const v2 = !locked ? view2 : other && m?.q ? turned(view, [walk, p], [other, m.q]) : view
+  const setV2 = (v: View) => (!locked ? setView2(v) : setView(other && m?.q ? turned(v, [other, m.q], [walk, p]) : v))
+  const compareDays = days.filter((d) => d !== walk.at.slice(0, 16))
   const pickWalk = (w: Walk) => { setWid(w.id); setI(0); setView((v) => ({ ...v, yaw: isReal(w) ? 180 : walkPath(w)[0]?.heading ?? v.yaw })); setPlaying(false); setLapse(false); if (cid === w.id || w.drawingId !== walk.drawingId) setCid(null) }
   const lp = lapseAt
   const lt = lp?.q ? atSecond(lp.q.t, lp.w.drawingId) : undefined
@@ -848,13 +853,13 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         {onBack && <IconBtn label={backLabel} onClick={onBack}><ArrowBackRoundedIcon /></IconBtn>}
-        <RecordingDatePicker title="Walk" value={walk.at.slice(0, 10)} days={days} onChange={(d) => { const w = walkOnDay(d); if (w) pickWalk(w) }} />
+        <RecordingDatePicker title="Walk" value={walk.at.slice(0, 16)} days={days} onChange={(d) => { const w = walkOnDay(d); if (w) pickWalk(w) }} />
         {other && (
           <>
             <CompareArrowsRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
             <Chip label={fmtAt(other.at)} onDelete={() => setCid(null)} sx={{ bgcolor: alpha(COMPARE_COLOR, 0.15), '& .MuiChip-label': { fontWeight: TOKENS.weight.medium } }} icon={<Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: COMPARE_COLOR, ml: '8px !important' }} />} />
-            {!both && <Meta icon={<LocationOffOutlinedIcon />} label={`Not recorded here that day (nearest view ${Number.isFinite(m!.metres) ? `${m!.metres.toFixed(1)} m` : '—'} away)`} value={Number.isFinite(m!.metres) ? `${m!.metres.toFixed(1)} m` : '—'} color={S.warning} />}
-            {both && <IconBtn label={locked ? 'Locked: both turn together (click to unlock)' : 'Unlocked: each turns alone (click to lock)'} active={locked} onClick={() => { if (locked) setView2(view); setLocked((l) => !l) }}>{locked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}</IconBtn>}
+            {!both && <Meta icon={<LocationOffOutlinedIcon />} label={`Not recorded here on that walk (nearest view ${Number.isFinite(m!.metres) ? `${m!.metres.toFixed(1)} m` : '—'} away)`} value={Number.isFinite(m!.metres) ? `${m!.metres.toFixed(1)} m` : '—'} color={S.warning} />}
+            {both && <IconBtn label={locked ? 'Locked: both turn together (click to unlock)' : 'Unlocked: each turns alone (click to lock)'} active={locked} onClick={() => { if (locked) setView2(v2); setLocked((l) => !l) }}>{locked ? <LockRoundedIcon /> : <LockOpenRoundedIcon />}</IconBtn>}
           </>
         )}
         <Meta icon={<MapOutlinedIcon />} label={`${drawing.name} · ${cameraName(files[0]?.serial ?? '')}`} />
@@ -891,35 +896,35 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
             right={
               <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
                 <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>
-                  <TmViewer snapshot={false} src={lt ? live3 ?? pictureAt(lt.x, lt.y, lp!.w) : live1 ?? pictureAt(truth.x, truth.y, walk)} filter={dateLook(lp ? lp.w.at : walk.at, walk.drawingId)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? 'lapse' : pictureAt(truth.x, truth.y, walk)} shotRef={shot} marks={<TicketMarks walk={shown} at={shownAt} tickets={tickets} />}
+                  <TmViewer snapshot={false} src={lt ? live3 ?? pictureAt(lt.x, lt.y, lp!.w) : live1 ?? pictureAt(truth.x, truth.y, walk)} filter={dateLook(lp ? lp.w.at : walk.at, walk.drawingId)} view={lp?.q ? turned(view, [walk, p], [lp.w, lp.q]) : view} onViewChange={(v) => setView(lp?.q ? turned(v, [lp.w, lp.q], [walk, p]) : v)} height={VIEW_H} fadeKey={lp ? 'lapse' : pictureAt(truth.x, truth.y, walk)} shotRef={shot} marks={<TicketMarks walk={shown} at={shownAt} tickets={tickets} />}
                     onMenu={measuring ? undefined : (e) => tickets.openMenu(spotOf(shown, drawing, shownAt, shownI, e), e, lapse ? undefined : () => setAskMark((n) => n + 1))}
-                    info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <Tooltip title={`${fmtAt(walk.at)} · ${roomAt(p.x, p.y, drawing)?.name ?? '—'} · ${fmtSec(p.t)} · view ${k + 1} of ${path.length}`}><span><strong>{fmtAt(walk.at).split(',')[0]}</strong>{both ? <br /> : ' · '}{roomAt(p.x, p.y, drawing)?.name ?? '—'}</span></Tooltip>}
+                    info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <Tooltip title={`${fmtAt(walk.at)} · ${roomAt(p.x, p.y, drawing)?.name ?? '—'} · ${fmtSec(p.t)} · view ${k + 1} of ${path.length}`}><span><strong>{shortAt(walk)}</strong>{both ? <br /> : ' · '}{roomAt(p.x, p.y, drawing)?.name ?? '—'}</span></Tooltip>}
                     overlay={lapse ? undefined : measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathChevrons perM={perMetre(walk.drawingId)} path={path} i={k} view={isReal(walk) ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={arrowSize} opacity={arrowOpacity} onGo={(j) => go(j)} />} />
                 </Box>
                 <Box sx={{ flex: both ? 1 : 0, width: both ? 'auto' : 0, minWidth: 0, overflow: 'hidden', transition: 'flex 300ms', position: 'relative', outline: both ? `3px solid ${COMPARE_COLOR}` : 'none', borderRadius: `${TOKENS.radius.md}px` }}>
                   {both && truth2 && (
                     <TmViewer snapshot={false} src={live2 ?? pictureAt(truth2.x, truth2.y, other!)} filter={dateLook(other!.at, other!.drawingId)} view={v2} onViewChange={setV2} height={VIEW_H} fadeKey={pictureAt(truth2.x, truth2.y, other!)} marks={<TicketMarks walk={other!} at={m!.q!} tickets={tickets} />} onMenu={(e) => tickets.openMenu(spotOf(other!, drawing, m!.q!, path2.indexOf(m!.q!), e), e)}
-                      info={<Tooltip title={`${fmtAt(other!.at)}, seen ${m!.metres.toFixed(2)} m from your spot`}><span><strong>{fmtAt(other!.at).split(',')[0]}</strong><br />{m!.metres.toFixed(1)} m away</span></Tooltip>} />
+                      info={<Tooltip title={`${fmtAt(other!.at)}, seen ${m!.metres.toFixed(2)} m from your spot`}><span><strong>{shortAt(other!)}</strong><br />{m!.metres.toFixed(1)} m away</span></Tooltip>} />
                   )}
                 </Box>
-                <Tooltip title={compareDays.length ? 'Compare with another day' : otherVersion ? 'Compare with a walk on another drawing version' : 'No other day has a walk on this drawing'}>
+                <Tooltip title={compareDays.length ? 'Compare with another walk' : otherVersion ? 'Compare with a walk on another drawing version' : 'There is no other walk on this drawing'}>
                   <span style={{ position: 'absolute', right: 20, bottom: 84, zIndex: 4, display: lapse ? 'none' : undefined }}>
-                    <IconButton aria-label="Compare with another day" disabled={!compareDays.length && !otherVersion} onClick={(e) => { if (compareDays.length) setPlusAt(e.currentTarget); else { setPlaying(false); setVersus(otherVersion!.id) } }}
+                    <IconButton aria-label="Compare with another walk" disabled={!compareDays.length && !otherVersion} onClick={(e) => { if (compareDays.length) setPlusAt(e.currentTarget); else { setPlaying(false); setVersus(otherVersion!.id) } }}
                       sx={{ width: 60, height: 60, bgcolor: 'primary.main', color: 'primary.contrastText', boxShadow: '0 6px 18px rgba(0,0,0,0.45)', '&:hover': { bgcolor: 'primary.dark' }, '&.Mui-disabled': { bgcolor: TOKENS.overlay.bg, color: TOKENS.overlay.line } }}>
                       <AddRoundedIcon sx={{ fontSize: 34 }} />
                     </IconButton>
                   </span>
                 </Tooltip>
-                <CalendarPopover title="Compare with which day?" anchor={plusAt} onClose={() => setPlusAt(null)} days={compareDays} value={other?.at.slice(0, 10)} onPick={(d) => { const w = walkOnDay(d); if (w) { setCid(w.id); setView2(view) } setPlusAt(null) }} />
+                <CalendarPopover title="Compare with which walk?" anchor={plusAt} onClose={() => setPlusAt(null)} days={compareDays} value={other?.at.slice(0, 16)} onPick={(d) => { const w = walkOnDay(d); if (w) { setCid(w.id); setView2(view) } setPlusAt(null) }} />
                 <Box sx={{ ...GLASS, position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: 16, borderRadius: `${TOKENS.radius.pill}px`, px: 1.5, py: 0.5, zIndex: 3, maxWidth: 'calc(100% - 88px)', boxSizing: 'border-box' }}>
                   {lapse ? (
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                       <TimelapseRoundedIcon sx={{ color: '#FFFFFF' }} />
                       <IconBtn label={lapsePlay ? 'Pause time-lapse' : 'Play time-lapse'} disabled={lapseList.length < 2} onClick={() => setLapsePlay((x) => !x)}>{lapsePlay ? <PauseRoundedIcon sx={{ color: '#FFFFFF' }} /> : <PlayArrowRoundedIcon sx={{ color: '#FFFFFF' }} />}</IconBtn>
                       {lapseList.length < 2 ? (
-                        <Typography variant="caption" sx={{ color: '#FFFFFF', px: 1 }}>Only one date within {radius} m</Typography>
+                        <Typography variant="caption" sx={{ color: '#FFFFFF', px: 1 }}>Only one walk within {radius} m</Typography>
                       ) : (
-                        <Slider aria-label="Date" value={Math.min(li, lapseList.length - 1)} min={0} max={lapseList.length - 1} step={1} marks={lapseList.map((x, n) => ({ value: n, label: x.w.at.slice(8, 10) + '/' + x.w.at.slice(5, 7) }))} onChange={(_, v) => { setLi(v as number); setLapsePlay(false) }} sx={{ width: Math.max(160, lapseList.length * 60), color: '#FFFFFF', mb: 1.5, '& .MuiSlider-markLabel': { color: '#FFFFFF', fontSize: 11 } }} />
+                        <Slider aria-label="Date" value={Math.min(li, lapseList.length - 1)} min={0} max={lapseList.length - 1} step={1} marks={lapseList.map((x, n) => ({ value: n, label: twice(x.w) ? x.w.at.slice(11, 16) : x.w.at.slice(8, 10) + '/' + x.w.at.slice(5, 7) }))} onChange={(_, v) => { setLi(v as number); setLapsePlay(false) }} sx={{ width: Math.max(160, lapseList.length * 60), color: '#FFFFFF', mb: 1.5, '& .MuiSlider-markLabel': { color: '#FFFFFF', fontSize: 11 } }} />
                       )}
                       <IconBtn label="Close time-lapse" onClick={startLapse}><CloseRoundedIcon sx={{ color: '#FFFFFF' }} /></IconBtn>
                     </Stack>

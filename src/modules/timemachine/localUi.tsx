@@ -218,9 +218,14 @@ export function useLocalPicture(files: VideoFile[], t: number, frame?: string, w
   useEffect(() => {
     if (!shared || !frame) return
     let live = true
-    // The picture before stays until the next one is here, so a walk does not flicker.
-    void walkPicture(shared.id, frame).then((u) => { if (!live) return; setSrc(u ?? NO_PICTURE); const i = near?.indexOf(frame) ?? -1; for (const d of [1, 2, 3, -1]) { const f = near?.[i + d]; if (f) void walkPicture(shared.id, f) } })
-    return () => { live = false }
+    // The picture before stays until the next one is here. While someone slides quickly, only the place where they stop is fetched.
+    const h = window.setTimeout(() => void walkPicture(shared.id, frame).then((u) => {
+      if (!live) return
+      setSrc(u ?? NO_PICTURE)
+      const i = near?.indexOf(frame) ?? -1
+      for (const d of [1, 2, 3, -1]) { const f = near?.[i + d]; if (f) void walkPicture(shared.id, f) }
+    }), 60)
+    return () => { live = false; window.clearTimeout(h) }
   }, [shared?.id, frame]) // eslint-disable-line react-hooks/exhaustive-deps
   const fs = useLocalFolder() // re-render when the folder / remembered files reconnect
   const local = files.length > 0 && files.every((f) => f.local)

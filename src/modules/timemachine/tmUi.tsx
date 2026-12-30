@@ -291,7 +291,7 @@ export function TmViewer({ src, filter, view, onViewChange, info, height = 440, 
         {flat ? (
           <Box component="img" src={src} alt="" sx={{ width: '100%', height: '100%', objectFit: 'fill', filter }} />
         ) : (
-          <PanoramaViewer src={src} view={view} fovRange={FOV_RANGE} pitchRange={PITCH_RANGE} smoothing={7} onViewChange={onViewChange} cssFilter={filter} apiRef={api}
+          <PanoramaViewer keepLast src={src} view={view} fovRange={FOV_RANGE} pitchRange={PITCH_RANGE} smoothing={7} onViewChange={onViewChange} cssFilter={filter} apiRef={api}
             onPointContextMenu={onMenu ? (dir, at) => onMenu({ x: at.clientX, y: at.clientY, dir, shot: () => api.current?.captureAt(dir, view.fov, undefined, [dir]) ?? null }) : undefined}>{marks}</PanoramaViewer>
         )}
       </Box>

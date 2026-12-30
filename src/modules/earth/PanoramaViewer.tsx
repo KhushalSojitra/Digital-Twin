@@ -28,6 +28,8 @@ interface Props {
   pairedView?: View | null
   pairedColor?: string
   cssFilter?: string
+  /** Shows the picture before until the new one is ready, instead of black: for walking along a path, not for switching cameras. */
+  keepLast?: boolean
   /** Receives a handle for grabbing still frames from this camera. */
   apiRef?: MutableRefObject<ViewerApi | null>
   /** Shows a crosshair cursor, signalling that the next click picks a location. */
@@ -36,6 +38,8 @@ interface Props {
 }
 
 const textureCache = new Map<string, Promise<THREE.Texture>>()
+/** A 360 picture takes about 40 MB once it is opened: only the last ones are kept, so walking through hundreds stays light. */
+const KEEP_TEXTURES = 24
 
 const MAX_TEXTURE_WIDTH = 4096
 const SHARPEN_AMOUNT = 0.45
@@ -100,6 +104,11 @@ function buildTexture(image: HTMLImageElement): THREE.Texture {
 
 function loadTexture(src: string) {
   let pending = textureCache.get(src)
+  if (pending) {
+    // Used again: last in line to be dropped.
+    textureCache.delete(src)
+    textureCache.set(src, pending)
+  }
   if (!pending) {
     pending = new Promise<THREE.Texture>((resolve, reject) => {
       const image = new Image()
@@ -112,6 +121,7 @@ function loadTexture(src: string) {
       image.src = src
     })
     textureCache.set(src, pending)
+    if (textureCache.size > KEEP_TEXTURES) textureCache.delete(textureCache.keys().next().value!)
   }
   return pending
 }
@@ -150,6 +160,7 @@ export default function PanoramaViewer({
   pairedView,
   pairedColor = '#0A84FF',
   cssFilter,
+  keepLast,
   apiRef,
   pickCursor,
   children,
@@ -164,6 +175,9 @@ export default function PanoramaViewer({
   const draggingRef = useRef(false)
   const committedViewsRef = useRef(new WeakSet<View>())
   const dirtyRef = useRef(true)
+  const lastTextureRef = useRef<THREE.Texture | null>(null)
+  const keepLastRef = useRef(keepLast)
+  keepLastRef.current = keepLast
   const rangesRef = useRef({ fovRange, pitchRange })
   const smoothingRef = useRef(smoothing)
   const callbacksRef = useRef({ onViewChange, onPointClick, onPointContextMenu, onStatus, onCurrentChange, onSettled })
@@ -226,12 +240,17 @@ export default function PanoramaViewer({
     const sphere = new THREE.Mesh(geometry, material)
     scene.add(sphere)
 
+    if (keepLastRef.current && lastTextureRef.current) {
+      material.map = lastTextureRef.current
+      material.color.set(0xffffff)
+    }
     let disposed = false
     callbacksRef.current.onStatus?.('loading')
     loadTexture(src).then(
       (tex) => {
         if (disposed) return
         tex.anisotropy = renderer.capabilities.getMaxAnisotropy()
+        lastTextureRef.current = tex
         material.map = tex
         material.color.set(0xffffff)
         material.needsUpdate = true

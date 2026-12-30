@@ -8,6 +8,11 @@ import { TOKENS } from '../../theme/graphite'
 const S = TOKENS.status
 const pad = (n: number) => String(n).padStart(2, '0')
 const key = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`
+const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+/** Entries are days (2026-12-21) or, where one day can have several recordings, moments (2026-12-21T11:59). */
+const dayOf = (x: string) => x.slice(0, 10)
+const sameDay = (all: string[], x: string) => all.filter((y) => dayOf(y) === dayOf(x)).sort()
+const named = (all: string[], x: string) => (x.length > 10 && sameDay(all, x).length > 1 ? `${label(dayOf(x))}, ${time(x)}` : label(dayOf(x)))
 const label = (iso: string) => new Date(`${iso}T12:00`).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' })
 
 /**
@@ -16,6 +21,7 @@ const label = (iso: string) => new Date(`${iso}T12:00`).toLocaleDateString(undef
  */
 export function RecordingDatePicker({ value, onChange, days, title = 'Day' }: { value: string; onChange: (d: string) => void; days: string[]; title?: string }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const label = (x: string) => named(days, x)
   const sorted = [...days].sort()
   const i = sorted.indexOf(value)
   const prev = i > 0 ? sorted[i - 1] : undefined
@@ -47,11 +53,17 @@ export function RecordingDatePicker({ value, onChange, days, title = 'Day' }: { 
 export function CalendarPopover({ anchor, onClose, value, days, onPick, title }: { anchor: HTMLElement | null; onClose: () => void; value?: string; days: string[]; onPick: (d: string) => void; title?: string }) {
   const startFrom = value ?? [...days].sort().at(-1) ?? new Date().toISOString().slice(0, 10)
   const [month, setMonth] = useState(() => ({ y: Number(startFrom.slice(0, 4)), m: Number(startFrom.slice(5, 7)) - 1 }))
-  const set = new Set(days)
+  const set = new Set(days.map(dayOf))
+  // A day with several recordings asks for the time too.
+  const [day, setDay] = useState<string>()
+  const times = day ? sameDay(days, day) : value && value.length > 10 && sameDay(days, value).length > 1 ? sameDay(days, value) : []
+  const pick = (k: string) => { const all = sameDay(days, k); if (all.length > 1) setDay(k); else { setDay(undefined); onPick(all[0]) } }
+  const [was, setWas] = useState(!!anchor)
+  if (was !== !!anchor) { setWas(!!anchor); setDay(undefined) }
   const first = new Date(month.y, month.m, 1)
   const lead = (first.getDay() + 6) % 7 // weeks start on Monday
   const count = new Date(month.y, month.m + 1, 0).getDate()
-  const inMonth = days.filter((d) => d.startsWith(`${month.y}-${pad(month.m + 1)}`)).length
+  const inMonth = [...set].filter((d) => d.startsWith(`${month.y}-${pad(month.m + 1)}`)).length
   const shift = (n: number) => setMonth(({ y, m }) => ({ y: m + n < 0 ? y - 1 : m + n > 11 ? y + 1 : y, m: (m + n + 12) % 12 }))
   return (
     <Popover open={!!anchor} anchorEl={anchor} onClose={onClose} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} slotProps={{ paper: { sx: { p: 1.5, borderRadius: `${TOKENS.radius.lg}px`, width: 300 } } }}>
@@ -70,14 +82,14 @@ export function CalendarPopover({ anchor, onClose, value, days, onPick, title }:
           {Array.from({ length: count }, (_, n) => {
             const k = key(month.y, month.m, n + 1)
             const has = set.has(k)
-            const on = k === value
+            const on = k === (day ?? (value && dayOf(value)))
             return (
               <Box
                 key={k}
                 component="button"
                 disabled={!has}
                 aria-label={`${label(k)}${has ? '' : ', no recordings'}`}
-                onClick={() => onPick(k)}
+                onClick={() => pick(k)}
                 sx={(t) => ({
                   position: 'relative',
                   height: 34,
@@ -98,6 +110,11 @@ export function CalendarPopover({ anchor, onClose, value, days, onPick, title }:
             )
           })}
         </Box>
+        {times.length > 1 && (
+          <Stack direction="row" spacing={1} useFlexGap role="group" aria-label={`Recordings on ${label(dayOf(times[0]))}`} sx={{ mt: 1, flexWrap: 'wrap' }}>
+            {times.map((x) => <Button key={x} size="small" variant={x === value ? 'contained' : 'outlined'} onClick={() => { setDay(undefined); onPick(x) }}>{time(x)}</Button>)}
+          </Stack>
+        )}
         <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center' }}>
           <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: S.success }} />
           <Typography variant="caption" color="textSecondary">Recorded · grey days have no recordings</Typography>

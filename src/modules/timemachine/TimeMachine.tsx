@@ -107,7 +107,7 @@ export default function TimeMachine() {
 function Monitoring() {
   const nav = useNav()
   const p = siteOf(nav, useProjects())
-  const docs = useDocs(), conf = configOf(docs), { claims } = useWork()
+  const docs = useDocs(), conf = configOf(docs), { claims, items } = useWork()
   const [home, setHome] = usePreference<'sites' | 'today'>('tm.home.tab', 'sites', (v) => v === 'sites' || v === 'today')
   if (!p) return (
     <Shell title="Time Machine" tagline={TAGLINE} icon={<HistoryRoundedIcon />} ai={{ where: 'All sites' }} tickets={<TicketsButton />} settings={monitoringSettings(home)} tabs={[{ value: 'sites', label: 'Sites', icon: <WorkspacesOutlinedIcon /> }, { value: 'today', label: 'Today', icon: <TodayRoundedIcon /> }]} tab={home} setTab={setHome}>
@@ -120,6 +120,8 @@ function Monitoring() {
   const cameras = phase.show.includes('cameras') && docs.some((d) => d.kind === 'cam' && d.siteId === p.id)
   const page: Page = nav.tab === 'walkthrough' || nav.tab === 'proof' ? nav.tab : nav.view === 'cameras' && !cameras ? 'walkthrough' : nav.view ?? phase.first
   const open = (t: Page) => goTo(t === 'walkthrough' || t === 'proof' ? { tab: t, project: p.id } : { tab: 'progress', project: p.id, view: t })
+  // Without listed work there is no progress to count; what the walks saw is still there.
+  const worked = items.some((i) => i.projectId === p.id)
   const group = GROUPS.find((g) => g.pages.some((x) => x.id === page))!
   const pages = group.pages.filter((x) => x.id !== 'cameras' || cameras)
   // The phase hides tabs, but never one that is open or that holds a bill or proof nobody decided yet.
@@ -130,7 +132,7 @@ function Monitoring() {
   const body = page === 'walkthrough' ? <SiteWalks key={p.id} p={p} /> : page === 'proof' ? <ProofScreen p={p} /> : page === 'cameras' ? <CamerasPage key={key} p={p} /> : page === 'checks' ? <ChecksPage key={key} p={p} /> : page === 'contractors' ? <ContractorsPage key={key} p={p} /> : page === 'bills' ? <BillsPage key={key} p={p} />
       : page === 'handover' ? <HandoverPage key={key} p={p} /> : <SiteWork key={p.id} p={p} view={page} />
   return (
-    <Shell title="Time Machine · Sites" page={p.name} icon={<HistoryRoundedIcon />} back={{ label: 'All sites', on: () => goTo({ tab: 'progress' }) }} tickets={<TicketsButton key={p.id} p={p} />} settings={monitoringSettings(page, p, inside)} ai={{ where: p.name, project: p.id }} tabs={tabs} tab={group.value} setTab={(g) => open(GROUPS.find((x) => x.value === g)!.pages[0].id)}>
+    <Shell title="Time Machine · Sites" page={p.name} icon={<HistoryRoundedIcon />} back={{ label: 'All sites', on: () => goTo({ tab: 'progress' }) }} tickets={<TicketsButton key={p.id} p={p} />} settings={monitoringSettings(page, p, inside)} ai={{ where: p.name, project: p.id }} tabs={tabs} tab={group.value} setTab={(g) => open(g === 'progress' && !worked ? 'photos' : GROUPS.find((x) => x.value === g)!.pages[0].id)}>
       {pages.length > 1 && !inside && (
         <ToggleButtonGroup size="small" exclusive value={page} onChange={(_, v: Page | null) => v && open(v)} aria-label={`${group.label} pages`} sx={{ mb: 1.5, mt: -1 }}>
           {pages.map((x) => <ToggleButton key={x.id} value={x.id} sx={{ px: 2 }}>{x.label}</ToggleButton>)}

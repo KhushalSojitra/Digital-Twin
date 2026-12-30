@@ -7,6 +7,7 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined'
 import { IconBtn } from './tmWizard'
 import { fileUrl, filePickerSupported, folderName, folderNeedsGrant, hasLocalFile, pickFiles, rememberedFiles, mediaDuration, registerFiles, stampFromName, folderSupported, onFolderChange, pickFolder, readResult, restoreFolder, scanFolder, videoFrame, writeJob, type JobFile, type LocalItem } from './localFolder'
+import { walkPicture } from './walkPictures'
 import { getWalkState, walkActions, type StillPhoto, type VideoFile, type Walk } from './walkData'
 
 /* ---------- folder state shared by every screen */
@@ -204,19 +205,30 @@ function locate(files: VideoFile[], t: number) {
 /** A 360 picture for walk-time t: the result's frame if there is one, else a frame read from the MP4. Null while loading / for demo files. */
 export const LOCAL_FAIL = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="470" fill="#fff" font-family="sans-serif" font-size="44" text-anchor="middle">This video cannot be shown in the browser</text><text x="1024" y="540" fill="#bbb" font-family="sans-serif" font-size="32" text-anchor="middle">5.7K H.264 is too large for Chrome. Pick the _preview.mp4 copy instead.</text></svg>')
 export const LOCAL_WAIT = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="512" fill="#bbb" font-family="sans-serif" font-size="40" text-anchor="middle">Reading frame from your video…</text></svg>')
+const LOCAL_WAIT_SHARED = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="512" fill="#bbb" font-family="sans-serif" font-size="40" text-anchor="middle">Opening the picture…</text></svg>')
+const NO_PICTURE = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="512" fill="#bbb" font-family="sans-serif" font-size="40" text-anchor="middle">This picture could not be opened. Check the connection.</text></svg>')
 export const LOCAL_REPICK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"><rect width="2048" height="1024" fill="#111"/><text x="1024" y="490" fill="#fff" font-family="sans-serif" font-size="42" text-anchor="middle">Click the orange folder icon to reconnect the video</text><text x="1024" y="550" fill="#bbb" font-family="sans-serif" font-size="30" text-anchor="middle">Chrome asks once after a refresh. If there is no orange icon, pick the video again in New walk › Videos</text></svg>')
 
 /** A 360 picture for walk-time t from the real files: result frame, else a frame read from the MP4.
  *  Null only for demo files. Never falls back to the sample pictures for real videos. */
 export function useLocalPicture(files: VideoFile[], t: number, frame?: string, walkId?: string) {
   const [src, setSrc] = useState<string | null>(null)
+  const shared = walkId ? getWalkState().walks.find((w) => w.id === walkId && w.real) : undefined
+  const near = shared?.frames
+  useEffect(() => {
+    if (!shared || !frame) return
+    let live = true
+    // The picture before stays until the next one is here, so a walk does not flicker.
+    void walkPicture(shared.id, frame).then((u) => { if (!live) return; setSrc(u ?? NO_PICTURE); const i = near?.indexOf(frame) ?? -1; for (const d of [1, 2, 3, -1]) { const f = near?.[i + d]; if (f) void walkPicture(shared.id, f) } })
+    return () => { live = false }
+  }, [shared?.id, frame]) // eslint-disable-line react-hooks/exhaustive-deps
   const fs = useLocalFolder() // re-render when the folder / remembered files reconnect
   const local = files.length > 0 && files.every((f) => f.local)
   void fs
   const reachable = !!folderName() || files.some((f) => hasLocalFile(f.name))
   const key = local && reachable ? `${walkId ?? ''}|${frame ?? ''}|${files.map((f) => f.id).join(',')}|${Math.round(t)}` : ''
   useEffect(() => {
-    if (!key) { setSrc(null); return }
+    if (!key) { if (!shared) setSrc(null); return }
     let live = true
     const timer = window.setTimeout(async () => {
       let u: string | null = null
@@ -227,6 +239,7 @@ export function useLocalPicture(files: VideoFile[], t: number, frame?: string, w
     return () => { live = false; window.clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
+  if (shared) return src ?? LOCAL_WAIT_SHARED
   if (!local) return null
   if (!reachable) return LOCAL_REPICK
   return src ?? LOCAL_WAIT

@@ -179,7 +179,7 @@ export function MeasureTool({ view, heightM, scale, calibrated, onClose }: { vie
  * on the floor along every way the walker actually went from here (forward, back, and other passes of the walk
  * that cross this spot). No arrows where nobody walked. Clicking an arrow moves to that view.
  */
-export function PathChevrons({ path, i, view, heightM, size, opacity, onGo }: { path: PathPoint[]; i: number; view: View; heightM: number; size: number; opacity: number; onGo: (i: number) => void }) {
+export function PathChevrons({ path, i, view, heightM, size, opacity, onGo, perM = UNITS_PER_M }: { /** Drawing units per metre. */ perM?: number; path: PathPoint[]; i: number; view: View; heightM: number; size: number; opacity: number; onGo: (i: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [dim, setDim] = useState({ w: 1, h: 1 })
   useEffect(() => {
@@ -194,11 +194,11 @@ export function PathChevrons({ path, i, view, heightM, size, opacity, onGo }: { 
   // Branches: forward along the walk, back along the walk, and other passes within 1.5 m (junctions).
   const branches: { from: number; step: 1 | -1 }[] = [{ from: i, step: 1 }, { from: i, step: -1 }]
   path.forEach((p, j) => {
-    if (Math.abs(p.t - here.t) > 4 && Math.hypot(p.x - here.x, p.y - here.y) < 1.5 * UNITS_PER_M && !branches.some((b) => b.from !== i && Math.abs(path[b.from].t - p.t) < 4)) branches.push({ from: j, step: 1 }, { from: j, step: -1 })
+    if (Math.abs(p.t - here.t) > 4 && Math.hypot(p.x - here.x, p.y - here.y) < 1.5 * perM && !branches.some((b) => b.from !== i && Math.abs(path[b.from].t - p.t) < 4)) branches.push({ from: j, step: 1 }, { from: j, step: -1 })
   })
   const toScreen = (x: number, y: number) => {
-    const dx = (x - here.x) / UNITS_PER_M
-    const dz = -(y - here.y) / UNITS_PER_M
+    const dx = (x - here.x) / perM
+    const dz = -(y - here.y) / perM
     const q = project({ X: dx, Y: -heightM, Z: dz }, view, aspect)
     return q ? { x: ((q.sx + 1) / 2) * dim.w, y: ((1 - q.sy) / 2) * dim.h } : null
   }
@@ -210,10 +210,10 @@ export function PathChevrons({ path, i, view, heightM, size, opacity, onGo }: { 
     for (let j = b.from + b.step; j >= 0 && j < path.length && next <= 6.1; j += b.step) {
       const a = path[j - b.step]
       const c = path[j]
-      travelled += Math.hypot(c.x - a.x, c.y - a.y) / UNITS_PER_M
+      travelled += Math.hypot(c.x - a.x, c.y - a.y) / perM
       if (travelled < next) continue
       next += 1.5
-      const d = Math.hypot(c.x - here.x, c.y - here.y) / UNITS_PER_M
+      const d = Math.hypot(c.x - here.x, c.y - here.y) / perM
       if (d < 0.6) continue
       const P = toScreen(c.x, c.y)
       const ahead = path[j + b.step] ?? c

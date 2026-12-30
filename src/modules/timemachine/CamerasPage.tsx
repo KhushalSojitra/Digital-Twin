@@ -173,7 +173,7 @@ function CameraEditor({ c, canEdit, onChange, onClose }: { c: SiteCamera; canEdi
 function useLastWalk(c: SiteCamera, d: WalkDrawing) {
   const { walks } = useWalks()
   const [near] = useTmSetting('cam.nearM', 3)
-  const last = useMemo(() => walks.filter((w) => w.drawingId === d.id && w.status === 'published').sort((a, b) => b.at.localeCompare(a.at)).flatMap((w) => { const path = walkPath(w), q = matchAt(c, path, near).q; return q ? [{ w, q, i: path.indexOf(q) }] : [] })[0], [walks, d.id, c.x, c.y, near]) // eslint-disable-line react-hooks/exhaustive-deps
+  const last = useMemo(() => walks.filter((w) => w.drawingId === d.id && w.status === 'published').sort((a, b) => b.at.localeCompare(a.at)).flatMap((w) => { const path = walkPath(w), q = matchAt(c, path, near, d.unitsPerM).q; return q ? [{ w, q, i: path.indexOf(q) }] : [] })[0], [walks, d.id, c.x, c.y, near]) // eslint-disable-line react-hooks/exhaustive-deps
   const local = useLocalPicture(walkFiles(last?.w), last?.q.t ?? 0, last?.w.frames?.[last.q.i], last?.w.id)
   const t = last && atSecond(last.q.t, last.w.drawingId)
   return { near, last, yaw: last ? yawIn(last.w, last.q, c.heading) : 0, src: last ? local ?? pictureAt(t!.x, t!.y, last.w) : undefined }

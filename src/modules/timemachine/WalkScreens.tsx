@@ -23,6 +23,7 @@ import HourglassTopRoundedIcon from '@mui/icons-material/HourglassTopRounded'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
+import UnarchiveOutlinedIcon from '@mui/icons-material/UnarchiveOutlined'
 import type { View } from '../earth/panoramaMath'
 import { NeutralChip } from '../../components/ui/figma'
 import { TOKENS, readable } from '../../theme/graphite'
@@ -77,13 +78,15 @@ import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
 import { fileUrl } from './localFolder'
 import { CropDialog, cropImage, fitOf } from './cropDrawing'
 import CropRoundedIcon from '@mui/icons-material/CropRounded'
+import { BringInWalk } from './BringInWalk'
 import { LocalFolderButton, addLocalFiles, pickLocalVideos, submitLocalJob, useLocalFolder, useLocalPicture, walkFiles } from './localUi'
 import {
   STEPS,
-  UNITS_PER_M,
   WALK_CAMERAS,
   atSecond,
   camYaw,
+  isReal,
+  perMetre,
   dateLook,
   matchAt,
   walkSummary,
@@ -183,12 +186,13 @@ export function Meta({ icon, label, value, color }: { icon: ReactNode; label: st
 export type WalkScreen = { kind: 'list' } | { kind: 'new'; files?: string[] } | { kind: 'review'; id: string }
 /** `ctl` lets the site page open a new walk from any of its tabs. */
 export function WalksSetup({ project, onNewDrawing, ctl }: { project: Project; onNewDrawing?: (id: string) => void; ctl: [WalkScreen, (s: WalkScreen) => void] }) {
-  const { admin } = useMe()
+  const { admin, canEdit } = useMe()
   const all0 = useWalks()
   const scope = projectDrawingIds(project)
   const s = { ...all0, drawings: all0.drawings.filter((d) => scope.includes(d.id)), walks: all0.walks.filter((w) => scope.includes(w.drawingId)) }
   const [screen, setScreen] = ctl
   useLocalFolder()
+  const [bring, setBring] = useState(false)
   if (screen.kind === 'new') return <NewWalkWizard preset={screen.files} scope={scope} onNewDrawing={onNewDrawing} onDone={() => setScreen({ kind: 'list' })} />
   if (screen.kind === 'review') {
     const w = s.walks.find((x) => x.id === screen.id)
@@ -196,7 +200,7 @@ export function WalksSetup({ project, onNewDrawing, ctl }: { project: Project; o
   }
   return (
     <WalksTable p={project} drawings={s.drawings} walks={s.walks} offset={455} onReview={(id) => setScreen({ kind: 'review', id })} onOpen={(w) => goTo({ tab: 'walkthrough', walk: { id: w.id }, fromSetup: true })}
-      right={<LocalFolderButton />} more={admin ? [{ label: 'Reset demo data', icon: <RestartAltRoundedIcon />, onClick: async () => { if (await askConfirm('Reset demo data?', 'All walks go back to the demo walks, on every site, for everybody. Added walks and drawings are lost.', 'Reset')) walkActions.reset() } }] : []} />
+      right={<><LocalFolderButton />{bring && <BringInWalk project={project} onClose={() => setBring(false)} />}</>} more={[...(canEdit ? [{ label: 'Bring in a finished walk', icon: <UnarchiveOutlinedIcon />, onClick: () => setBring(true) }] : []), ...(admin ? [{ label: 'Reset demo data', icon: <RestartAltRoundedIcon />, onClick: async () => { if (await askConfirm('Reset demo data?', 'All walks go back to the demo walks, on every site, for everybody. Walks added for the demo are lost; real walks stay.', 'Reset')) walkActions.reset() } }] : [])]} />
   )
 }
 
@@ -279,12 +283,12 @@ function NewWalkWizard({ onDone, preset, scope, onNewDrawing }: { onDone: () => 
     const A = label === 'A' ? { x, y } : dA
     const B = label === 'B' ? { x, y } : dB
     if (label === 'A') setDA({ x, y }); else setDB({ x, y })
-    if (hasScale && A && B) setMetres((Math.hypot(A.x - B.x, A.y - B.y) / UNITS_PER_M).toFixed(2))
+    if (hasScale && A && B) setMetres((Math.hypot(A.x - B.x, A.y - B.y) / perMetre(drawingId)).toFixed(2))
   }
   const tapDrawing = (x: number, y: number) => {
     if (!dA || (dA && dB)) { setDA({ x, y }); setDB(null); return }
     setDB({ x, y })
-    if (hasScale) setMetres((Math.hypot(dA.x - x, dA.y - y) / UNITS_PER_M).toFixed(2))
+    if (hasScale) setMetres((Math.hypot(dA.x - x, dA.y - y) / perMetre(drawingId)).toFixed(2))
   }
   const uploadDrawing = async (f: File) => {
     setUploading(true)
@@ -534,7 +538,7 @@ function ReviewWalk({ walk, onDone, onReprocess }: { walk: Walk; onDone: () => v
   const total = path.at(-1)?.t ?? 1
   const [t, setT] = useState(path.find((p) => p.conf < 0.6)?.t ?? 0)
   const [adding, setAdding] = useState(false)
-  const [view, setView] = useState<View>({ yaw: walk.local ? 180 : 0, pitch: -5, fov: 75 })
+  const [view, setView] = useState<View>({ yaw: isReal(walk) ? 180 : 0, pitch: -5, fov: 75 })
   const [pop, setPop] = useState<{ id: string; el: Element } | null>(null)
   const [photo, setPhoto] = useState<string | null>(null)
   const at = path[Math.max(0, Math.min(path.length - 1, Math.round(t)))]
@@ -747,7 +751,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
   const [radius] = useTmSetting('walk.radiusM', 0.5)
   const [i, setI] = useState(() => initialAt?.i ?? 0)
   // Start looking the way the walker went (or the direction a shared link gives).
-  const [view, setView] = useState<View>(() => initialAt?.yaw !== undefined ? { yaw: initialAt.yaw, pitch: Number(linkParams().get('pitch') ?? -12), fov: 75 } : ({ yaw: published.at(-1)?.local ? 180 : (published.at(-1) && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
+  const [view, setView] = useState<View>(() => initialAt?.yaw !== undefined ? { yaw: initialAt.yaw, pitch: Number(linkParams().get('pitch') ?? -12), fov: 75 } : ({ yaw: isReal(published.at(-1)) ? 180 : (published.at(-1) && walkPath(published.at(-1)!)[0]?.heading) || 0, pitch: -12, fov: 75 }))
   const [view2, setView2] = useState<View>({ yaw: 0, pitch: -5, fov: 70 })
   const [locked, setLocked] = useState(true)
   const [playing, setPlaying] = useState(false)
@@ -773,7 +777,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
     const others = published.filter((w) => w.drawingId === walk.drawingId).map((w) => allPaths.get(w.id) ?? [])
     const step = Math.max(1, Math.floor(path.length / 40))
     let best = 0, most = 0
-    for (let j = 0; j < path.length; j += step) { const n = others.filter((o) => matchAt(path[j], o, radius).q).length; if (n > most) { most = n; best = j } }
+    for (let j = 0; j < path.length; j += step) { const n = others.filter((o) => matchAt(path[j], o, radius, perMetre(walk.drawingId)).q).length; if (n > most) { most = n; best = j } }
     setI(best)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const k = Math.min(i, Math.max(0, path.length - 1))
@@ -785,7 +789,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
   const lapseList = useMemo(() => {
     const here = path[Math.min(i, path.length - 1)]
     if (!lapse || !walk || !here) return []
-    return published.filter((w) => w.drawingId === walk.drawingId).map((w) => ({ w, q: matchAt(here, allPaths.get(w.id) ?? [], radius).q })).filter((x) => x.q).sort((a, b) => a.w.at.localeCompare(b.w.at))
+    return published.filter((w) => w.drawingId === walk.drawingId).map((w) => ({ w, q: matchAt(here, allPaths.get(w.id) ?? [], radius, perMetre(walk.drawingId)).q })).filter((x) => x.q).sort((a, b) => a.w.at.localeCompare(b.w.at))
   }, [lapse, walk, path, i, published, allPaths, radius])
   useEffect(() => {
     if (!lapsePlay || lapseList.length < 2) return
@@ -805,7 +809,9 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
   // Real 360 frames for walks from the local folder (result frames, else read from the MP4).
   const pk = path[k] as PathPoint | undefined
   const live1 = useLocalPicture(walkFiles(walk), pk?.t ?? 0, walk?.frames?.[pk?.i ?? 0], walk?.id)
-  const mq = other && pk ? matchAt(pk, path2, radius).q : undefined
+  const lapseAt = lapse ? lapseList[Math.min(li, lapseList.length - 1)] : undefined
+  const live3 = useLocalPicture(walkFiles(lapseAt?.w), lapseAt?.q?.t ?? 0, lapseAt?.w.frames?.[lapseAt.q!.i], lapseAt?.w.id)
+  const mq = other && pk ? matchAt(pk, path2, radius, perMetre(walk?.drawingId)).q : undefined
   const live2 = useLocalPicture(walkFiles(other ?? undefined), mq?.t ?? 0, other?.frames?.[mq?.i ?? 0], other?.id)
   if (!walk) return <TmCard title="Walkthrough"><Typography color="textSecondary">No published walks yet. Process and publish one in Time Machine Setup → Walks.</Typography></TmCard>
   const drawing = s.drawings.find((d) => d.id === walk.drawingId) ?? s.drawings[0]
@@ -817,14 +823,14 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
   const files = s.files.filter((f) => walk.files.includes(f.id))
   const go = (j: number) => setI(Math.max(0, Math.min(path.length - 1, j)))
   // Compare: the other day's view at this spot, only if within the same-spot radius (Sir's tolerance rule).
-  const m = other ? matchAt(p, path2, radius) : undefined
+  const m = other ? matchAt(p, path2, radius, perMetre(walk.drawingId)) : undefined
   const both = !!(other && m?.q)
   const truth2 = m?.q ? atSecond(m.q.t, other!.drawingId) : undefined
   const v2 = locked ? view : view2
   const setV2 = (v: View) => (locked ? setView(v) : setView2(v))
   const compareDays = days.filter((d) => d !== walk.at.slice(0, 10))
-  const pickWalk = (w: Walk) => { setWid(w.id); setI(0); setView((v) => ({ ...v, yaw: w.local ? 180 : walkPath(w)[0]?.heading ?? v.yaw })); setPlaying(false); setLapse(false); if (cid === w.id || w.drawingId !== walk.drawingId) setCid(null) }
-  const lp = lapse ? lapseList[Math.min(li, lapseList.length - 1)] : undefined
+  const pickWalk = (w: Walk) => { setWid(w.id); setI(0); setView((v) => ({ ...v, yaw: isReal(w) ? 180 : walkPath(w)[0]?.heading ?? v.yaw })); setPlaying(false); setLapse(false); if (cid === w.id || w.drawingId !== walk.drawingId) setCid(null) }
+  const lp = lapseAt
   const lt = lp?.q ? atSecond(lp.q.t, lp.w.drawingId) : undefined
   // The walk whose picture is on screen: during a time-lapse, that is the date being shown.
   const shown = lp?.q ? lp.w : walk
@@ -835,7 +841,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
     if (lapse) { setLapse(false); setLapsePlay(false); return }
     setLapse(true); setPlaying(false); setMeasuring(false); setCid(null)
     const here = path[k]
-    const list = published.filter((w) => w.drawingId === walk.drawingId && matchAt(here, allPaths.get(w.id) ?? [], radius).q).sort((a, b) => a.at.localeCompare(b.at))
+    const list = published.filter((w) => w.drawingId === walk.drawingId && matchAt(here, allPaths.get(w.id) ?? [], radius, perMetre(walk.drawingId)).q).sort((a, b) => a.at.localeCompare(b.at))
     setLi(Math.max(0, list.findIndex((w) => w.id === walk.id)))
   }
   return (
@@ -885,15 +891,15 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
             right={
               <Box sx={{ position: 'relative', display: 'flex', gap: both ? 1 : 0, height: VIEW_H }}>
                 <Box sx={{ flex: 1, minWidth: 0, position: 'relative', transition: 'flex 300ms' }}>
-                  <TmViewer snapshot={false} src={lt ? pictureAt(lt.x, lt.y, lp!.w) : live1 ?? pictureAt(truth.x, truth.y, walk)} filter={dateLook(lp ? lp.w.at : walk.at, walk.drawingId)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? 'lapse' : pictureAt(truth.x, truth.y, walk)} shotRef={shot} marks={<TicketMarks walk={shown} at={shownAt} tickets={tickets} />}
+                  <TmViewer snapshot={false} src={lt ? live3 ?? pictureAt(lt.x, lt.y, lp!.w) : live1 ?? pictureAt(truth.x, truth.y, walk)} filter={dateLook(lp ? lp.w.at : walk.at, walk.drawingId)} view={view} onViewChange={setView} height={VIEW_H} fadeKey={lp ? 'lapse' : pictureAt(truth.x, truth.y, walk)} shotRef={shot} marks={<TicketMarks walk={shown} at={shownAt} tickets={tickets} />}
                     onMenu={measuring ? undefined : (e) => tickets.openMenu(spotOf(shown, drawing, shownAt, shownI, e), e, lapse ? undefined : () => setAskMark((n) => n + 1))}
-                    info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <Tooltip title={`${fmtAt(walk.at)} · ${roomAt(p.x, p.y, drawing)?.name ?? '—'} · ${fmtSec(p.t)} · view ${k + 1} of ${path.length}`}><span><strong>{fmtAt(walk.at).split(',')[0]}</strong> · {roomAt(p.x, p.y, drawing)?.name ?? '—'}</span></Tooltip>}
-                    overlay={lapse ? undefined : measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathChevrons path={path} i={k} view={walk.local ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={arrowSize} opacity={arrowOpacity} onGo={(j) => go(j)} />} />
+                    info={lp ? <><strong>{fmtAt(lp.w.at)}</strong> · {Math.min(li, lapseList.length - 1) + 1} / {lapseList.length}</> : <Tooltip title={`${fmtAt(walk.at)} · ${roomAt(p.x, p.y, drawing)?.name ?? '—'} · ${fmtSec(p.t)} · view ${k + 1} of ${path.length}`}><span><strong>{fmtAt(walk.at).split(',')[0]}</strong>{both ? <br /> : ' · '}{roomAt(p.x, p.y, drawing)?.name ?? '—'}</span></Tooltip>}
+                    overlay={lapse ? undefined : measuring ? <MeasureTool key={k} view={view} heightM={camH} scale={calibScale(walk.calib, camH)} calibrated={!!walk.calib} onClose={() => setMeasuring(false)} /> : <PathChevrons perM={perMetre(walk.drawingId)} path={path} i={k} view={isReal(walk) ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={arrowSize} opacity={arrowOpacity} onGo={(j) => go(j)} />} />
                 </Box>
                 <Box sx={{ flex: both ? 1 : 0, width: both ? 'auto' : 0, minWidth: 0, overflow: 'hidden', transition: 'flex 300ms', position: 'relative', outline: both ? `3px solid ${COMPARE_COLOR}` : 'none', borderRadius: `${TOKENS.radius.md}px` }}>
                   {both && truth2 && (
                     <TmViewer snapshot={false} src={live2 ?? pictureAt(truth2.x, truth2.y, other!)} filter={dateLook(other!.at, other!.drawingId)} view={v2} onViewChange={setV2} height={VIEW_H} fadeKey={pictureAt(truth2.x, truth2.y, other!)} marks={<TicketMarks walk={other!} at={m!.q!} tickets={tickets} />} onMenu={(e) => tickets.openMenu(spotOf(other!, drawing, m!.q!, path2.indexOf(m!.q!), e), e)}
-                      info={<><strong>{fmtAt(other!.at)}</strong><br />{m!.metres.toFixed(2)} m from your spot</>} />
+                      info={<Tooltip title={`${fmtAt(other!.at)}, seen ${m!.metres.toFixed(2)} m from your spot`}><span><strong>{fmtAt(other!.at).split(',')[0]}</strong><br />{m!.metres.toFixed(1)} m away</span></Tooltip>} />
                   )}
                 </Box>
                 <Tooltip title={compareDays.length ? 'Compare with another day' : otherVersion ? 'Compare with a walk on another drawing version' : 'No other day has a walk on this drawing'}>

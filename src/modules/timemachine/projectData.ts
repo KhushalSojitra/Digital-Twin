@@ -88,7 +88,7 @@ function seed(): Project[] {
     {
       id: 'p-jaipur', name: 'Jaipur office', city: 'Jaipur', country: 'India', type: 'Office', role: 'Owner', phase: 'maintenance',
       start: '2026-12-01', end: '2027-12-31', hue: 28, unassigned: [],
-      buildings: [{ id: 'jp', name: 'Office', levels: [{ id: 'jp-g', name: 'Ground floor', kind: 'floor', versions: [] }] }],
+      buildings: [{ id: 'jp', name: 'Office', levels: [{ id: 'jp-g', name: '2nd floor', kind: 'floor', versions: [] }] }],
       members: [{ id: 'm1', name: 'Khushal Sojitra', email: 'khushal@oomnieye.ai', org: 'OomniEye', role: 'Admin', scope: 'Whole project' }],
     },
     {

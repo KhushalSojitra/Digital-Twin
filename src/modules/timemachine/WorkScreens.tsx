@@ -202,10 +202,10 @@ export function SiteWork({ p, view }: { p: Project; view: 'work' | 'photos' }) {
   const w = useWork()
   const pr = projectProgress(p.id, w.items)
   const mode = settingsOf(p.id).mode
+  if (view === 'photos') return <SitePhotos p={p} items={pr.items} />
   if (!pr.items.length) return (
     <EmptyPage icon={<DonutLargeRoundedIcon />} title="No work is listed here yet" text="When the work of each floor is listed, progress, dates and proof build up from what is seen on the walks." action={<SetupButton site={p.id} page="dates" label="List the work in Setup" main />} />
   )
-  if (view === 'photos') return <SitePhotos p={p} items={pr.items} />
   const waiting = mode === 'confirm' && pr.items.some((i) => unchecked(i).length)
   return (
     <Stack spacing={1.5}>

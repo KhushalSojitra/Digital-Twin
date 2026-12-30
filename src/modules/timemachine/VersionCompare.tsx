@@ -16,7 +16,7 @@ import { PathChevrons } from './walkTools'
 import { useLocalPicture, walkFiles } from './localUi'
 import { drawingPlace } from './projectData'
 import { lookAt, spotOf, TicketMarks, useTicketPins, useWalkTickets } from './WalkTickets'
-import { atSecond, camYaw, dateLook, fmtAt, matchAt, pictureAt, UNITS_PER_M, useWalks, walkPath, type PathPoint, type Walk } from './walkData'
+import { atSecond, camYaw, dateLook, fmtAt, isReal, matchAt, perMetre, pictureAt, useWalks, walkPath, type PathPoint, type Walk } from './walkData'
 
 type XY = { x: number; y: number }
 /** The same real place on both drawings. */
@@ -65,9 +65,9 @@ export function VersionCompare({ walks, first, second, startAt, startView, heigh
     setI(next)
   }
   // How far the other recording is from the same real place.
-  const gap = matched && together ? Math.hypot(p[1].x - (sameDrawing ? p[0] : carry(pairs, false).at(p[0])).x, p[1].y - (sameDrawing ? p[0] : carry(pairs, false).at(p[0])).y) / UNITS_PER_M : 0
+  const gap = matched && together ? Math.hypot(p[1].x - (sameDrawing ? p[0] : carry(pairs, false).at(p[0])).x, p[1].y - (sameDrawing ? p[0] : carry(pairs, false).at(p[0])).y) / perMetre(w[1].drawingId) : 0
   const setPairs = (next: Pair[]) => setSaved({ ...saved, [key]: next.map((x) => (flip ? { a: x.b, b: x.a } : x)) })
-  const close = pairs.length === 1 && (Math.hypot(p[0].x - pairs[0].a.x, p[0].y - pairs[0].a.y) < UNITS_PER_M * 1.5 || Math.hypot(p[1].x - pairs[0].b.x, p[1].y - pairs[0].b.y) < UNITS_PER_M * 1.5)
+  const close = pairs.length === 1 && (Math.hypot(p[0].x - pairs[0].a.x, p[0].y - pairs[0].a.y) < perMetre(w[0].drawingId) * 1.5 || Math.hypot(p[1].x - pairs[0].b.x, p[1].y - pairs[0].b.y) < perMetre(w[1].drawingId) * 1.5)
   const match = () => {
     const next = [...pairs, { a: { x: p[0].x, y: p[0].y }, b: { x: p[1].x, y: p[1].y } }]
     setPairs(next)
@@ -133,7 +133,7 @@ function Side({ walk, walks, path, k, view, height, matches, onWalk, onGo, onVie
         <TmViewer snapshot={false} src={live ?? pictureAt(spot.x, spot.y, walk)} filter={dateLook(walk.at, walk.drawingId)} view={view} onViewChange={onView} height={`calc(${height} * 0.5)`} fadeKey={live ?? pictureAt(spot.x, spot.y, walk)} shotRef={shot} marks={<TicketMarks walk={walk} at={p} tickets={tickets} />}
           onMenu={(m) => tickets.openMenu(spotOf(walk, drawing, p, k, m), m)}
           info={<strong>{name(walk)}</strong>}
-          overlay={<PathChevrons path={path} i={k} view={walk.local ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={size} opacity={opacity} onGo={onGo} />} />
+          overlay={<PathChevrons perM={perMetre(walk.drawingId)} path={path} i={k} view={isReal(walk) ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={size} opacity={opacity} onGo={onGo} />} />
       </Box>
     </Stack>
   )

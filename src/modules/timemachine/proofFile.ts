@@ -1,6 +1,7 @@
 import { TOKENS } from '../../theme/graphite'
 import { drawingPlace, kindOf } from './projectData'
 import { atSecond, getWalkState, pictureAt, walkPath } from './walkData'
+import { walkPicture } from './walkPictures'
 import { hotelShot } from './sampleHotel'
 import { samplePicture } from './workPictures'
 import { counted, finding, fmtDay, itemPlace, longestGap, markIn, roomSightings, roomState, STAGE_LABEL, tradeLabel, VERDICT_LABEL, WHOLE, type Claim, type Sighting, type WorkItem } from './workData'
@@ -41,7 +42,7 @@ async function rooms360(it: WorkItem) {
     return `<figure><svg viewBox="0 0 1000 600" style="width:100%;border:1px solid #cfd8dc;border-radius:9px;background:#fff">${back}${rows.filter((x) => x.w.drawingId === id).map((x, n) => `<g><circle cx="${x.at.x}" cy="${x.at.y}" r="14" fill="${color[x.s.stage]}" stroke="#fff" stroke-width="3"/><text x="${x.at.x}" y="${x.at.y + 5}" font-size="14" fill="#fff" text-anchor="middle">${n + 1}</text></g>`).join('')}</svg><figcaption>${esc(place ? `${place.label} (${kindOf(place.version)})` : d.name)}. Numbers: ${rows.filter((x) => x.w.drawingId === id).map((x, n) => `${n + 1} ${esc(x.r)}, ${STAGE_LABEL[x.s.stage].toLowerCase()}`).join(' · ')}</figcaption></figure>`
   }))
   // Real videos stay on the computer they are on; their frames are not in the file.
-  const wide = await Promise.all(rows.filter((x) => !x.w.local).map(async (x) => { const t = atSecond(x.at.t, x.w.drawingId), src = await inline(pictureAt(t.x, t.y, x.w), 1400); return src ? `<figure><img src="${src}" alt=""><figcaption><b>${esc(x.r)}</b> · ${fmtDay(x.s.date)} · ${STAGE_LABEL[x.s.stage]}</figcaption></figure>` : '' }))
+  const wide = await Promise.all(rows.filter((x) => !x.w.local).map(async (x) => { const t = atSecond(x.at.t, x.w.drawingId), own = x.w.real && x.w.frames?.[x.s.i!] ? await walkPicture(x.w.id, x.w.frames[x.s.i!]!) : undefined, src = await inline(own ?? pictureAt(t.x, t.y, x.w), 1400); return src ? `<figure><img src="${src}" alt=""><figcaption><b>${esc(x.r)}</b> · ${fmtDay(x.s.date)} · ${STAGE_LABEL[x.s.stage]}</figcaption></figure>` : '' }))
   return `${plans.some(Boolean) ? `<h2>Where it was seen, on the drawing</h2>${plans.join('')}` : ''}${wide.some(Boolean) ? `<h2>The whole room, every wall</h2><p class="m">360 pictures laid flat: left and right edges are the same direction.</p><div class="w">${wide.join('')}</div>` : ''}`
 }
 

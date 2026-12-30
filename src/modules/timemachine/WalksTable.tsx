@@ -15,6 +15,7 @@ import { allPlaces, type Project } from './projectData'
 import { IconBtn } from './tmWizard'
 import { cameraName, dateLook, pictureAt, fmtAt, fmtSec, stepOf, useWalks, walkActions, walkPath, type Walk, type WalkDrawing, type WalkStatus } from './walkData'
 import { fmtDay, tradeLabel, useWork, workActions } from './workData'
+import { useSmallPicture } from './walkPictures'
 import { viewThumb } from './workPictures'
 import { Contact, missedText } from './PlanPages'
 import { person, type DueWalk } from './siteData'
@@ -36,8 +37,9 @@ const made = new Map<string, Promise<string | undefined>>()
 /** Small picture from the middle of the walk. Real videos are not opened for it: that would read every file in the list. */
 function WalkPreview({ w }: { w: Walk }) {
   const path = w.status === 'queued' || w.status === 'processing' || w.local ? [] : walkPath(w)
+  const small = useSmallPicture(w.real ? w.id : undefined, w.frames?.[Math.floor(path.length / 2)])
   const q = path[Math.floor(path.length / 2)]
-  const src = q && pictureAt(q.x, q.y, w)
+  const src = w.real ? undefined : q && pictureAt(q.x, q.y, w)
   const key = src ? `${src}|${Math.round(q.heading / 45)}` : ''
   const [pic, setPic] = useState<string>()
   useEffect(() => {
@@ -47,7 +49,8 @@ function WalkPreview({ w }: { w: Walk }) {
     void made.get(key)!.then((x) => on && setPic(x))
     return () => { on = false }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  return pic ? <Box component="img" src={pic} alt="" sx={{ width: 50, height: 31, objectFit: 'cover', borderRadius: '4px', display: 'block', filter: dateLook(w.at, w.drawingId) }} />
+  const show = small ?? pic
+  return show ? <Box component="img" src={show} alt="" sx={{ width: 50, height: 31, objectFit: 'cover', borderRadius: '4px', display: 'block', filter: dateLook(w.at, w.drawingId) }} />
     : <Box sx={{ width: 50, height: 31, borderRadius: '4px', bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'text.secondary', '& svg': { fontSize: 18 } }}><DirectionsWalkRoundedIcon /></Box>
 }
 

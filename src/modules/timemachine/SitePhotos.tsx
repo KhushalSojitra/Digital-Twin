@@ -1,7 +1,7 @@
 import FilterAltRoundedIcon from '@mui/icons-material/FilterAltRounded'
 import { ReportDialog, reportMenuZ } from '../tickets/report/ReportDialog'
 import { Tool } from './DataTable'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Box, Button, Chip, Dialog, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
@@ -16,6 +16,8 @@ import { IconBtn } from './tmWizard'
 import { TmCard, TmViewer } from './tmUi'
 import { allPlaces, type Project } from './projectData'
 import { pictureAt, roomAt, useWalks, walkPath, type Walk, type WalkDrawing } from './walkData'
+import { useLocalPicture } from './localUi'
+import { useSmallPicture } from './walkPictures'
 import { goTo, openItem } from './workNav'
 import { sightingPicture } from './proofFile'
 import { SightingView } from './Evidence'
@@ -34,6 +36,8 @@ interface Photo {
   trade?: TradeId
   /** A 360 picture (opens in the 360 viewer). */
   round?: boolean
+  /** Picture of a real walk, in the shared files. */
+  file?: { walkId: string; name: string }
   /** A drawn stand-in, not a photo. */
   sample?: boolean
   walk?: { id: string; i: number }
@@ -51,7 +55,7 @@ function walkPhotos(w: Walk, d: WalkDrawing | undefined, levelId: string, level:
   if (!path.length) return []
   const base = { date: w.at.slice(0, 10), levelId, level, round: true }
   const clock = (t: number) => { const x = new Date(`${w.at}Z`); x.setUTCSeconds(x.getUTCSeconds() + t); return x.toISOString().slice(11, 16) }
-  const at = (i: number, id: string, what: string): Photo => ({ ...base, id, what, src: pictureAt(path[i].x, path[i].y, w), time: clock(path[i].t), room: roomAt(path[i].x, path[i].y, d)?.name, walk: { id: w.id, i } })
+  const at = (i: number, id: string, what: string): Photo => ({ ...base, id, what, ...(w.real && w.frames?.[i] ? { src: `${w.id}/${w.frames[i]}`, file: { walkId: w.id, name: w.frames[i]! } } : { src: pictureAt(path[i].x, path[i].y, w) }), time: clock(path[i].t), room: roomAt(path[i].x, path[i].y, d)?.name, walk: { id: w.id, i } })
   // One view per room, from the middle of the walker's time in it.
   const rooms = new Map<string, number[]>()
   path.forEach((q, i) => { const r = roomAt(q.x, q.y, d)?.name ?? `part ${Math.floor((i / path.length) * 6)}`; rooms.set(r, [...(rooms.get(r) ?? []), i]) })
@@ -68,6 +72,16 @@ function workPhotos(it: WorkItem, level: string): Photo[] {
     if (!out.has(key)) out.set(key, { id: key, date: s.date, src: sightingPicture(it, s), levelId: it.levelId, level, room: s.thumb ? s.room : undefined, what: `${tradeLabel(it.trade)}: ${STAGE_LABEL[s.stage].toLowerCase()}`, trade: it.trade, sample: !s.thumb, itemId: it.id, markId: s.id })
   }
   return [...out.values()]
+}
+
+/** The picture in the grid; a real walk's small picture arrives a moment later. */
+function Shot({ x, sx }: { x: Photo; sx: object }) {
+  const small = useSmallPicture(x.file?.walkId, x.file?.name)
+  return x.file && !small ? <Box sx={{ ...sx, bgcolor: 'action.hover' }} /> : <Box component="img" loading="lazy" src={small ?? x.src} alt="" sx={sx} />
+}
+function Round({ x, ...rest }: { x: Photo } & Omit<Parameters<typeof TmViewer>[0], 'src'>) {
+  const real = useLocalPicture([], 0, x.file?.name, x.file?.walkId)
+  return <TmViewer src={real ?? x.src} {...rest} />
 }
 
 const PERIODS = [['latest', 'Latest of every room'], ['14', 'Last 2 weeks'], ['30', 'Last month'], ['91', 'Last 3 months'], ['182', 'Last 6 months'], ['365', 'Last year'], ['all', 'All time'], ['own', 'Choose dates']] as const
@@ -169,7 +183,7 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
             {list.filter((x) => headOf(x) === g).map((x) => (
               <Box key={x.id} component="button" onClick={() => setOpen(x.id)} aria-label={`${x.what}, ${[x.room, x.level, fmtDay(x.date)].filter(Boolean).join(', ')}`} sx={{ all: 'unset', cursor: 'pointer', minWidth: 0, borderRadius: `${TOKENS.radius.lg}px`, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
                 <Box sx={{ position: 'relative' }}>
-                  <Box component="img" loading="lazy" src={x.src} alt="" sx={{ width: '100%', aspectRatio: '8 / 5', objectFit: 'cover', borderRadius: `${TOKENS.radius.lg}px`, display: 'block' }} />
+                  <Shot x={x} sx={{ width: '100%', aspectRatio: '8 / 5', objectFit: 'cover', borderRadius: `${TOKENS.radius.lg}px`, display: 'block' }} />
                   {x.sample && <Chip size="small" label="Sample" sx={{ position: 'absolute', top: 6, left: 6, height: 20, bgcolor: TOKENS.overlay.bg, color: TOKENS.overlay.text }} />}
                 </Box>
                 <Typography variant="body2" noWrap sx={{ mt: 0.5, fontWeight: TOKENS.weight.medium }}>{[x.room, x.level].filter(Boolean).join(' · ')}</Typography>
@@ -187,7 +201,9 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
 }
 
 function PhotoDialog({ items, x, onClose, onStep, first, last }: { items: WorkItem[]; x?: Photo; onClose: () => void; onStep: (d: number) => void; first: boolean; last: boolean }) {
-  const [view, setView] = useState({ yaw: 0, pitch: 0, fov: 90 })
+  const [view, setView] = useState({ yaw: x?.file ? 180 : 0, pitch: 0, fov: 90 })
+  const real = !!x?.file
+  useEffect(() => setView((v) => ({ ...v, yaw: real ? 180 : 0 })), [real]) // a real picture opens looking the way the camera faced
   const it = x?.itemId ? items.find((i) => i.id === x.itemId) : undefined, mark = it?.sightings.find((q) => q.id === x!.markId)
   return (
     <Dialog open={!!x} onClose={onClose} maxWidth="lg" fullWidth onKeyDown={(e) => { if (e.key === 'ArrowRight' && !last) onStep(1); if (e.key === 'ArrowLeft' && !first) onStep(-1) }}>
@@ -205,7 +221,7 @@ function PhotoDialog({ items, x, onClose, onStep, first, last }: { items: WorkIt
             <IconBtn close label="Close" onClick={onClose}><CloseRoundedIcon /></IconBtn>
           </Stack>
           <Box sx={{ px: 2, pb: 2 }}>
-            {it && mark ? <SightingView key={mark.id} it={it} s={mark} height="68vh" /> : x.round ? <TmViewer key={x.id} src={x.src} view={view} onViewChange={setView} height="68vh" snapshot={false} info={x.what} />
+            {it && mark ? <SightingView key={mark.id} it={it} s={mark} height="68vh" /> : x.round ? <Round key={x.id} x={x} view={view} onViewChange={setView} height="68vh" snapshot={false} info={x.what} />
               : <Box component="img" src={x.src} alt={`${x.what}, ${x.level}`} sx={{ width: '100%', height: '68vh', objectFit: 'contain', display: 'block', bgcolor: 'action.hover', borderRadius: `${TOKENS.radius.md}px` }} />}
           </Box>
         </>

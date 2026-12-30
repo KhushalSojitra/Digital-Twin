@@ -13,7 +13,7 @@ import { ticketDialogPaperSx } from '../../theme/hud'
 import TicketCreateLayout from '../tickets/TicketCreateLayout'
 import TicketEditorDialog from '../tickets/TicketEditorDialog'
 import { drawingPlace } from './projectData'
-import { camYaw, getWalkState, roomAt, UNITS_PER_M, walkPath, type PathPoint, type Walk, type WalkDrawing } from './walkData'
+import { camYaw, getWalkState, isReal, perMetre, roomAt, walkPath, type PathPoint, type Walk, type WalkDrawing } from './walkData'
 import TicketMarkerLayer from '../earth/TicketMarkerLayer'
 import { TicketMarkerActionsProvider } from '../tickets/TicketMarkerMenu'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
@@ -35,7 +35,7 @@ function worldYaw(r: WalkRef) {
   const w = getWalkState().walks.find((x) => x.id === r.walkId)
   return w ? camYaw(w, walkPath(w)[r.i], r.yaw) : r.yaw
 }
-export const yawIn = (walk: Walk, at: PathPoint, world: number) => (((walk.local ? world - at.heading + 180 : world) + 540) % 360) - 180
+export const yawIn = (walk: Walk, at: PathPoint, world: number) => (((isReal(walk) ? world - at.heading + 180 : world) + 540) % 360) - 180
 
 /** Where to stand and look in a walk to see the place of a ticket. */
 export function lookAt(t: Ticket, walk: Walk, path: PathPoint[]) {
@@ -50,7 +50,7 @@ const SAME_SPOT_M = 1
 /** The same marks as in Live View: tickets of any date at this spot, in the direction they were raised. */
 export function TicketMarks({ walk, at, tickets: t }: { walk: Walk; at: PathPoint; tickets: ReturnType<typeof useWalkTickets> }) {
   const { tickets } = useTickets()
-  const here = useMemo(() => tickets.filter((q) => q.walk?.drawingId === walk.drawingId && Math.hypot(q.walk.x - at.x, q.walk.y - at.y) <= SAME_SPOT_M * UNITS_PER_M).map((q) => ({ ...q, yaw: yawIn(walk, at, worldYaw(q.walk!)), pitch: q.walk!.pitch })), [tickets, walk, at])
+  const here = useMemo(() => tickets.filter((q) => q.walk?.drawingId === walk.drawingId && Math.hypot(q.walk.x - at.x, q.walk.y - at.y) <= SAME_SPOT_M * perMetre(walk.drawingId)).map((q) => ({ ...q, yaw: yawIn(walk, at, worldYaw(q.walk!)), pitch: q.walk!.pitch })), [tickets, walk, at])
   const acts = useMemo(() => ({ onView: (q: Ticket) => t.open(q.id), onEdit: (q: Ticket) => t.open(q.id, true), onInfo: (q: Ticket) => t.open(q.id) }), []) // eslint-disable-line react-hooks/exhaustive-deps
   return <TicketMarkerActionsProvider value={acts}><TicketMarkerLayer tickets={here} selectedId={null} draft={t.draftAt?.walkId === walk.id ? t.draftAt : null} siteId="time-machine" onSelect={acts.onView} /></TicketMarkerActionsProvider>
 }

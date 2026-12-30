@@ -1,5 +1,6 @@
 import { dropPicture, getPicture, putPicture } from './drawingStore'
 import { HOTEL_REVIEW, hotelDrawings, hotelLevelOf, hotelLevels, hotelPhoto, hotelRoute, hotelWalkDays, sampleDrawingId } from './sampleHotel'
+import { dropWalkPictures } from './walkPictures'
 import { addSource, dropFile, getFile, isShared, myId, sendFile, touched, type Rec } from './shared'
 import { useSyncExternalStore } from 'react'
 
@@ -19,7 +20,7 @@ export const UNITS_PER_M = 40 // drawing units per metre (1000 × 600 units = 25
 
 export interface Room { name: string; x: number; y: number; w: number; h: number; outdoor?: boolean }
 export interface Door { x1: number; y1: number; x2: number; y2: number }
-export interface WalkDrawing { id: string; name: string; /** Picture of an uploaded drawing. */ src?: string; /** The picture is in the browser's database, not in this record. */ stored?: boolean; /** Changes when the picture is replaced (cropped), so nobody keeps the old one. */ pic?: string; rooms?: Room[]; doors?: Door[] }
+export interface WalkDrawing { id: string; name: string; /** Picture of an uploaded drawing. */ src?: string; /** The picture is in the browser's database, not in this record. */ stored?: boolean; /** Changes when the picture is replaced (cropped), so nobody keeps the old one. */ pic?: string; rooms?: Room[]; doors?: Door[]; /** Drawing units in one real metre, from a measured drawing; without it the demo scale is used. */ unitsPerM?: number }
 
 const VILLA_ROOMS: Room[] = [
   { name: 'Garden', x: 40, y: 40, w: 220, h: 520, outdoor: true },
@@ -211,7 +212,9 @@ export interface Walk {
   photos?: StillPhoto[]
   /** Local folder mode: videos and photos are real files in the user's folder; the path comes from results/<id>/result.json. */
   local?: boolean
-  /** Local walks: frame image per path point (file name inside results/<id>/frames/), from the processing run. */
+  /** A real walk whose pictures are in the shared files (walks/<id>/<frame>), so everyone who signs in can open it. */
+  real?: boolean
+  /** Real walks: picture per path point (file name), from the processing run. */
   frames?: (string | undefined)[]
   /** Local walks: note from the processing run. */
   notes?: string
@@ -454,6 +457,14 @@ export const walkActions = {
     })
     void keep(id, src).catch(() => undefined)
   },
+  /** A finished real walk: its drawing if it is new, and the walk. The pictures are already in the shared files. */
+  async bringIn(d: WalkDrawing & { src: string }, walk: Walk, file: VideoFile) {
+    if (!state.drawings.some((x) => x.id === d.id)) {
+      await keepPicture(picKey(d), d.src)
+      emit({ ...state, drawings: [...state.drawings, { ...d, stored: true }] })
+    }
+    emit({ ...state, walks: [walk, ...state.walks.filter((w) => w.id !== walk.id)], files: [file, ...state.files.filter((f) => f.id !== file.id)] })
+  },
   updateFile(id: string, patch: Partial<VideoFile>) {
     emit({ ...state, files: state.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) })
   },
@@ -480,17 +491,23 @@ export const walkActions = {
   },
   /** Process again with the reviewer's known points as anchors (and on another drawing if it was the wrong one). */
   reprocess(walkId: string, drawingId?: string) {
-    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, drawingId: drawingId ?? w.drawingId, known: [...(w.known ?? []), ...(drawingId && drawingId !== w.drawingId ? [] : w.pins)], pins: [], edited: false, status: w.local ? 'processing' : 'queued', progress: w.local ? 5 : 0 } : w)) })
+    emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, drawingId: drawingId ?? w.drawingId, known: [...(w.known ?? []), ...(drawingId && drawingId !== w.drawingId ? [] : w.pins)], pins: [], edited: false,
+      // A real walk keeps the path measured from its video, moved to the known points; the demo processing would invent one.
+      ...(w.real ? { status: 'review' as const, progress: 100 } : { status: w.local ? 'processing' as const : 'queued' as const, progress: w.local ? 5 : 0 }) } : w)) })
     ensureTimer()
   },
   publish(walkId: string) {
     emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, status: 'published' } : w)) })
   },
   remove(walkId: string) {
+    const gone = state.walks.find((w) => w.id === walkId)
+    if (gone?.real && isShared()) void dropWalkPictures(gone).catch(() => undefined)
     emit({ ...state, walks: state.walks.filter((w) => w.id !== walkId), files: state.files.map((f) => (f.walkId === walkId ? { ...f, walkId: undefined } : f)) })
   },
+  /** Back to the demo walks. Real walks, their videos and drawings stay. */
   reset() {
-    emit(seed())
+    const s = seed(), real = state.walks.filter(isReal), used = new Set(real.map((w) => w.drawingId)), files = new Set(real.flatMap((w) => w.files))
+    emit({ drawings: [...s.drawings, ...state.drawings.filter((d) => used.has(d.id) && !s.drawings.some((x) => x.id === d.id))], walks: [...real, ...s.walks], files: [...state.files.filter((f) => files.has(f.id)), ...s.files] })
   },
   /** Local folder: list the folder's videos (keeps links to walks; drops files no longer there unless a walk uses them). */
   syncLocal(items: { name: string; at: string | null; seconds?: number; size: number }[]) {
@@ -574,14 +591,19 @@ export function calibScale(c: Calibration | undefined, heightM: number) {
   return measured > 0.05 ? c.metres / measured : 1
 }
 
-export const camYaw = (walk: Walk, pt: PathPoint | undefined, yaw: number) => (walk.local ? (pt?.heading ?? 0) + yaw - 180 : yaw)
+/** Its pictures were taken on site (in a local folder or in the shared files), not made for the demo. */
+/** Drawing units per metre on this drawing. */
+export const perMetre = (drawingId?: string) => state.drawings.find((d) => d.id === drawingId)?.unitsPerM ?? UNITS_PER_M
+export const isReal = (w: Pick<Walk, 'local' | 'real'> | undefined) => !!(w?.local || w?.real)
+export const camYaw = (walk: Walk, pt: PathPoint | undefined, yaw: number) => (isReal(walk) ? (pt?.heading ?? 0) + yaw - 180 : yaw)
 export const cameraName = (serial: string) => WALK_CAMERAS[serial] ?? (serial ? `Camera ${serial}` : 'Unknown camera')
 export const fmtSec = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 export const fmtAt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Date-time missing')
 
 /** How the site looked on a date (demo stand-in for real change between walks): older = greyer, browner. */
 export function dateLook(iso: string, drawingId?: string) {
-  if (hotelRoute(drawingId)) return undefined // its photos change by themselves
+  // Lakeview's photos change by themselves; pictures of a real walk are shown as they are.
+  if (hotelRoute(drawingId) || state.walks.some((w) => w.drawingId === drawingId && isReal(w))) return undefined
   const day = (Date.parse(iso) - Date.parse('2026-12-01T00:00')) / 86_400_000
   const k = Math.max(0, Math.min(1, day / 14))
   return `saturate(${(0.45 + k * 0.7).toFixed(2)}) sepia(${(0.35 - k * 0.3).toFixed(2)}) brightness(${(0.9 + k * 0.15).toFixed(2)})`
@@ -591,22 +613,23 @@ export function dateLook(iso: string, drawingId?: string) {
  * Compare / tolerance rule (Sir, 11 Dec): for a spot on one walk, the other walk counts only if it has a
  * view within the radius. Outside the radius there is nothing to compare at that spot.
  */
-export function matchAt(p: { x: number; y: number }, other: PathPoint[], radiusM: number): { q?: PathPoint; nearest?: PathPoint; metres: number } {
+export function matchAt(p: { x: number; y: number }, other: PathPoint[], radiusM: number, perM = UNITS_PER_M): { q?: PathPoint; nearest?: PathPoint; metres: number } {
   if (!other.length) return { metres: Infinity }
   const nearest = other.reduce((b, q) => (Math.hypot(q.x - p.x, q.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? q : b))
-  const metres = Math.hypot(nearest.x - p.x, nearest.y - p.y) / UNITS_PER_M
+  const metres = Math.hypot(nearest.x - p.x, nearest.y - p.y) / perM
   return metres <= radiusM ? { q: nearest, nearest, metres } : { nearest, metres }
 }
 
 /** Walk summary: how much was walked and how much of the drawing it covered (from the path, so only as good as the path). */
 export function walkSummary(path: PathPoint[], d: WalkDrawing) {
+  const perM = d.unitsPerM ?? UNITS_PER_M
   let metres = 0
-  for (let k = 1; k < path.length; k++) metres += Math.hypot(path[k].x - path[k - 1].x, path[k].y - path[k - 1].y) / UNITS_PER_M
+  for (let k = 1; k < path.length; k++) metres += Math.hypot(path[k].x - path[k - 1].x, path[k].y - path[k - 1].y) / perM
   const seconds = path.length ? path.at(-1)!.t - path[0].t : 0
   const perRoom = new Map<string, number>()
   path.forEach((p) => { const r = roomAt(p.x, p.y, d)?.name; if (r) perRoom.set(r, (perRoom.get(r) ?? 0) + 1) })
   const indoor = (d.rooms ?? []).filter((r) => !r.outdoor)
-  const area = (r: Room) => (r.w * r.h) / UNITS_PER_M ** 2
+  const area = (r: Room) => (r.w * r.h) / perM ** 2
   const visited = indoor.filter((r) => perRoom.has(r.name))
   return {
     metres,

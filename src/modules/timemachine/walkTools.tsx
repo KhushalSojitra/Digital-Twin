@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Box, Button, Stack, Typography } from '@mui/material'
 import StraightenRoundedIcon from '@mui/icons-material/StraightenRounded'
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded'
@@ -10,6 +10,7 @@ import { GLASS } from './tmPremise'
 import { IconBtn } from './tmWizard'
 import { COMPARE_COLOR } from './WalkMap'
 import { floorPoint, UNITS_PER_M, type PathPoint } from './walkData'
+import { inFront, turnTo, waysFrom } from './walkWays'
 
 const RAD = Math.PI / 180
 export type Dir = { X: number; Y: number; Z: number }
@@ -175,11 +176,10 @@ export function MeasureTool({ view, heightM, scale, calibrated, onClose }: { vie
 }
 
 /**
- * Street View arrows along the walked path (Sir, videos 05–06): at the current view, light arrow icons are laid
- * on the floor along every way the walker actually went from here (forward, back, and other passes of the walk
- * that cross this spot). No arrows where nobody walked. Clicking an arrow moves to that view.
+ * Street View arrows: one on the floor for every way that can be taken from this very spot (walkWays.ts). They stay at the
+ * bottom of the picture and turn with the view, so a way to the side is seen without looking down. A click goes there.
  */
-export function PathChevrons({ path, i, view, heightM, size, opacity, onGo, perM = UNITS_PER_M }: { /** Drawing units per metre. */ perM?: number; path: PathPoint[]; i: number; view: View; heightM: number; size: number; opacity: number; onGo: (i: number) => void }) {
+export function PathChevrons({ path, i, view, size, opacity, onGo, perM = UNITS_PER_M }: { /** Drawing units per metre. */ perM?: number; path: PathPoint[]; i: number; view: View; size: number; opacity: number; onGo: (i: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [dim, setDim] = useState({ w: 1, h: 1 })
   useEffect(() => {
@@ -189,47 +189,20 @@ export function PathChevrons({ path, i, view, heightM, size, opacity, onGo, perM
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const here = path[i]
-  const aspect = dim.w / Math.max(1, dim.h)
-  // Branches: forward along the walk, back along the walk, and other passes within 1.5 m (junctions).
-  const branches: { from: number; step: 1 | -1 }[] = [{ from: i, step: 1 }, { from: i, step: -1 }]
-  path.forEach((p, j) => {
-    if (Math.abs(p.t - here.t) > 4 && Math.hypot(p.x - here.x, p.y - here.y) < 1.5 * perM && !branches.some((b) => b.from !== i && Math.abs(path[b.from].t - p.t) < 4)) branches.push({ from: j, step: 1 }, { from: j, step: -1 })
-  })
-  const toScreen = (x: number, y: number) => {
-    const dx = (x - here.x) / perM
-    const dz = -(y - here.y) / perM
-    const q = project({ X: dx, Y: -heightM, Z: dz }, view, aspect)
-    return q ? { x: ((q.sx + 1) / 2) * dim.w, y: ((1 - q.sy) / 2) * dim.h } : null
-  }
-  const icons: { key: string; j: number; x: number; y: number; ang: number; s: number }[] = []
-  branches.forEach((b, n) => {
-    // Arrows about every 1.5 m from 2.5 m to 6 m along this branch (closer ones sit below the picture at eye level).
-    let travelled = 0
-    let next = 2.5
-    for (let j = b.from + b.step; j >= 0 && j < path.length && next <= 6.1; j += b.step) {
-      const a = path[j - b.step]
-      const c = path[j]
-      travelled += Math.hypot(c.x - a.x, c.y - a.y) / perM
-      if (travelled < next) continue
-      next += 1.5
-      const d = Math.hypot(c.x - here.x, c.y - here.y) / perM
-      if (d < 0.6) continue
-      const P = toScreen(c.x, c.y)
-      const ahead = path[j + b.step] ?? c
-      const Q = toScreen(c.x + (ahead.x - a.x) * 0.5, c.y + (ahead.y - a.y) * 0.5)
-      if (!P || !Q || P.x < -40 || P.x > dim.w + 40 || P.y < 0 || P.y > dim.h + 40) continue
-      icons.push({ key: `${n}-${j}`, j, x: P.x, y: P.y, ang: (Math.atan2(Q.y - P.y, Q.x - P.x) * 180) / Math.PI + 90, s: Math.max(0.6, Math.min(1.2, 4 / d)) })
-    }
-  })
+  const ways = useMemo(() => waysFrom(path, i, perM), [path, i, perM])
+  const rx = Math.min(size * 1.9, dim.w * 0.3), ry = size * 0.75
   return (
     <Box ref={box} sx={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none', overflow: 'hidden' }}>
-      {icons.map((c) => (
-        <Box key={c.key} component="button" aria-label={`Go to view at ${Math.round(path[c.j].t)} s`} onClick={() => onGo(c.j)}
-          sx={{ pointerEvents: 'auto', position: 'absolute', left: c.x, top: c.y, width: size * c.s, height: size * c.s, p: 0, border: 0, background: 'none', cursor: 'pointer', transform: `translate(-50%, -50%) rotate(${c.ang}deg) scaleY(0.75)`, opacity: opacity / 100, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))', '&:hover': { opacity: 1 } }}>
-          <svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M12 3 L21 16 L12 11.5 L3 16 Z" fill="#F4F7FA" stroke={TOKENS.overlay.bg} strokeWidth={1.2} strokeLinejoin="round" /></svg>
-        </Box>
-      ))}
+      {inFront(ways, view.yaw).map((w) => {
+        const a = turnTo(w.heading, view.yaw), r = (a * Math.PI) / 180, x = Math.sin(r) * rx, y = -Math.cos(r) * ry
+        const side = Math.abs(a) < 30 ? 'ahead' : Math.abs(a) > 150 ? 'back' : a < 0 ? 'to the left' : 'to the right'
+        return (
+          <Box key={Math.round(w.heading)} component="button" type="button" aria-label={`Go ${side}`} title={`Go ${side}`} onClick={() => onGo(w.j)}
+            sx={{ pointerEvents: 'auto', position: 'absolute', left: dim.w / 2 + x, top: dim.h - 96 - ry + y, width: size, height: size, p: 0, border: 0, background: 'none', cursor: 'pointer', transform: `translate(-50%, -50%) scaleY(0.75) rotate(${a}deg)`, opacity: opacity / 100, filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))', '&:hover': { opacity: 1 } }}>
+            <svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M12 3 L21 16 L12 11.5 L3 16 Z" fill="#F4F7FA" stroke={TOKENS.overlay.bg} strokeWidth={1.2} strokeLinejoin="round" /></svg>
+          </Box>
+        )
+      })}
     </Box>
   )
 }

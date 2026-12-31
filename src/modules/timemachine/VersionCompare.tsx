@@ -117,7 +117,6 @@ function Side({ walk, walks, path, k, view, height, matches, onWalk, onGo, onVie
   const spot = atSecond(p.t, walk.drawingId)
   const [size] = useTmSetting('walk.arrowSize', 54)
   const [opacity] = useTmSetting('walk.arrowOpacity', 80)
-  const [camH] = useTmSetting('walk.cameraHeightM', 1.7)
   const pins = useTicketPins(drawing.id)
   const shot = useRef<(() => ViewMenu) | null>(null)
   const name = (x: Walk) => { const v = drawingPlace(x.drawingId)?.version.version; return `${v ? `v${v} · ` : ''}${fmtAt(x.at)}` }
@@ -133,7 +132,7 @@ function Side({ walk, walks, path, k, view, height, matches, onWalk, onGo, onVie
         <TmViewer snapshot={false} src={live ?? pictureAt(spot.x, spot.y, walk)} filter={dateLook(walk.at, walk.drawingId)} view={view} onViewChange={onView} height={`calc(${height} * 0.5)`} fadeKey={live ?? pictureAt(spot.x, spot.y, walk)} shotRef={shot} marks={<TicketMarks walk={walk} at={p} tickets={tickets} />}
           onMenu={(m) => tickets.openMenu(spotOf(walk, drawing, p, k, m), m)}
           info={<strong>{name(walk)}</strong>}
-          overlay={<PathChevrons perM={perMetre(walk.drawingId)} path={path} i={k} view={isReal(walk) ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} heightM={camH} size={size} opacity={opacity} onGo={onGo} />} />
+          overlay={<PathChevrons perM={perMetre(walk.drawingId)} path={path} i={k} view={isReal(walk) ? { ...view, yaw: camYaw(walk, p, view.yaw) } : view} size={size} opacity={opacity} onGo={onGo} />} />
       </Box>
     </Stack>
   )

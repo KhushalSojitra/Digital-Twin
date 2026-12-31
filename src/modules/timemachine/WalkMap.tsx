@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CenterFocusStrongRoundedIcon from '@mui/icons-material/CenterFocusStrongRounded'
+import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded'
+import Rotate90DegreesCcwRoundedIcon from '@mui/icons-material/Rotate90DegreesCcwRounded'
+import { usePreference } from '../../state/PreferencesContext'
 import type React from 'react'
 import { Box, IconButton, Stack, Tooltip, Typography, alpha, useTheme } from '@mui/material'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -114,25 +118,32 @@ export function WalkMap({
   const ink = th.palette.text.primary
   const ref = useRef<SVGSVGElement>(null)
   // Zoom (mouse wheel) and pan (drag) on the flat drawing (Sir, video 03).
-  const FULL = { x: 0, y: 0, w: 1000, h: 600 }
-  const [vb, setVb] = useState(FULL)
+  // The drawing can be turned in quarter turns, so a long one fills a tall area; each person's choice is kept per drawing.
+  const [turns, setTurns] = usePreference<Record<string, number>>('tm.map.turns', {}, (v) => !!v && typeof v === 'object')
+  const turn = [90, 180, 270].includes(turns[drawing.id]) ? turns[drawing.id] : 0
+  const [vb, setVb] = useState(() => whole(turn))
+  const FULL = whole(turn)
+  const [turnedTo, setTurnedTo] = useState(turn)
+  if (turnedTo !== turn) { setTurnedTo(turn); setVb(FULL) }
   const vbRef = useRef(vb)
   vbRef.current = vb
   const dragged = useRef(false)
   const flat = !(mode3d && at)
+  /** Zoom keeping one place where it is: the pointer, or the middle. */
+  const zoomBy = (by: number, keep?: { x: number; y: number }) => setVb((v) => {
+    const full = v.w > v.h ? 1000 : 600
+    const w = Math.min(full, Math.max(full * 0.12, v.w * by)), f = w / v.w
+    if (w === full) return whole(v.w > v.h ? 0 : 90)
+    const c = keep ?? { x: v.x + v.w / 2, y: v.y + v.h / 2 }
+    return { x: c.x - (c.x - v.x) * f, y: c.y - (c.y - v.y) * f, w, h: v.h * f }
+  })
   useEffect(() => {
     const svg = ref.current
     if (!svg || !flat) return
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
-      const r = svg.getBoundingClientRect()
-      const v = vbRef.current
-      const k = e.deltaY > 0 ? 1.15 : 1 / 1.15
-      const w = Math.min(1000, Math.max(120, v.w * k))
-      const h = (w * 600) / 1000
-      const fx = (e.clientX - r.left) / r.width
-      const fy = (e.clientY - r.top) / r.height
-      setVb({ x: v.x + (v.w - w) * fx, y: v.y + (v.h - h) * fy, w, h })
+      const m = svg.getScreenCTM()
+      if (m) zoomBy(e.deltaY > 0 ? 1.15 : 1 / 1.15, new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()))
     }
     svg.addEventListener('wheel', wheel, { passive: false })
     return () => svg.removeEventListener('wheel', wheel)
@@ -140,7 +151,7 @@ export function WalkMap({
   const startPan = (e: React.PointerEvent) => {
     if (!flat || e.button !== 0) return
     const svg = ref.current!
-    const r = svg.getBoundingClientRect()
+    const per = 1 / (svg.getScreenCTM()?.a || 1) // drawing units in one pixel
     const start = { x: e.clientX, y: e.clientY, v: vbRef.current }
     dragged.current = false
     const move = (ev: PointerEvent) => {
@@ -148,7 +159,7 @@ export function WalkMap({
       const dy = ev.clientY - start.y
       if (!dragged.current && Math.hypot(dx, dy) < 5) return
       dragged.current = true
-      setVb({ ...start.v, x: start.v.x - (dx / r.width) * start.v.w, y: start.v.y - (dy / r.height) * start.v.h })
+      setVb({ ...start.v, x: start.v.x - dx * per, y: start.v.y - dy * per })
     }
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
     window.addEventListener('pointermove', move)
@@ -195,8 +206,11 @@ export function WalkMap({
   })
   const view3d = mode3d && at
   // Marks keep the same size on screen at any zoom (Sir/Khushal 21 Dec): scale them by the zoom.
-  const k = view3d ? 1 : vb.w / 1000
+  const k = view3d ? 1 : vb.w / FULL.w
+  const spin = view3d ? 0 : turn
   const at_ = (x: number, y: number, extra = '') => `translate(${x} ${y}) scale(${k})${extra}`
+  /** The same for signs with letters or pictures: they stay upright when the drawing is turned. */
+  const sign = (x: number, y: number) => at_(x, y, ` rotate(${-spin})`)
   const NS = { vectorEffect: 'non-scaling-stroke' as const }
   const pathD = (pts: { x: number; y: number }[]) => {
     if (pts.length < 3) return pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
@@ -208,15 +222,16 @@ export function WalkMap({
     }
     return d
   }
-  const planTransform = view3d ? `translate(500 380) scale(1.7) rotate(${-(yaw ?? 0)}) translate(${-at.x} ${-at.y})` : undefined
+  const planTransform = view3d ? `translate(500 380) scale(1.7) rotate(${-(yaw ?? 0)}) translate(${-at.x} ${-at.y})` : turn ? `rotate(${turn} 500 300)` : undefined
   return (
     <div style={{ width: '100%', height: '100%', perspective: view3d ? 900 : undefined, overflow: 'hidden', position: 'relative' }}>
-      {flat && vb.w < 1000 && (
-        <Tooltip title="Fit the whole drawing">
-          <IconButton aria-label="Fit the whole drawing" size="small" onClick={() => setVb(FULL)} sx={{ position: 'absolute', left: 56, top: 8, zIndex: 2, bgcolor: TOKENS.overlay.bg, color: TOKENS.data.white, '&:hover': { bgcolor: TOKENS.overlay.bgHover } }}>
-            <CenterFocusStrongRoundedIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
+      {flat && (
+        <Stack role="group" aria-label="Drawing view" sx={{ position: 'absolute', right: 8, bottom: 8, zIndex: 2, bgcolor: TOKENS.overlay.bg, borderRadius: `${TOKENS.radius.md}px`, '& .MuiIconButton-root': { color: TOKENS.data.white, '&:hover': { bgcolor: TOKENS.overlay.bgHover }, '&.Mui-disabled': { color: TOKENS.data.white, opacity: 0.35 } } }}>
+          <MapBtn label="Zoom in" onClick={() => zoomBy(1 / 1.4)} disabled={vb.w <= FULL.w * 0.121}><AddRoundedIcon fontSize="small" /></MapBtn>
+          <MapBtn label="Zoom out" onClick={() => zoomBy(1.4)} disabled={vb.w >= FULL.w}><RemoveRoundedIcon fontSize="small" /></MapBtn>
+          <MapBtn label="Turn the drawing" onClick={() => setTurns({ ...turns, [drawing.id]: (turn + 270) % 360 })}><Rotate90DegreesCcwRoundedIcon fontSize="small" /></MapBtn>
+          <MapBtn label="Fit the whole drawing" onClick={() => setVb(FULL)} disabled={vb.w === FULL.w && vb.x === FULL.x && vb.y === FULL.y}><CenterFocusStrongRoundedIcon fontSize="small" /></MapBtn>
+        </Stack>
       )}
       <svg
         ref={ref}
@@ -241,7 +256,7 @@ export function WalkMap({
               {drawing.rooms?.map((r) => (
                 <g key={r.name} onClick={onRoomClick && (() => { if (!dragged.current) onRoomClick(r.name) })} style={onRoomClick ? { cursor: 'pointer' } : undefined}>
                   <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={tints?.[r.name] ?? (visited && !r.outdoor ? (visited.includes(r.name) ? S.success : S.danger) : r.outdoor ? S.success : ink)} fillOpacity={tints?.[r.name] ? 0.3 : visited && !r.outdoor ? 0.14 : r.outdoor ? 0.08 : 0.03} stroke={ink} strokeOpacity={r.outdoor ? 0.25 : 0.7} strokeWidth={r.outdoor ? 2 : 6} strokeDasharray={r.outdoor ? '10 8' : undefined} />
-                  <text x={r.x + 12} y={r.y + 28} fill={ink} fillOpacity={0.55} fontSize={20}>{r.name}</text>
+                  <text transform={roomSign(r, spin)} x={12} y={28} fill={ink} fillOpacity={0.55} fontSize={nameSize(r, spin)}>{r.name}</text>
                 </g>
               ))}
               {drawing.doors?.map((d, i) => (
@@ -263,7 +278,7 @@ export function WalkMap({
           {path2 && <path d={pathD(path2)} fill="none" stroke={COMPARE_COLOR} strokeWidth={3.5} strokeLinejoin="round" strokeLinecap="round" {...NS} />}
           {showDots && path?.map((p, n) => (n % Math.max(1, Math.round(dotEvery)) !== 0 && n !== path.length - 1 ? null : <Tip key={p.i} title={`${mmss(p.t)}${p.conf < 0.6 ? ' · unsure' : ''}${onPointClick ? ' · click to see this view' : ''}`}><circle cx={p.x} cy={p.y} r={3 * k} fill={cover ? (cover[n] ? S.success : TOKENS.data.neutral) : p.conf < 0.6 ? TOKENS.data.unsure : TOKENS.data.white} stroke={cover ? TOKENS.data.white : p.conf < 0.6 ? TOKENS.data.white : TOKENS.data.path} strokeWidth={1.5} {...NS} /></Tip>))}
           {pins?.map((p) => (
-            <Tip key={p.t} title={`Known point at ${mmss(p.t)}`}><g transform={at_(p.x, p.y)} filter="url(#tmShadow)">
+            <Tip key={p.t} title={`Known point at ${mmss(p.t)}`}><g transform={sign(p.x, p.y)} filter="url(#tmShadow)">
               <path d="M0 0 C-7 -10 -10 -14 -10 -20 A10 10 0 1 1 10 -20 C10 -14 7 -10 0 0 Z" fill={TOKENS.data.path} stroke="#FFFFFF" strokeWidth={2} />
               <circle cy={-20} r={3.5} fill="#FFFFFF" />
             </g></Tip>
@@ -279,19 +294,19 @@ export function WalkMap({
             </g>
           )}
           {start && (
-            <Tip title={`Start point${start.t !== undefined ? ` (${mmss(start.t)})` : ''}`}><g transform={at_(start.x, start.y)} filter="url(#tmShadow)">
+            <Tip title={`Start point${start.t !== undefined ? ` (${mmss(start.t)})` : ''}`}><g transform={sign(start.x, start.y)} filter="url(#tmShadow)">
               <circle r={10} fill={TOKENS.data.start} stroke="#FFFFFF" strokeWidth={2.5} />
               <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={TOKENS.weight.medium}>S</text>
             </g></Tip>
           )}
           {end && (
-            <Tip title={`End point${end.t !== undefined ? ` (${mmss(end.t)})` : ''}`}><g transform={at_(end.x, end.y)} filter="url(#tmShadow)">
+            <Tip title={`End point${end.t !== undefined ? ` (${mmss(end.t)})` : ''}`}><g transform={sign(end.x, end.y)} filter="url(#tmShadow)">
               <circle r={10} fill={TOKENS.data.ink} stroke="#FFFFFF" strokeWidth={2.5} />
               <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={TOKENS.weight.medium}>E</text>
             </g></Tip>
           )}
           {photos?.map((q) => (
-            <Tip key={q.id} title={q.label}><g transform={at_(q.x, q.y)} style={{ cursor: 'pointer' }} role="button" aria-label={q.label} filter="url(#tmShadow)"
+            <Tip key={q.id} title={q.label}><g transform={sign(q.x, q.y)} style={{ cursor: 'pointer' }} role="button" aria-label={q.label} filter="url(#tmShadow)"
               onClick={(e) => { e.stopPropagation(); onPhotoClick?.(q.id) }}>
               <rect x={-11} y={-11} width={22} height={22} rx={7} fill="#FFFFFF" />
               <rect x={-6.5} y={-4} width={13} height={9} rx={2.5} fill="none" stroke={TOKENS.data.ink} strokeWidth={1.6} />
@@ -300,7 +315,7 @@ export function WalkMap({
             </g></Tip>
           ))}
           {issues?.map((q) => (
-            <Tip key={q.id} title={q.label ?? 'Unsure stretch: click for details'}><g transform={at_(q.x, q.y)} style={{ cursor: 'pointer' }} role="button" aria-label="Unsure stretch: details" filter="url(#tmShadow)"
+            <Tip key={q.id} title={q.label ?? 'Unsure stretch: click for details'}><g transform={sign(q.x, q.y)} style={{ cursor: 'pointer' }} role="button" aria-label="Unsure stretch: details" filter="url(#tmShadow)"
               onClick={(e) => { e.stopPropagation(); onIssueClick?.(q.id, e.currentTarget) }}>
               <circle r={11} fill={q.severe ? TOKENS.data.severe : TOKENS.data.unsure} stroke="#FFFFFF" strokeWidth={2.5} />
               <text y={4.5} textAnchor="middle" fill="#FFFFFF" fontSize={14} fontWeight={TOKENS.weight.medium}>!</text>
@@ -311,7 +326,7 @@ export function WalkMap({
               onPointerDown={onCamDrag ? (e) => dragOnPlan(e, (x, y) => onCamDrag(c.id, x, y)) : undefined} onClick={(e) => { e.stopPropagation(); onCamClick?.(c.id, e.currentTarget) }}>
               {c.type === 'cctv' && <path d={cone(46)} transform={`rotate(${c.heading})`} fill="url(#tmBeam)" pointerEvents="none" />}
               <circle r={c.active ? 13 : 11} fill={c.type === '360' ? TOKENS.data.calibration : '#263238'} stroke={c.active ? TOKENS.status.info : '#FFFFFF'} strokeWidth={c.active ? 4 : 2.5} />
-              {c.type === '360' ? <circle r={4} fill="none" stroke="#FFFFFF" strokeWidth={2} /> : <path d="M-5 -3H2V3H-5ZM2 -1L6 -3V3L2 1Z" fill="#FFFFFF" />}
+              {c.type === '360' ? <circle r={4} fill="none" stroke="#FFFFFF" strokeWidth={2} /> : <path transform={`rotate(${-spin})`} d="M-5 -3H2V3H-5ZM2 -1L6 -3V3L2 1Z" fill="#FFFFFF" />}
             </g></Tip>
           ))}
           {spots?.map((q) => (
@@ -320,7 +335,7 @@ export function WalkMap({
             </g></Tip>
           ))}
           {tickets?.map((q) => (
-            <Tip key={q.id} title={`Ticket: ${q.label}`}><g transform={at_(q.x, q.y)} opacity={q.closed ? 0.55 : 1} style={{ cursor: 'pointer' }} role="button" aria-label={`Ticket: ${q.label}`} filter="url(#tmShadow)"
+            <Tip key={q.id} title={`Ticket: ${q.label}`}><g transform={sign(q.x, q.y)} opacity={q.closed ? 0.55 : 1} style={{ cursor: 'pointer' }} role="button" aria-label={`Ticket: ${q.label}`} filter="url(#tmShadow)"
               onClick={(e) => { e.stopPropagation(); onTicketClick?.(q.id, e.currentTarget) }}>
               {/* Above the spot, so the walker's own dot never covers it; more tickets on one spot stack up. */}
               {!q.row && <path d="M0 -4V-18" stroke={q.color} strokeWidth={2.5} />}
@@ -330,7 +345,7 @@ export function WalkMap({
           ))}
           {marks && marks.length === 2 && marks[0].label === 'A' && <line x1={marks[0].x} y1={marks[0].y} x2={marks[1].x} y2={marks[1].y} stroke={marks[0].color} strokeWidth={2} strokeDasharray="6 5" {...NS} />}
           {marks?.map((m) => (
-            <Tip key={m.label} title={/\d/.test(m.label) ? `Same place ${m.label}` : `Calibration corner ${m.label}${onMarkDrag ? ': drag to correct' : ''}`}><g transform={at_(m.x, m.y)} filter="url(#tmShadow)" style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
+            <Tip key={m.label} title={/\d/.test(m.label) ? `Same place ${m.label}` : `Calibration corner ${m.label}${onMarkDrag ? ': drag to correct' : ''}`}><g transform={sign(m.x, m.y)} filter="url(#tmShadow)" style={onMarkDrag ? { cursor: 'grab' } : undefined} onPointerDown={onMarkDrag ? (e) => dragOnPlan(e, (x, y) => onMarkDrag(m.label, x, y)) : undefined}>
               <circle r={10} fill={m.color} stroke="#FFFFFF" strokeWidth={2.5} />
               <text y={4} textAnchor="middle" fill="#FFFFFF" fontSize={11} fontWeight={TOKENS.weight.medium}>{m.label}</text>
             </g></Tip>
@@ -355,7 +370,7 @@ export function WalkMap({
           )}
         </g>
         {!view3d && !drawing.src && (
-          <g transform={`translate(${vb.x + vb.w * 0.96} ${vb.y + vb.h * 0.1}) scale(${vb.w / 1000})`} fill={ink} fillOpacity={0.7}>
+          <g transform={`translate(${vb.x + vb.w * 0.96} ${vb.y + vb.h * 0.1}) scale(${k}) rotate(${turn})`} fill={ink} fillOpacity={0.7}>
             <path d="M0 -24 L9 8 L0 2 L-9 8 Z" />
             <text y={28} textAnchor="middle" fontSize={18} fontWeight={TOKENS.weight.medium}>N</text>
           </g>
@@ -363,6 +378,17 @@ export function WalkMap({
       </svg>
     </div>
   )
+}
+
+/** The whole drawing, turned or not: a quarter turn makes a wide drawing tall. */
+const whole = (turn: number) => (turn % 180 ? { x: 200, y: -200, w: 600, h: 1000 } : { x: 0, y: 0, w: 1000, h: 600 })
+/** Puts a room's name upright in the corner that is top left on the screen. */
+const roomSign = (r: { x: number; y: number; w: number; h: number }, spin: number) => `translate(${r.x + (spin === 180 || spin === 270 ? r.w : 0)} ${r.y + (spin === 90 || spin === 180 ? r.h : 0)}) rotate(${-spin})`
+/** A room's name gets smaller rather than running over the wall. */
+const nameSize = (r: { name: string; w: number; h: number }, spin: number) => Math.max(10, Math.min(20, ((spin % 180 ? r.h : r.w) - 20) / (r.name.length * 0.56)))
+
+function MapBtn({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+  return <Tooltip title={label} placement="left"><span><IconButton aria-label={label} size="small" disabled={disabled} onClick={onClick}>{children}</IconButton></span></Tooltip>
 }
 
 /** ⓘ inside the map: what each colour and mark means. Shows only the items that can appear on this map. */

@@ -5,8 +5,11 @@ import { TOKENS } from '../../theme/graphite'
 import { useTmSetting } from './tmUi'
 
 /** Two cards of the same size, 50-50 until someone drags the line between them. */
-export function SplitPane({ left, right, height }: { left: ReactNode; right: ReactNode; height: string }) {
-  const [pct, setPct] = usePreference<number>('tm.walk.splitPct', 50, (v) => typeof v === 'number' && v >= 0 && v <= 100)
+export function SplitPane({ left, right, height, compare }: { left: ReactNode; right: ReactNode; height: string; /** Two pictures on the right: they get more room, with a width of their own. */ compare?: boolean }) {
+  const ok = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 100
+  const one = usePreference<number>('tm.walk.splitPct', 50, ok)
+  const two = usePreference<number>('tm.walk.splitPct.compare', 28, ok)
+  const [pct, setPct] = compare ? two : one
   const [minPct] = useTmSetting('walk.splitMin', 10)
   const [maxPct] = useTmSetting('walk.splitMax', 90)
   const host = useRef<HTMLDivElement>(null)

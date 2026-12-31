@@ -731,7 +731,7 @@ function WalkPicker({ current, walks, onPick }: { current: string; walks: Walk[]
 /** Link to one view: walk, second and direction (Sir: share a spot in a meeting). */
 const linkParams = () => { try { return new URLSearchParams(window.location.search) } catch { return new URLSearchParams() } }
 
-export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backLabel = 'Back to results' }: { scope?: string[]; initialWalk?: string; initialAt?: { i?: number; yaw?: number; lapse?: boolean; versus?: string }; onBack?: () => void; backLabel?: string } = {}) {
+export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backLabel = 'Back to results' }: { scope?: string[]; initialWalk?: string; initialAt?: { i?: number; yaw?: number; lapse?: boolean; versus?: string; beside?: string }; onBack?: () => void; backLabel?: string } = {}) {
   const s = useWalks()
   useLocalFolder()
   const published = useMemo(() => s.walks.filter((w) => w.status === 'published' && (!scope || scope.includes(w.drawingId))).sort((a, b) => a.at.localeCompare(b.at)), [s.walks, scope])
@@ -746,7 +746,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
   const shortAt = (w: Walk) => (twice(w) ? new Date(w.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : fmtAt(w.at).split(',')[0])
   const [panel, setPanel] = usePreference<boolean>('tm.walk.panel2', false, (v) => typeof v === 'boolean')
   const path = useMemo(() => (walk ? walkPath(walk) : []), [walk])
-  const [cid, setCid] = useState<string | null>(null)
+  const [cid, setCid] = useState<string | null>(initialAt?.beside ?? null)
   const other = cid && cid !== walk?.id ? published.find((w) => w.id === cid) : undefined
   // Other published walks on this drawing, each in its own colour (Sir, 17 Dec).
   const layers = useWalkLayers(walk, other?.id).filter((l) => published.some((w) => w.id === l.id))
@@ -866,7 +866,8 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
         <Titled title="" info={`Street View on the drawing. Drag the picture to look around: the cone on the map turns with you. Arrows or a dot on the map move you. Press + to compare with another day (green dates have a walk): its path is drawn in blue and its view opens next to yours wherever it passed within ${radius} m of you. Elsewhere it stays hidden.`} />
         <Box sx={{ flex: 1 }} />
         {s.walks.some((w) => w.local) && <LocalFolderButton onlyWhenNeeded />}
-        <IconBtn label="Time-lapse: this spot on every date" active={lapse} onClick={startLapse}><TimelapseRoundedIcon /></IconBtn>
+        {/* Real walks: walkthrough and compare only for now (Khushal, 31 Dec); time-lapse comes when a site has many dates. */}
+        {!isReal(walk) && <IconBtn label="Time-lapse: this spot on every date" active={lapse} onClick={startLapse}><TimelapseRoundedIcon /></IconBtn>}
         <IconBtn label="Create ticket (or right-click the view)" disabled={!tickets.canCreate} onClick={() => shot.current && tickets.create(spotOf(shown, drawing, shownAt, shownI, shot.current()))}><ConfirmationNumberOutlinedIcon /></IconBtn>
         <MarkWork trigger={askMark} drawingId={walk.drawingId} walkId={walk.id} date={walk.at.slice(0, 10)} i={k} yaw={view.yaw} pitch={view.pitch} room={roomAt(path[k]?.x ?? 0, path[k]?.y ?? 0, drawing)?.name} src={live1 ?? pictureAt(path[k]?.x ?? 0, path[k]?.y ?? 0, walk)} />
         <ShareProof drawingId={walk.drawingId} walkId={walk.id} date={walk.at.slice(0, 10)} i={k} yaw={view.yaw} pitch={view.pitch} room={roomAt(path[k]?.x ?? 0, path[k]?.y ?? 0, drawing)?.name} src={live1 ?? pictureAt(path[k]?.x ?? 0, path[k]?.y ?? 0, walk)} />
@@ -874,7 +875,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
         {(showSummary || measuring || map3d) && <Chip size="small" color="primary" label={measuring ? 'Measuring' : map3d ? '3D map' : 'Walk summary'} onDelete={() => { if (measuring) setMeasuring(false); else if (map3d) setMap3d(false); else setShowSummary(false) }} />}
         <MoreMenu label="More" items={[
           { label: 'Copy link to this view', icon: <LinkRoundedIcon />, onClick: () => {
-            const u = `${window.location.origin}${window.location.pathname}?walk=${walk.id}&i=${k}&yaw=${Math.round(view.yaw)}&pitch=${Math.round(view.pitch)}`
+            const u = `${window.location.origin}${window.location.pathname}?walk=${walk.id}&i=${k}&yaw=${Math.round(view.yaw)}&pitch=${Math.round(view.pitch)}${other ? `&with=${other.id}` : ''}`
             void navigator.clipboard?.writeText(u).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2500) })
           } },
           ...(otherVersion && manyVersions ? [{ label: 'Compare drawing versions', icon: <DifferenceOutlinedIcon />, onClick: () => { setPlaying(false); setLapse(false); setVersus(otherVersion.id) } }] : []),
@@ -886,6 +887,7 @@ export function WalkthroughScreen({ scope, initialWalk, initialAt, onBack, backL
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'stretch' }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <SplitPane
+            compare={!!other}
             height={VIEW_H}
             left={<>
               <Box sx={{ position: 'absolute', left: 8, top: 8, zIndex: 5 }}>

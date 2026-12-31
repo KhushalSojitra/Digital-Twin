@@ -64,7 +64,7 @@ import { ProgressBar } from './WorkScreens'
 import { projectProgress, useWork, workActions } from './workData'
 import { Meta, WalksSetup, type WalkScreen } from './WalkScreens'
 import { goTo } from './workNav'
-import { fmtAt, useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
+import { fmtAt, isReal, useWalks, walkActions, type Walk, type WalkDrawing } from './walkData'
 import {
   allLevels, allPlaces, drawingsUnder, floorsOf, leafSections, MAX_DEPTH, PATH, placesDown, sectionsIn, currentVersion, getProjects, kindOf, MEMBER_ROLES, projectActions, projectDrawingIds, sheetKindsOf, useProjects, versionsOf,
   type Building, type DrawingVersion, type Level, type MemberRole, type Project, type SheetKind,
@@ -398,7 +398,7 @@ function FloorPlans({ p }: { p: Project }) {
       const ws = l.versions.flatMap((v) => by.get(v.drawingId) ?? []).sort((x, y) => y.at.localeCompare(x.at))
       const v = currentVersion(l) ?? l.versions.at(-1), last = ws[0]?.at
       // Walks line up only on the same drawing, so the time-lapse uses the version with the most of them.
-      const lapse = l.versions.map((x) => (by.get(x.drawingId) ?? []).filter((w) => w.status === 'published')).filter((x) => x.length > 1).sort((x, y) => y.length - x.length)[0]
+      const lapse = l.versions.map((x) => (by.get(x.drawingId) ?? []).filter((w) => w.status === 'published' && !isReal(w))).filter((x) => x.length > 1).sort((x, y) => y.length - x.length)[0]
       return { b, bi: p.buildings.indexOf(b), l, own, depth, floor, section, order: list.length - i, v, n: ws.length, drawings: l.versions.length, latest: ws.find((w) => w.status === 'published'), last, lapse, two: sheetKindsOf(l).find((k) => versionsOf(l, k).length > 1), state: !v ? (list.some((x) => x.l.id !== l.id && x.floor === floor && (depth === 1 || x.section.startsWith(section + PATH)) && x.l.versions.length) ? 'parts' : 'nodrawing') : !last ? 'never' : daysSince(last) > days && p.phase === 'construction' ? 'stale' : 'ok' }
     })
   }, [p, s.walks, days])

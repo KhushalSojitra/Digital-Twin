@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Autocomplete, Box, Button, Chip, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Autocomplete, Box, Button, Chip, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined'
@@ -9,11 +9,13 @@ import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
 import { TOKENS, readable } from '../../theme/graphite'
 import { askConfirm } from '../../components/AskDialog'
 import InfoTip from '../tickets/InfoTip'
+import { askable, basisOf, billSays, checkBill, checkWork, lineText, newSince, unsure, type Line } from './billCheck'
+import { AskCheck, LINE_COLOR, LineResult, NextStep, useCheckWith } from './ClaimCheck'
 import { DataTable, type Col } from './DataTable'
 import { MarkCheck } from './MarkCheck'
 import { EmptyPage, Sheet, softBox, useMe } from './pageParts'
 import { allLevels, type Project } from './projectData'
-import { BILL_LABEL, billLines, contractorsOf, docActions, docsOf, newId, unchecked, useDocs, type Bill, type BillState } from './siteData'
+import { BILL_LABEL, contractorsOf, docActions, docsOf, newId, unchecked, useDocs, type Bill, type BillState } from './siteData'
 import { IconBtn } from './tmWizard'
 import { Dot } from './WalksTable'
 import { fmtDay, itemPlace, itemShare, itemStage, pace, today, tradeLabel, tradesOf, useWork, workActions, type WorkItem } from './workData'
@@ -126,26 +128,25 @@ export function ContractorSheet({ setup, p, c, onClose, onSaved }: { onSaved?: (
 /* ================================================================ bill check */
 export function BillsPage({ p }: { p: Project }) {
   const { canEdit } = useMe()
-  const docs = useDocs(), w = useWork(), nav = useNav()
+  const docs = useDocs(), nav = useNav(), c = useCheckWith(p)
   const bills = docsOf(docs, p.id, 'bill')
   const [open, setOpen] = useState<string | null>(nav.open ?? null)
   const [adding, setAdding] = useState(false)
-  const rows = bills.map((b) => { const lines = billLines(b, w.items); return { b, more: lines.filter((l) => l.state === 'more').length, unknown: lines.filter((l) => l.state === 'unknown').length } })
+  const rows = useMemo(() => docsOf(c.docs, p.id, 'bill').map((b) => { const lines = checkBill(b, c); return { b, says: billSays(lines), again: newSince(b, lines).length > 0 } }), [c, p.id])
   type Row = (typeof rows)[number]
-  const says = (r: Row) => (r.more ? `${r.more} claimed more than seen` : r.unknown ? `${r.unknown} never seen on a walk` : 'Matches the walks')
   const cols: Col<Row>[] = [
     { id: 'no', label: 'Bill', width: 120, value: (r) => r.b.no, render: (r) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{r.b.no}</Typography> },
     { id: 'contractor', label: 'Contractor', width: 190, value: (r) => r.b.contractor },
     { id: 'date', label: 'Date', type: 'date', width: 120, value: (r) => r.b.date, text: (r) => fmtDay(r.b.date) },
     { id: 'works', label: 'Works', type: 'number', width: 80, value: (r) => r.b.lines.length },
-    { id: 'check', label: 'Against the walks', width: 230, value: says, render: (r) => <Dot color={r.more ? S.danger : r.unknown ? S.warning : S.success}>{says(r)}</Dot> },
-    { id: 'decision', label: 'Decision', width: 140, value: (r) => BILL_LABEL[r.b.decision], render: (r) => <Dot color={BILL_COLOR[r.b.decision]}>{BILL_LABEL[r.b.decision]}</Dot> },
+    { id: 'check', label: 'Against the walks', width: 300, value: (r) => r.says.text, render: (r) => <Dot color={{ bad: S.danger, unsure: S.warning, ok: S.success }[r.says.kind]}>{r.says.text}</Dot> },
+    { id: 'decision', label: 'Decision', width: 170, value: (r) => BILL_LABEL[r.b.decision], render: (r) => <Dot color={BILL_COLOR[r.b.decision]}>{BILL_LABEL[r.b.decision]}{r.again ? ' · look again' : ''}</Dot> },
   ]
   const add = canEdit && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setAdding(true)}>Bill</Button>
   const bill = bills.find((b) => b.id === open)
   return (
     <>
-      {bills.length ? <DataTable id="bills" title={`Bills ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.b.id} onOpen={(r) => setOpen(r.b.id)} quick={['contractor', 'decision']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty="" what="Bills" info={<InfoTip label="About: bill check">Compares what a bill says is done with what was seen done on the walks. A person decides. No money is paid from here.</InfoTip>} right={add} />
+      {bills.length ? <DataTable id="bills" title={`Bills ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.b.id} onOpen={(r) => setOpen(r.b.id)} quick={['contractor', 'decision']} sort={[{ col: 'date', dir: 'desc' }]} offset={355} empty="" what="Bills" info={<InfoTip label="About: bill check">Compares what a bill says is done with what was seen done on the walks. "Not sure yet" means the record cannot answer: the last walk is too old, or a newer one was not checked. A person decides. No money is paid from here.</InfoTip>} right={add} />
         : <EmptyPage icon={<ReceiptLongOutlinedIcon />} title="No bills yet" text="Enter what a bill claims. You then see, work by work, how much was really seen done on the walks before anyone pays." action={add} />}
       {bill && <BillSheet p={p} b={bill} onClose={() => setOpen(null)} />}
       {adding && <NewBill p={p} onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); setOpen(id) }} />}
@@ -153,7 +154,7 @@ export function BillsPage({ p }: { p: Project }) {
   )
 }
 function NewBill({ p, onClose, onSaved }: { p: Project; onClose: () => void; onSaved: (id: string) => void }) {
-  const w = useWork(), docs = useDocs()
+  const w = useWork(), docs = useDocs(), c = useCheckWith(p)
   const names = contractorsOf(p, docs, w.items).map((c) => c.name)
   const [who, setWho] = useState(''), [no, setNo] = useState(''), [date, setDate] = useState(today())
   const [lines, setLines] = useState<{ itemId: string; claimed: number }[]>([])
@@ -168,7 +169,7 @@ function NewBill({ p, onClose, onSaved }: { p: Project; onClose: () => void; onS
         <TextField size="small" type="date" label="Date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} sx={{ flex: 1 }} />
       </Stack>
       <Autocomplete multiple disableCloseOnSelect size="small" limitTags={2} options={pick} value={lines.flatMap((l) => pick.find((i) => i.id === l.itemId) ?? [])} getOptionLabel={workName} getOptionKey={(i) => i.id} isOptionEqualToValue={(a, b) => a.id === b.id} onChange={(_, v) => setLines(v.map((i) => lines.find((l) => l.itemId === i.id) ?? { itemId: i.id, claimed: 100 }))} renderInput={(q) => <TextField {...q} label="Works on this bill" />} />
-      {lines.map((l) => <Stack key={l.itemId} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}><Typography variant="body2" sx={{ flex: 1 }}>{workName(pick.find((i) => i.id === l.itemId)!)}</Typography><TextField size="small" type="number" label="Says done %" value={l.claimed} onChange={(e) => setLines(lines.map((x) => (x.itemId === l.itemId ? { ...x, claimed: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } : x)))} sx={{ width: 130 }} /></Stack>)}
+      {lines.map((l) => { const it = pick.find((i) => i.id === l.itemId)!, x = checkWork(it, l.claimed, date, c, { kind: 'bill', id: '', siteId: p.id, contractor: who, no, date, amount: '', lines, decision: 'open' }), t = lineText(x); return <Stack key={l.itemId} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}><Box sx={{ flex: 1, minWidth: 0 }}><Typography variant="body2">{workName(it)}</Typography><Typography variant="caption" component="div" sx={{ color: (th) => readable(LINE_COLOR[x.state], th.palette.mode) }}>{x.last && x.state !== 'paid' ? `Seen ${x.seen}% · ` : ''}{t.head}. {t.why}</Typography></Box><TextField size="small" type="number" label="Says done %" value={l.claimed} onChange={(e) => setLines(lines.map((x) => (x.itemId === l.itemId ? { ...x, claimed: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } : x)))} sx={{ width: 130 }} /></Stack> })}
     </Sheet>
   )
 }
@@ -176,34 +177,44 @@ function BillSheet({ p, b, onClose }: { p: Project; b: Bill; onClose: () => void
   const { name, canEdit } = useMe()
   const w = useWork()
   const [note, setNote] = useState(b.note ?? '')
-  const lines = billLines(b, w.items)
+  const c = useCheckWith(p)
+  const lines = useMemo(() => checkBill(b, c), [b, c])
+  const [ask, setAsk] = useState<Line[] | null>(null)
+  const doubt = lines.filter(unsure), toAsk = lines.filter((l) => ['never', 'part', 'old'].includes(l.state) && askable(l) && (!l.asked || l.asked.state === 'walked')), again = newSince(b, lines)
   const wait = lines.flatMap((l) => (l.item && unchecked(l.item).length ? [l.item] : []))
   const over = lines.some((l) => l.state !== 'ok')
   const decide = async (d: BillState) => {
     if (d === 'pay' && over && !note.trim()) return
-    if (d !== b.decision) docActions.put({ ...b, decision: d, note: note.trim() || undefined, by: name, decidedAt: today() })
+    if (d !== b.decision) docActions.put({ ...b, decision: d, note: note.trim() || undefined, by: name, decidedAt: today(), basis: basisOf(lines) })
   }
   const prove = (it: WorkItem) => { const c = w.claims.find((x) => x.itemId === it.id); goTo({ tab: 'proof', project: p.id, open: b.id, claim: c?.id ?? workActions.addClaim({ itemId: it.id, title: `Bill ${b.no}: ${workName(it)}`, raisedBy: name, date: today(), says: 'done', verdict: 'open' }) }) }
-  const why = (d: BillState) => (!canEdit ? 'Viewers cannot decide' : d !== 'open' && wait.length ? 'First say yes or no to the AI marks' : d === 'pay' && over && !note.trim() ? 'The bill claims more than was seen: write a note first' : '')
+  const why = (d: BillState) => (!canEdit ? 'Viewers cannot decide' : d !== 'open' && wait.length ? 'First say yes or no to the AI marks' : d === 'pay' && over && !note.trim() ? doubt.length ? 'Not everything is proven yet: check first, or write a note why you approve it' : 'The bill claims more than was seen: write a note first' : '')
   return (
     <Sheet open wide title={`Bill ${b.no}`} sub={`${b.contractor} · ${fmtDay(b.date)}`} onClose={onClose} actions={<>
       {canEdit && <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} sx={{ mr: 'auto' }} onClick={async () => { onClose(); if (await askConfirm(`Delete bill ${b.no}?`, 'The work record and proof stay.', 'Delete')) docActions.remove(b.id) }}>Delete</Button>}
       {(['reject', 'hold', 'pay'] as BillState[]).map((d) => <Tooltip key={d} title={why(d)}><span><Button variant={b.decision === d ? 'contained' : 'outlined'} disabled={!!why(d)} onClick={() => void decide(d)}>{BILL_LABEL[d]}</Button></span></Tooltip>)}</>}>
+      {(doubt.length > 0 || again.length > 0) && (
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', px: 2, py: 1.25, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: (t) => alpha(S.warning, t.palette.mode === 'dark' ? 0.18 : 0.1) }}>
+          <Typography variant="body2" sx={{ flex: 1 }}>{again.length > 0 && b.decision !== 'open' ? `Something new was seen since this bill was ${b.decision === 'hold' ? 'put on hold' : 'refused'}. Look again.` : `${doubt.length === lines.length ? (lines.length === 1 ? 'This work is' : 'These works are') : `${doubt.length} of ${lines.length} works ${doubt.length === 1 ? 'is' : 'are'}`} not sure yet. Check again before you decide.`}</Typography>
+          {canEdit && toAsk.length > 1 && <Button variant="contained" size="small" onClick={() => setAsk(toAsk)}>Ask to check {toAsk.length}</Button>}
+        </Stack>
+      )}
       <Box>
-        <Stack direction="row" spacing={2} sx={{ pb: 0.5, typography: 'caption', color: 'text.secondary' }}><Box sx={{ flex: 1 }}>Work</Box><Box sx={{ width: 90, textAlign: 'right' }}>Bill says</Box><Box sx={{ width: 90, textAlign: 'right' }}>Seen done</Box><Box sx={{ width: 190 }}>Result</Box><Box sx={{ width: 170 }} /></Stack>
+        <Stack direction="row" spacing={2} sx={{ pb: 0.5, typography: 'caption', color: 'text.secondary' }}><Box sx={{ flex: 1 }}>Work</Box><Box sx={{ width: 70, textAlign: 'right' }}>Bill says</Box><Box sx={{ width: 70, textAlign: 'right' }}>Seen done</Box><Box sx={{ width: 320 }}>Result</Box><Box sx={{ width: 210 }} /></Stack>
         {lines.map((l, n) => (
           <Stack key={n} direction="row" spacing={2} sx={{ py: 1, borderTop: 1, borderColor: 'divider', alignItems: 'center' }}>
             <Typography variant="body2" sx={{ flex: 1, fontWeight: TOKENS.weight.medium }}>{l.item ? workName(l.item) : 'Work was removed'}</Typography>
-            <Typography variant="body2" sx={{ width: 90, textAlign: 'right' }}>{l.claimed}%</Typography>
-            <Typography variant="body2" sx={{ width: 90, textAlign: 'right' }}>{l.state === 'unknown' ? '—' : `${l.seen}%`}</Typography>
-            <Box sx={{ width: 190 }}><Dot color={{ ok: S.success, more: S.danger, unknown: S.warning }[l.state]}>{{ ok: 'Matches', more: `${l.claimed - l.seen}% more than seen`, unknown: 'Never seen on a walk' }[l.state]}</Dot></Box>
-            <Stack direction="row" sx={{ width: 170, justifyContent: 'flex-end' }}>{l.item && <Button size="small" variant="outlined" onClick={() => prove(l.item!)}>Proof</Button>}</Stack>
+            <Typography variant="body2" sx={{ width: 70, textAlign: 'right' }}>{l.claimed}%</Typography>
+            <Typography variant="body2" sx={{ width: 70, textAlign: 'right' }}>{l.last ? `${l.seen}%` : '—'}</Typography>
+            <Box sx={{ width: 320 }}><LineResult p={p} l={l} /></Box>
+            <Stack direction="row" spacing={1} sx={{ width: 210, justifyContent: 'flex-end' }}><NextStep p={p} l={l} onAsk={() => setAsk([l])} />{l.item && <Button size="small" variant="outlined" onClick={() => prove(l.item!)}>Proof</Button>}</Stack>
           </Stack>
         ))}
       </Box>
       {wait.length > 0 && <Box sx={softBox}><Typography variant="body2" sx={{ mb: 1, fontWeight: TOKENS.weight.medium }}>AI marked this work. A person must say yes or no before a decision.</Typography><MarkCheck items={wait} /></Box>}
       <TextField size="small" label="Note" value={note} disabled={!canEdit} onChange={(e) => setNote(e.target.value)} onBlur={() => note.trim() !== (b.note ?? '') && docActions.put({ ...b, note: note.trim() || undefined })} />
       <Typography variant="body2" color="textSecondary">{b.decision === 'open' ? 'Not decided yet. ' : `${BILL_LABEL[b.decision]}: ${b.by}, ${fmtDay(b.decidedAt)}. `}A room in progress counts as half, so "Seen done" is a guide.</Typography>
+      {ask && <AskCheck p={p} lines={ask} bill={b} onClose={() => setAsk(null)} />}
     </Sheet>
   )
 }

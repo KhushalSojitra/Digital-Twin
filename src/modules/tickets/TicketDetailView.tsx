@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from 'react'
 import {
   alpha,
   Box,
@@ -91,6 +91,9 @@ const overlayButtonSx = {
   '&:hover': { bgcolor: 'rgba(8, 12, 20, 0.65)' },
 }
 
+/** Tickets raised in a site walk show the place in 360, before and after. Loaded only for those. */
+const TicketRound = lazy(() => import('../timemachine/TicketRound'))
+
 function SnapshotPanel({
   ticket,
   editing,
@@ -113,6 +116,7 @@ function SnapshotPanel({
   const [zoomed, setZoomed] = useState(false)
   const [marking, setMarking] = useState(false)
 
+  if (ticket.walk && !editing) return <Suspense fallback={null}><TicketRound ticket={ticket} /></Suspense>
   if (isCompleted(ticket)) return <ImprovementVerification ticket={ticket} />
 
   const current = frames[Math.min(selected, frames.length - 1)]

@@ -12,7 +12,7 @@
 import { useSyncExternalStore } from 'react'
 import { allLevels, currentVersion, floorsOf, getProjects, leafSections, PATH, type Project } from './projectData'
 import { HOTEL_FIRMS, HOTEL_ROUND, HOTEL_SEEN, HOTEL_TRADES, hotelDays, hotelLevels, hotelWalkDays, sampleDrawingId } from './sampleHotel'
-import { getWalkState, roomAt, walkPath } from './walkData'
+import { getWalkState, momentOf, roomAt, walkPath, type Moment } from './walkData'
 import { addSource, isShared, touched, type Rec } from './shared'
 
 /** One of the kinds below, or one a site added itself (`own-…`). */
@@ -59,8 +59,14 @@ export interface Sighting {
   walkId?: string
   i?: number
   yaw?: number
+  pitch?: number
   /** Small picture of what was seen (made when it was marked). */
   thumb?: string
+  /** The 360 picture of that moment and its place: kept with the mark, so it opens also after the walk is deleted (Khushal, 1 Jan). */
+  pano?: string
+  at?: Moment['at']
+  /** The closed ticket this mark was made from. */
+  ticketId?: string
   /** Suggested by the local vision model, not confirmed by a person: shown, never counted. */
   suggested?: boolean
 }
@@ -140,8 +146,11 @@ function villa(): WorkItem[] {
 
 /** A mark on the whole floor, looked at for one room: the walk shows every room it passed, so it opens there. */
 export function markIn(s: Sighting, room: string): Sighting {
-  if (s.room !== WHOLE || room === WHOLE || !s.walkId) return s
-  return { ...s, room, yaw: undefined, i: undefined, walkId: undefined, ...spotIn(s.walkId, room) }
+  if (s.room !== WHOLE || room === WHOLE) return s
+  const spot = s.walkId ? spotIn(s.walkId, room) : {}
+  if (spot.walkId) return { ...s, room, yaw: undefined, pitch: undefined, thumb: undefined, pano: undefined, at: undefined, ...spot }
+  // The walk did not pass this room, or is gone: what was kept with the mark is shown.
+  return s.pano ? { ...s, room } : { ...s, room, walkId: undefined, i: undefined }
 }
 
 /** Lakeview Hotel: every room of every floor, with the walks that saw it. */
@@ -156,7 +165,7 @@ function hotel(): WorkItem[] {
         const walkId = walked.has(date) ? `h-${levelId}-${date}` : undefined
         return { id: `${id}-${stage}${where.length > 1 || room !== WHOLE ? `-${k}` : ''}`, date, room, stage, by: 'Site reviewer', ...(walkId ? (room === WHOLE ? { walkId, i: 0 } : spotIn(walkId, room)) : {}) }
       }))
-      const sightings = [...see(d.before, 'none', [WHOLE]), ...see(d.begun, 'active', [WHOLE]), ...(rooms.length > 1 ? see(d.half, 'done', rooms.slice(0, Math.ceil(rooms.length / 2))) : []), ...see(d.done, 'done', [WHOLE])]
+      const sightings = [...see(d.before, 'none', [WHOLE]), ...see(d.begun, 'active', [WHOLE]), ...(rooms.length > 1 ? [...see(d.half, 'done', rooms.slice(0, Math.ceil(rooms.length / 2))), ...see(d.half, 'active', rooms.slice(Math.ceil(rooms.length / 2)))] : []), ...see(d.done, 'done', [WHOLE])]
       const it: WorkItem = { id: `p-hotel|${levelId}|${trade}`, projectId: 'p-hotel', levelId, trade, contractor: HOTEL_FIRMS[trade], plannedStart: d.plannedStart, plannedEnd: d.plannedEnd, rooms, sightings }
       // Two marks of the AI that wait for a person: the next rooms of a work in progress.
       const next = rooms[Math.ceil(rooms.length / 2)]
@@ -292,7 +301,7 @@ export const workActions = {
     const id = `${p.id}|${levelId}|${trade}`
     const old = state.items.find((i) => i.id === id) ?? blank(p, levelId, trade)
     const rooms = old.rooms.includes(s.room) || s.room === WHOLE || old.rooms.some((r) => r.startsWith(s.room + PATH)) ? old.rooms : [...old.rooms, s.room] // "Whole level" stays: one room seen done never makes the level done
-    const next = { ...old, rooms, sightings: [...old.sightings, { ...s, id: uid('s') }] }
+    const next = { ...old, rooms, sightings: [...old.sightings, { ...momentOf(s.walkId, s.i), ...s, id: uid('s') }] }
     emit({ ...state, items: [...state.items.filter((i) => i.id !== id), next] })
     return id
   },
@@ -360,12 +369,16 @@ export function finishedBetween(it: WorkItem): Between | null {
   return out
 }
 export const lastSeen = (it: WorkItem) => counted(it).at(-1)?.date
-/** How far the work is by what people saw. AI marks nobody confirmed never count here: this is what money is decided on. */
-export function personShare(it: WorkItem) {
-  const all = it.sightings.filter((s) => !s.suggested && !inReview(s)).sort((a, b) => a.date.localeCompare(b.date))
-  return it.rooms.length ? it.rooms.reduce((n, r) => n + SHARE[all.filter((s) => inRoom(s, r)).at(-1)?.stage ?? 'none'], 0) / it.rooms.length : 0
+/** What people saw, oldest first. AI marks nobody confirmed are never in it: this is what money is decided on. */
+export const personMarks = (it: WorkItem) => it.sightings.filter((s) => !s.suggested && !inReview(s)).sort((a, b) => a.date.localeCompare(b.date))
+/** The newest thing a person saw of each room. */
+export function personRooms(it: WorkItem) {
+  const all = personMarks(it)
+  return it.rooms.map((room) => ({ room, seen: all.filter((s) => inRoom(s, room)).at(-1) }))
 }
-const dayGap = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5)
+/** How far the work is by what people saw. */
+export const personShare = (it: WorkItem) => (it.rooms.length ? personRooms(it).reduce((n, r) => n + SHARE[r.seen?.stage ?? 'none'], 0) / it.rooms.length : 0)
+export const dayGap = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5)
 export type PaceKind = 'late' | 'over' | 'ahead' | 'ok' | 'none' | 'done' | 'slow'
 export const PACE_LABEL: Record<PaceKind, string> = { late: 'Not started, late', over: 'Running over', ahead: 'Ahead', ok: 'On plan', none: 'No dates', done: 'Finished', slow: 'Finished late' }
 /** Against the planned dates: should have begun, takes longer than planned, or began or finished early. */

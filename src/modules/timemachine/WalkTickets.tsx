@@ -13,7 +13,8 @@ import { ticketDialogPaperSx } from '../../theme/hud'
 import TicketCreateLayout from '../tickets/TicketCreateLayout'
 import TicketEditorDialog from '../tickets/TicketEditorDialog'
 import { drawingPlace } from './projectData'
-import { camYaw, getWalkState, isReal, perMetre, roomAt, walkPath, type PathPoint, type Walk, type WalkDrawing } from './walkData'
+import { momentOf, perMetre, roomAt, type PathPoint, type Walk, type WalkDrawing } from './walkData'
+import { SAME_SPOT_M, worldYaw, yawIn } from './walkTicketSpots'
 import TicketMarkerLayer from '../earth/TicketMarkerLayer'
 import { TicketMarkerActionsProvider } from '../tickets/TicketMarkerMenu'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
@@ -25,28 +26,11 @@ export function spotOf(walk: Walk, drawing: WalkDrawing, p: PathPoint, i: number
   const at = drawingPlace(drawing.id)
   const room = roomAt(p.x, p.y, drawing)?.name
   return {
-    ref: { walkId: walk.id, drawingId: drawing.id, i, yaw: m.dir.yaw, pitch: m.dir.pitch, x: p.x, y: p.y, date: walk.at.slice(0, 10), place: [at?.project.name, at?.level.name ?? drawing.name, room].filter(Boolean).join(' · ') },
+    ref: { walkId: walk.id, drawingId: drawing.id, i, yaw: m.dir.yaw, pitch: m.dir.pitch, x: p.x, y: p.y, date: walk.at.slice(0, 10), place: [at?.project.name, at?.level.name ?? drawing.name, room].filter(Boolean).join(' · '), pano: momentOf(walk.id, i)?.pano },
     shot: m.shot(),
   }
 }
 
-/** Direction of a ticket on the drawing itself: a local recording turns with the walker, so its raw angle means little elsewhere. */
-function worldYaw(r: WalkRef) {
-  const w = getWalkState().walks.find((x) => x.id === r.walkId)
-  return w ? camYaw(w, walkPath(w)[r.i], r.yaw) : r.yaw
-}
-export const yawIn = (walk: Walk, at: PathPoint, world: number) => (((isReal(walk) ? world - at.heading + 180 : world) + 540) % 360) - 180
-
-/** Where to stand and look in a walk to see the place of a ticket. */
-export function lookAt(t: Ticket, walk: Walk, path: PathPoint[]) {
-  if (!t.walk || !path.length) return null
-  const far = (q: PathPoint) => Math.hypot(q.x - t.walk!.x, q.y - t.walk!.y)
-  const i = t.walk.walkId === walk.id && path[t.walk.i] ? t.walk.i : path.reduce((b, q, n) => (far(q) < far(path[b]) ? n : b), 0)
-  return { i, yaw: yawIn(walk, path[i], worldYaw(t.walk)), pitch: t.walk.pitch }
-}
-
-/** Tickets are shown in the picture from the spot where they were raised, up to this far away. Further off, the direction would be wrong. */
-const SAME_SPOT_M = 1
 /** The same marks as in Live View: tickets of any date at this spot, in the direction they were raised. */
 export function TicketMarks({ walk, at, tickets: t }: { walk: Walk; at: PathPoint; tickets: ReturnType<typeof useWalkTickets> }) {
   const { tickets } = useTickets()
@@ -78,7 +62,7 @@ export function useWalkTickets() {
   const shown = tickets.find((t) => t.id === open) ?? null
   const after = () => {
     const spot = pin?.now?.()
-    if (picked && spot?.shot) attachSnapshot(picked.id, 'after', { src: spot.shot, at: new Date().toISOString(), by: me, yaw: spot.ref.yaw, pitch: spot.ref.pitch })
+    if (picked && spot?.shot) attachSnapshot(picked.id, 'after', { src: spot.shot, at: new Date().toISOString(), by: me, yaw: spot.ref.yaw, pitch: spot.ref.pitch, walk: spot.ref })
     setPin(null)
   }
   return {
@@ -142,7 +126,7 @@ function CreateForm({ spot, me, onClose, onCreated }: { spot: Spot; me: string; 
         zone: spot.ref.place.split(' · ').at(-1)!,
         platform: 'default', platformName: TICKETING_SYSTEM,
         snapshotConfig: { ...DEFAULT_SNAPSHOT_CONFIG },
-        creationSnapshot: spot.shot ? { src: spot.shot, at: new Date().toISOString(), by: me, yaw: spot.ref.yaw, pitch: spot.ref.pitch } : undefined,
+        creationSnapshot: spot.shot ? { src: spot.shot, at: new Date().toISOString(), by: me, yaw: spot.ref.yaw, pitch: spot.ref.pitch, walk: spot.ref } : undefined,
       }))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ticket could not be saved.')

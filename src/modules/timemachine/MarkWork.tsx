@@ -32,7 +32,7 @@ export function MarkWork({ drawingId, walkId, date, i, yaw, pitch, room, src, re
   useEffect(() => { if (trigger) start() }, [trigger]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = () => {
     if (!place) return
-    const id = workActions.mark(place.project, place.floor.id, trade, { date, room: at, stage, by: me.name, walkId, i, yaw, thumb })
+    const id = workActions.mark(place.project, place.floor.id, trade, { date, room: at, stage, by: me.name, walkId, i, yaw, pitch, thumb })
     if (!workSaved()) { setFull(true); return }
     setOpen(false)
     if (!review) openItem(id)

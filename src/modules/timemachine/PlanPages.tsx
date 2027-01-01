@@ -34,7 +34,7 @@ export function Contact({ username, text }: { username: string; text: string }) 
     </Stack>
   )
 }
-export const missedText = (p: Project, d: DueWalk) => `The walk "${d.plan.name}" at ${p.name} on ${fmtDay(d.date)} was missed${d.missed.length < d.total ? ` on ${d.missed.length} of ${d.total} floors` : ''}. When can you walk it?`
+export const missedText = (p: Project, d: DueWalk) => d.plan.check ? `Please walk at ${p.name}: ${d.plan.check.why}. ${d.plan.name}, it was due on ${fmtDay(d.date)}. When can you do it?` : `The walk "${d.plan.name}" at ${p.name} on ${fmtDay(d.date)} was missed${d.missed.length < d.total ? ` on ${d.missed.length} of ${d.total} floors` : ''}. When can you walk it?`
 
 /** Setup: who walks what, and when. */
 export function WalkPlanSetup({ p }: { p: Project }) {
@@ -45,7 +45,7 @@ export function WalkPlanSetup({ p }: { p: Project }) {
   const cols: Col<WalkPlan>[] = [
     { id: 'name', label: 'Walk', width: 200, value: (x) => x.name, render: (x) => <Typography variant="body2" noWrap sx={{ fontWeight: TOKENS.weight.medium }}>{x.name}</Typography> },
     { id: 'who', label: 'Person', width: 180, value: (x) => person(x.who)?.displayName ?? 'Nobody chosen' },
-    { id: 'days', label: 'Days', width: 220, value: (x) => (x.days.length === 7 ? 'Every day' : x.days.map((d) => DAYS[d]).join(', ')) },
+    { id: 'days', label: 'Days', width: 220, value: (x) => (x.check ? `Once, by ${fmtDay(x.until)}` : x.days.length === 7 ? 'Every day' : x.days.map((d) => DAYS[d]).join(', ')) },
     { id: 'floors', label: 'Floors and sections', width: 280, value: (x) => (x.levels.length ? planLevels(p, x).map(({ l }) => l.name).join(', ') : 'All with a drawing') },
     { id: 'from', label: 'From', type: 'date', width: 120, value: (x) => x.from, text: (x) => fmtDay(x.from), hidden: true },
     { id: 'until', label: 'Until', type: 'date', width: 120, value: (x) => x.until ?? '', text: (x) => (x.until ? fmtDay(x.until) : ''), hidden: !plans.some((x) => x.until) },
@@ -64,15 +64,15 @@ const autoName = (d: WalkPlan) => (d.days.length === 7 ? 'Daily walk' : `${d.day
 function PlanSheet({ p, first, onClose }: { p: Project; first: WalkPlan; onClose: () => void }) {
   const [d, set] = useState(first)
   const old = !!useDocs().find((x) => x.id === first.id)
-  const ok = d.days.length && (!d.until || d.until >= d.from)
+  const ok = (d.check || d.days.length) && (!d.until || d.until >= d.from)
   return (
     <Sheet open title={old ? first.name : 'Plan a walk'} sub={p.name} onClose={onClose} actions={<>
       {old && <Button color="error" startIcon={<DeleteOutlineRoundedIcon />} onClick={async () => { onClose(); if (await askConfirm(`Delete ${d.name}?`, 'The walks already made stay.', 'Delete')) docActions.remove(d.id) }} sx={{ mr: 'auto' }}>Delete</Button>}
-      <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ok} onClick={() => { docActions.put({ ...d, name: !first.name || first.name === autoName(first) ? autoName(d) : first.name }); onClose() }}>Save</Button></>}>
+      <Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={!ok} onClick={() => { docActions.put({ ...d, name: !first.check && (!first.name || first.name === autoName(first)) ? autoName(d) : first.name }); onClose() }}>Save</Button></>}>
       <PersonField label="Who walks" value={d.who} onChange={(who) => set({ ...d, who })} />
       <FloorsField p={p} label="Floors and sections" empty="All with a drawing" value={d.levels} onChange={(levels) => set({ ...d, levels })} />
-      <DayPicker value={d.days} onChange={(days) => set({ ...d, days })} />
-      {old && <TextField size="small" type="date" label="Until" value={d.until ?? ''} onChange={(e) => set({ ...d, until: e.target.value || undefined })} slotProps={{ inputLabel: { shrink: true } }} />}
+      {d.check ? <Typography variant="body2">{d.check.why}</Typography> : <DayPicker value={d.days} onChange={(days) => set({ ...d, days })} />}
+      {old && <TextField size="small" type="date" label="Until" value={d.until ?? ''} onChange={(e) => set({ ...d, until: e.target.value || (d.check ? d.until : undefined) })} slotProps={{ inputLabel: { shrink: true } }} />}
       <Typography variant="caption" color="textSecondary">No reminder is sent yet. A missed walk shows under Today.</Typography>
     </Sheet>
   )

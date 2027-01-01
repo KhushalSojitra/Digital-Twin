@@ -8,11 +8,11 @@ import { allLevels, allPlaces, currentVersion, type Project } from './projectDat
 import { HOTEL_FIRMS, HOTEL_ROUND, hotelChecks } from './sampleHotel'
 import { addSource, isShared, touched, type Rec } from './shared'
 import type { Walk } from './walkData'
-import { itemStage, personShare, settingsOf, type TradeId, type WorkItem } from './workData'
+import { itemStage, settingsOf, type TradeId, type WorkItem } from './workData'
 
 interface Base { id: string; siteId: string }
 /** Who walks which floors on which days. Optional: anyone may walk any time without one. */
-export interface WalkPlan extends Base { kind: 'plan'; name: string; /** Empty = every floor with a drawing. */ levels: string[]; /** Username. */ who: string; /** 0 = Sunday. */ days: number[]; from: string; until?: string }
+export interface WalkPlan extends Base { kind: 'plan'; name: string; /** Empty = every floor with a drawing. */ levels: string[]; /** Username. */ who: string; /** 0 = Sunday. */ days: number[]; from: string; until?: string; /** A check somebody asked for: walk these floors once, by `until`. */ check?: { billId?: string; items: string[]; /** When it was asked, local YYYY-MM-DDTHH:mm. */ at: string; why: string } }
 /** Things to tick before (or after) a kind of work on a floor. */
 export interface Checklist extends Base { kind: 'list'; name: string; trade: TradeId; when: 'before' | 'after'; items: { id: string; text: string }[] }
 export type Answer = 'yes' | 'no' | 'na'
@@ -20,7 +20,7 @@ export interface Check extends Base { kind: 'check'; listId: string; levelId: st
 export interface Contractor extends Base { kind: 'contractor'; name: string; person: string; phone: string; email: string }
 export type BillState = 'open' | 'pay' | 'hold' | 'reject'
 export const BILL_LABEL: Record<BillState, string> = { open: 'Not decided', pay: 'OK to pay', hold: 'On hold', reject: 'Refused' }
-export interface Bill extends Base { kind: 'bill'; contractor: string; no: string; date: string; amount: string; /** Share of each work the bill says is done. */ lines: { itemId: string; claimed: number }[]; decision: BillState; note?: string; by?: string; decidedAt?: string }
+export interface Bill extends Base { kind: 'bill'; contractor: string; no: string; date: string; amount: string; /** Share of each work the bill says is done. */ lines: { itemId: string; claimed: number }[]; decision: BillState; note?: string; by?: string; decidedAt?: string; /** What had been seen when it was decided. */ basis?: { itemId: string; seen: number; state: string; last?: string }[] }
 export const REPORT_PARTS = ['Work done today', 'Progress and plan', 'Problems and delays', 'Tickets', 'Photos', 'Walks done and missed', 'Checklists'] as const
 export interface ReportSetup extends Base { kind: 'report'; on: boolean; parts: string[]; time: string; days: number[]; to: string[]; emails: string; format: 'pdf' | 'xlsx'; photos: number; note: string }
 export const PAPER_GROUPS = ['Warranty', 'Manual', 'Test certificate', 'Approval', 'Other'] as const
@@ -53,6 +53,10 @@ function hotelDocs(): Doc[] {
     { kind: 'plan', id: 'hotel-plan', siteId, name: 'Weekly round', levels: [], who: 'michael', days: [2], from: HOTEL_ROUND },
     bill('hotel-bill-1', 'BL-0412', 'electrical', [7, 8, 9, 10], '2026-12-24'),
     bill('hotel-bill-2', 'MT-2207', 'tiling', [3, 4, 5], '2026-12-23'),
+    // One of each kind of answer: matches, a newer walk to check, one to review, a walk too old, already approved.
+    bill('hotel-bill-4', 'MT-2231', 'tiling', [6, 7, 8], '2027-01-01'),
+    bill('hotel-bill-5', 'PP-0315', 'plumbing', [10, 11, 12], '2027-01-01'),
+    bill('hotel-bill-6', 'AB-0121', 'structure', [11, 12], '2026-12-28'),
     bill('hotel-bill-3', 'AB-0098', 'structure', [9, 10, 11], '2026-12-10', { decision: 'pay', by: 'Site reviewer', decidedAt: '2026-12-14' }),
   ]
 }
@@ -112,15 +116,23 @@ export const docActions = {
 /* ---------------------------------------------------------------- planned walks */
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export function day(d: Date) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
-export interface DueWalk { plan: WalkPlan; date: string; /** Floors nobody walked that day. */ missed: { id: string; name: string }[]; total: number; state: 'done' | 'missed' | 'today' }
+export interface DueWalk { plan: WalkPlan; date: string; /** Floors nobody walked that day. */ missed: { id: string; name: string }[]; total: number; state: 'done' | 'missed' | 'today' | 'asked' }
 export const planLevels = (p: Project, plan: WalkPlan) => allPlaces(p).filter(({ l }) => (plan.levels.length ? plan.levels.includes(l.id) : !!currentVersion(l)))
 /** Every planned walk of the last days, and whether somebody (anybody) walked the floor on that day. */
 export function dueWalks(p: Project, docs: Doc[], walks: Walk[], back = 14): DueWalk[] {
   const now = day(new Date())
   const level = new Map(allPlaces(p).flatMap(({ l }) => l.versions.map((v) => [v.drawingId, l.id] as const)))
   const walked = new Set(walks.flatMap((w) => { const l = level.get(w.drawingId); return l ? [`${l}|${w.at.slice(0, 10)}`] : [] }))
+  // A floor counts as walked for a check when the floor or any of its sections was walked after it was asked.
+  const floorOf = new Map(allPlaces(p).flatMap(({ l, floor }) => l.versions.map((v) => [v.drawingId, floor.id] as const)))
   return docsOf(docs, p.id, 'plan').flatMap((plan) => {
     const levels = planLevels(p, plan)
+    if (plan.check) {
+      const date = plan.until ?? plan.from, at = plan.check.at, all = allPlaces(p).filter(({ l }) => plan.levels.includes(l.id))
+      const missed = all.filter(({ l }) => !walks.some((w) => w.at >= at && floorOf.get(w.drawingId) === l.id)).map(({ b, l }) => ({ id: l.id, name: p.buildings.length > 1 ? `${b.name} · ${l.name}` : l.name }))
+      const state: DueWalk['state'] = !missed.length ? 'done' : date < now ? 'missed' : date === now ? 'today' : 'asked'
+      return date < day(new Date(Date.now() - back * 864e5)) ? [] : [{ plan, date, missed, total: all.length, state }]
+    }
     return Array.from({ length: back + 1 }, (_, n) => new Date(Date.now() - n * 864e5)).flatMap((d): DueWalk[] => {
       const date = day(d)
       if (!plan.days.includes(d.getDay()) || date < plan.from || (plan.until && date > plan.until) || !levels.length) return []
@@ -165,14 +177,3 @@ export function contractorsOf(p: Project, docs: Doc[], items: WorkItem[]) {
 }
 /** AI marks on a work that no person has said yes or no to. Nothing about money is decided before that. */
 export const unchecked = (it: WorkItem) => (settingsOf(it.projectId).mode === 'people' ? [] : it.sightings.filter((s) => s.suggested))
-
-/* ---------------------------------------------------------------- bills */
-export interface BillLine { item?: WorkItem; claimed: number; seen: number; state: 'ok' | 'more' | 'unknown' }
-/** Each line of a bill beside what people saw on the walks. AI marks nobody confirmed are left out. */
-export function billLines(b: Bill, items: WorkItem[]): BillLine[] {
-  return b.lines.map((l) => {
-    const item = items.find((i) => i.id === l.itemId)
-    const seen = item ? Math.round(personShare(item) * 100) : 0
-    return { item, claimed: l.claimed, seen, state: !item || !item.sightings.some((s) => !s.suggested) ? 'unknown' : l.claimed > seen ? 'more' : 'ok' }
-  })
-}

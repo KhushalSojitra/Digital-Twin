@@ -3,9 +3,9 @@ import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { TOKENS } from '../../theme/graphite'
-import { EvidencePane, useSpot } from './Evidence'
+import { EvidencePane } from './Evidence'
 import { Sheet, useMe } from './pageParts'
-import { sightingPicture } from './proofFile'
+import { behind, sightingPicture } from './evidencePics'
 import { unchecked } from './siteData'
 import { IconBtn } from './tmWizard'
 import { fmtAt } from './walkData'
@@ -35,13 +35,13 @@ export function MarkCheck({ items, max = 50 }: { items: WorkItem[]; max?: number
   )
 }
 function Row({ it, s, canEdit, onOpen, onYes, onNo }: { it: WorkItem; s: Sighting; canEdit: boolean; onOpen: () => void; onYes: () => void; onNo: () => void }) {
-  const spot = useSpot(s)
+  const { walk } = behind(it, s)
   return (
     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
       <Tooltip title="Open the picture and its walk"><Box component="button" aria-label={`Look at: ${asks(it, s)}`} onClick={onOpen} sx={{ all: 'unset', cursor: 'zoom-in', borderRadius: `${TOKENS.radius.sm}px`, '&:hover, &:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}><Box component="img" src={sightingPicture(it, s)} alt="" sx={{ width: 88, height: 55, objectFit: 'cover', borderRadius: `${TOKENS.radius.sm}px`, display: 'block' }} /></Box></Tooltip>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="body2">{asks(it, s)}</Typography>
-        <Typography variant="caption" color="textSecondary">{spot ? `Walk of ${fmtAt(spot.walk.at)}` : fmtDay(s.date)}{s.note ? ` · ${s.note}` : ''}</Typography>
+        <Typography variant="caption" color="textSecondary">{walk ? `Walk of ${fmtAt(walk.at)}` : fmtDay(s.date)}{s.note ? ` · ${s.note}` : ''}</Typography>
       </Box>
       <Button size="small" onClick={onOpen}>Look</Button>
       <IconBtn label="Yes, count it" disabled={!canEdit} onClick={onYes}><CheckRoundedIcon /></IconBtn>

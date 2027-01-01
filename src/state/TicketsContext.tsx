@@ -174,6 +174,7 @@ function snapshotFromDatabase(value: unknown): Snapshot | undefined {
     ...(earthViewFromDatabase(snapshot.earthView) ? { earthView: earthViewFromDatabase(snapshot.earthView) } : {}),
     ...(typeof snapshot.original === 'string' ? { original: snapshot.original } : {}),
     ...(Array.isArray(snapshot.markup) ? { markup: snapshot.markup } : {}),
+    ...(walkFromDatabase(snapshot.walk) ? { walk: walkFromDatabase(snapshot.walk) } : {}),
   }
 }
 
@@ -277,6 +278,7 @@ function walkFromDatabase(value: unknown): WalkRef | undefined {
   return {
     walkId: w.walkId, drawingId: w.drawingId, i: numberValue(w.i, 0), yaw: numberValue(w.yaw, 0), pitch: numberValue(w.pitch, 0),
     x: numberValue(w.x, 0), y: numberValue(w.y, 0), date: stringValue(w.date, ''), place: stringValue(w.place, 'Site walk'),
+    ...(typeof w.pano === 'string' ? { pano: w.pano } : {}),
   }
 }
 

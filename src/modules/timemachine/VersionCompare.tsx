@@ -15,7 +15,8 @@ import { WalkMap } from './WalkMap'
 import { PathChevrons } from './walkTools'
 import { useLocalPicture, walkFiles } from './localUi'
 import { drawingPlace } from './projectData'
-import { lookAt, spotOf, TicketMarks, useTicketPins, useWalkTickets } from './WalkTickets'
+import { spotOf, TicketMarks, useTicketPins, useWalkTickets } from './WalkTickets'
+import { lookAt } from './walkTicketSpots'
 import { atSecond, camYaw, dateLook, fmtAt, isReal, matchAt, perMetre, pictureAt, useWalks, walkPath, type PathPoint, type Walk } from './walkData'
 
 type XY = { x: number; y: number }

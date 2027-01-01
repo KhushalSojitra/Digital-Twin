@@ -1,8 +1,8 @@
 import FilterAltRoundedIcon from '@mui/icons-material/FilterAltRounded'
 import { ReportDialog, reportMenuZ } from '../tickets/report/ReportDialog'
 import { Tool } from './DataTable'
-import { useEffect, useMemo, useState } from 'react'
-import { Box, Button, Chip, Dialog, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
+import { useMemo, useState } from 'react'
+import { Box, Button, Dialog, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
@@ -13,13 +13,13 @@ import { TOKENS } from '../../theme/graphite'
 import InfoTip from '../tickets/InfoTip'
 import { usePreference } from '../../state/PreferencesContext'
 import { IconBtn } from './tmWizard'
-import { TmCard, TmViewer } from './tmUi'
+import { RoundPicture } from './RoundPicture'
+import { TmCard } from './tmUi'
 import { allPlaces, type Project } from './projectData'
 import { pictureAt, roomAt, useWalks, walkPath, type Walk, type WalkDrawing } from './walkData'
-import { useLocalPicture } from './localUi'
-import { useSmallPicture } from './walkPictures'
+import { usePano, useSmallPicture, walkPicturePath } from './walkPictures'
 import { goTo, openItem } from './workNav'
-import { sightingPicture } from './proofFile'
+import { sightingPicture } from './evidencePics'
 import { SightingView } from './Evidence'
 import { counted, fmtDay, STAGE_LABEL, today, tradeLabel, tradesOf, type TradeId, type WorkItem } from './workData'
 
@@ -34,12 +34,8 @@ interface Photo {
   room?: string
   what: string
   trade?: TradeId
-  /** A 360 picture (opens in the 360 viewer). */
-  round?: boolean
   /** Picture of a real walk, in the shared files. */
   file?: { walkId: string; name: string }
-  /** A drawn stand-in, not a photo. */
-  sample?: boolean
   walk?: { id: string; i: number }
   itemId?: string
   /** The mark behind a work picture. */
@@ -53,7 +49,7 @@ function walkPhotos(w: Walk, d: WalkDrawing | undefined, levelId: string, level:
   if (w.local) return []
   const path = walkPath(w)
   if (!path.length) return []
-  const base = { date: w.at.slice(0, 10), levelId, level, round: true }
+  const base = { date: w.at.slice(0, 10), levelId, level }
   const clock = (t: number) => { const x = new Date(`${w.at}Z`); x.setUTCSeconds(x.getUTCSeconds() + t); return x.toISOString().slice(11, 16) }
   const at = (i: number, id: string, what: string): Photo => ({ ...base, id, what, ...(w.real && w.frames?.[i] ? { src: `${w.id}/${w.frames[i]}`, file: { walkId: w.id, name: w.frames[i]! } } : { src: pictureAt(path[i].x, path[i].y, w) }), time: clock(path[i].t), room: roomAt(path[i].x, path[i].y, d)?.name, walk: { id: w.id, i } })
   // One view per room, from the middle of the walker's time in it.
@@ -69,7 +65,7 @@ function workPhotos(it: WorkItem, level: string): Photo[] {
   for (const s of counted(it)) {
     // Same day, stage and note without its own picture: one sample, not one per room.
     const key = s.thumb ? s.id : `${it.id}|${s.date}|${s.stage}|${s.note ?? ''}`
-    if (!out.has(key)) out.set(key, { id: key, date: s.date, src: sightingPicture(it, s), levelId: it.levelId, level, room: s.thumb ? s.room : undefined, what: `${tradeLabel(it.trade)}: ${STAGE_LABEL[s.stage].toLowerCase()}`, trade: it.trade, sample: !s.thumb, itemId: it.id, markId: s.id })
+    if (!out.has(key)) out.set(key, { id: key, date: s.date, src: sightingPicture(it, s), levelId: it.levelId, level, room: s.thumb ? s.room : undefined, what: `${tradeLabel(it.trade)}: ${STAGE_LABEL[s.stage].toLowerCase()}`, trade: it.trade, itemId: it.id, markId: s.id })
   }
   return [...out.values()]
 }
@@ -79,18 +75,19 @@ function Shot({ x, sx }: { x: Photo; sx: object }) {
   const small = useSmallPicture(x.file?.walkId, x.file?.name)
   return x.file && !small ? <Box sx={{ ...sx, bgcolor: 'action.hover' }} /> : <Box component="img" loading="lazy" src={small ?? x.src} alt="" sx={sx} />
 }
-function Round({ x, ...rest }: { x: Photo } & Omit<Parameters<typeof TmViewer>[0], 'src'>) {
-  const real = useLocalPicture([], 0, x.file?.name, x.file?.walkId)
-  return <TmViewer src={real ?? x.src} {...rest} />
+/** A view of a walk: a real picture opens looking the way the camera faced. */
+function Round({ x }: { x: Photo }) {
+  const src = usePano(x.file ? walkPicturePath(x.file.walkId, x.file.name) : x.src)
+  return <RoundPicture src={src} yaw={x.file ? 180 : 0} pitch={0} height="68vh" info={x.what} label={`${x.what}, ${x.level}`} />
 }
 
 const PERIODS = [['latest', 'Latest of every room'], ['14', 'Last 2 weeks'], ['30', 'Last month'], ['91', 'Last 3 months'], ['182', 'Last 6 months'], ['365', 'Last year'], ['all', 'All time'], ['own', 'Choose dates']] as const
 const daysAgo = (n: number) => new Date(new Date(`${today()}T12:00Z`).getTime() - n * 864e5).toISOString().slice(0, 10)
 /** Same seed, same order: the picks stay put until someone asks for others. */
 const hash = (t: string, seed: number) => { let h = 2166136261 ^ seed; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; return Math.imul(h, 1540483477) >>> 0 }
-/** A few pictures from different days and places. Real pictures come before drawn samples. */
+/** A few pictures from different days and places. */
 function mix(all: Photo[], n: number, seed: number) {
-  const pool = [...all].sort((a, b) => Number(!!a.sample) - Number(!!b.sample) || hash(a.id, seed) - hash(b.id, seed))
+  const pool = [...all].sort((a, b) => hash(a.id, seed) - hash(b.id, seed))
   const out: Photo[] = []
   for (const sameOk of [false, true]) for (const x of pool) {
     if (out.length >= n) break
@@ -101,10 +98,10 @@ function mix(all: Photo[], n: number, seed: number) {
 /** The newest picture of every room, floor by floor. A floor nobody walked shows its newest work picture. */
 function latestOfRooms(all: Photo[]) {
   const out = new Map<string, Photo>(), last = new Map<string, Photo>()
-  for (const x of all) if (x.round && !last.has(x.levelId)) last.set(x.levelId, x)
+  for (const x of all) if (x.walk && !last.has(x.levelId)) last.set(x.levelId, x)
   for (const x of all) {
     const l = last.get(x.levelId)
-    if (l ? !x.round || x.what !== 'Walk view' || (!x.room && x.walk!.id !== l.walk!.id) : false) continue
+    if (l ? !x.walk || x.what !== 'Walk view' || (!x.room && x.walk!.id !== l.walk!.id) : false) continue
     const key = l ? `${x.levelId}|${x.room ?? x.id}` : x.levelId
     if (!out.has(key)) out.set(key, l && x.walk!.id !== l.walk!.id ? { ...x, old: true } : x)
   }
@@ -151,7 +148,7 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
   const groups = [...new Set(list.map(headOf))]
   const never = latest && !trade && !level ? levels.filter((q) => !q.section && !place.some((x) => levels.find((y) => y.l.id === x.levelId)?.floor === q.floor)) : []
   return (
-    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Seen on site</Typography><InfoTip label="About: seen on site">Latest of every room: the newest picture of each room. Quick look: 8 pictures from different days and rooms. All photos: every one, by date. "Sample" marks a drawn stand-in used in this demo.</InfoTip></Stack>}>
+    <TmCard title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h6">Seen on site</Typography><InfoTip label="About: seen on site">Latest of every room: the newest picture of each room. Quick look: 8 pictures from different days and rooms. All photos: every one, by date. Every picture opens in 360: drag it to look around, or press Normal for an ordinary picture.</InfoTip></Stack>}>
       <Stack direction="row" spacing={0.75} useFlexGap role="toolbar" aria-label="Photos" sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Tool title="Filter" n={chosen} active={chosen > 0} onClick={() => setFilter(true)}><FilterAltRoundedIcon fontSize="small" /></Tool>
         <Typography variant="body2" color="textSecondary" sx={{ pl: 0.75 }}>{[period === 'own' ? `${fmtDay(own.from)} to ${fmtDay(own.to)}` : PERIODS.find(([k]) => k === period)![1], at0?.name, trade && tradeLabel(trade), latest ? `${hits.length} place${hits.length === 1 ? '' : 's'}` : `${hits.length} photo${hits.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</Typography>
@@ -184,7 +181,6 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
               <Box key={x.id} component="button" onClick={() => setOpen(x.id)} aria-label={`${x.what}, ${[x.room, x.level, fmtDay(x.date)].filter(Boolean).join(', ')}`} sx={{ all: 'unset', cursor: 'pointer', minWidth: 0, borderRadius: `${TOKENS.radius.lg}px`, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
                 <Box sx={{ position: 'relative' }}>
                   <Shot x={x} sx={{ width: '100%', aspectRatio: '8 / 5', objectFit: 'cover', borderRadius: `${TOKENS.radius.lg}px`, display: 'block' }} />
-                  {x.sample && <Chip size="small" label="Sample" sx={{ position: 'absolute', top: 6, left: 6, height: 20, bgcolor: TOKENS.overlay.bg, color: TOKENS.overlay.text }} />}
                 </Box>
                 <Typography variant="body2" noWrap sx={{ mt: 0.5, fontWeight: TOKENS.weight.medium }}>{[x.room, x.level].filter(Boolean).join(' · ')}</Typography>
                 <Typography variant="caption" color="textSecondary" noWrap sx={{ display: 'block' }}>{fmtDay(x.date)} · {x.old ? 'not in the last walk' : x.what}</Typography>
@@ -201,9 +197,6 @@ export function SitePhotos({ p, items }: { p: Project; items: WorkItem[] }) {
 }
 
 function PhotoDialog({ items, x, onClose, onStep, first, last }: { items: WorkItem[]; x?: Photo; onClose: () => void; onStep: (d: number) => void; first: boolean; last: boolean }) {
-  const [view, setView] = useState({ yaw: x?.file ? 180 : 0, pitch: 0, fov: 90 })
-  const real = !!x?.file
-  useEffect(() => setView((v) => ({ ...v, yaw: real ? 180 : 0 })), [real]) // a real picture opens looking the way the camera faced
   const it = x?.itemId ? items.find((i) => i.id === x.itemId) : undefined, mark = it?.sightings.find((q) => q.id === x!.markId)
   return (
     <Dialog open={!!x} onClose={onClose} maxWidth="lg" fullWidth onKeyDown={(e) => { if (e.key === 'ArrowRight' && !last) onStep(1); if (e.key === 'ArrowLeft' && !first) onStep(-1) }}>
@@ -212,7 +205,7 @@ function PhotoDialog({ items, x, onClose, onStep, first, last }: { items: WorkIt
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 2, py: 1.25 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="h6" noWrap>{[x.room, x.level].filter(Boolean).join(' · ')}</Typography>
-              <Typography variant="caption" color="textSecondary">{[fmtDay(x.date), x.time, x.what, x.sample && 'sample picture'].filter(Boolean).join(' · ')}</Typography>
+              <Typography variant="caption" color="textSecondary">{[fmtDay(x.date), x.time, x.what].filter(Boolean).join(' · ')}</Typography>
             </Box>
             {x.walk && <Button startIcon={<DirectionsWalkRoundedIcon />} onClick={() => goTo({ tab: 'walkthrough', walk: x.walk })}>Open in the walk</Button>}
             {x.itemId && <Button startIcon={<TimelineRoundedIcon />} onClick={() => { onClose(); openItem(x.itemId!) }}>Timeline of this work</Button>}
@@ -221,8 +214,7 @@ function PhotoDialog({ items, x, onClose, onStep, first, last }: { items: WorkIt
             <IconBtn close label="Close" onClick={onClose}><CloseRoundedIcon /></IconBtn>
           </Stack>
           <Box sx={{ px: 2, pb: 2 }}>
-            {it && mark ? <SightingView key={mark.id} it={it} s={mark} height="68vh" /> : x.round ? <Round key={x.id} x={x} view={view} onViewChange={setView} height="68vh" snapshot={false} info={x.what} />
-              : <Box component="img" src={x.src} alt={`${x.what}, ${x.level}`} sx={{ width: '100%', height: '68vh', objectFit: 'contain', display: 'block', bgcolor: 'action.hover', borderRadius: `${TOKENS.radius.md}px` }} />}
+            {it && mark ? <SightingView key={mark.id} it={it} s={mark} height="68vh" /> : <Round key={x.id} x={x} />}
           </Box>
         </>
       )}

@@ -7,6 +7,8 @@ import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined'
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
+import { checkWork } from './billCheck'
+import { AskCheck, LineResult, NextStep, useCheckWith } from './ClaimCheck'
 import { MarkCheck } from './MarkCheck'
 import { EvidencePane, STAGE_COLOR } from './Evidence'
 import { useStale } from './settings'
@@ -298,11 +300,27 @@ export function ProofScreen({ p }: { p: Project }) {
     what="Proofs" info={<InfoTip label="About: proof">One page with what the walks show, room by room, with dated pictures. Make one with Share proof in a walk, or Make proof on a work.</InfoTip>} empty="No proof made on this site yet." />
 }
 
+/** When the record cannot say yet whether the work is done: why, and the next step. */
+function ProofCheck({ p, it, date, says }: { p: Project; it: WorkItem; date: string; says: 'done' | 'notdone' }) {
+  const c = useCheckWith(p), l = checkWork(it, 100, date, c)
+  const [ask, setAsk] = useState(false)
+  // Somebody says it is not done and the walks agree: nothing to check.
+  if (l.state === 'ok' || (l.state === 'more' && says === 'notdone')) return null
+  return (
+    <Stack direction="row" spacing={2} sx={{ alignItems: 'center', px: 2, py: 1.25, borderRadius: `${TOKENS.radius.lg}px`, bgcolor: 'background.paper', boxShadow: (t) => cardShadow(t.palette.mode) }}>
+      <Box sx={{ flex: 1 }}><LineResult p={p} l={l} /></Box>
+      <NextStep p={p} l={l} onAsk={() => setAsk(true)} />
+      {ask && <AskCheck p={p} lines={[l]} onClose={() => setAsk(false)} />}
+    </Stack>
+  )
+}
+
 function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
   const { open: bill } = useNav()
   const { canEdit } = useMe()
   const wait = unchecked(it).length > 0
   const pl = itemPlace(it)
+  const project = useProjects().find((x) => x.id === it.projectId), { tickets } = useTickets()
   const [code, setCode] = useState('')
   const [copied, setCopied] = useState(false)
   useEffect(() => { let on = true; void fingerprint(it, c).then((x) => on && setCode(x)); return () => { on = false } }, [it, c])
@@ -319,9 +337,10 @@ function ProofPage({ c, it }: { c: Claim; it: WorkItem }) {
         </Box>
         <IconBtn label={copied ? 'Link copied' : 'Copy link (people with access can open it)'} active={copied} onClick={copy}><LinkRoundedIcon /></IconBtn>
         <IconBtn label="Delete this proof (the pictures stay)" onClick={async () => { if (await askConfirm('Delete this proof?', 'The pictures and the work record stay. Only this page and its decision are removed.', 'Delete')) { workActions.removeClaim(c.id); goTo({ tab: 'proof', project: it.projectId }) } }}><DeleteOutlineRoundedIcon /></IconBtn>
-        <Button variant="contained" startIcon={<DownloadRoundedIcon />} onClick={() => void saveProof(it, c)}>Save as file</Button>
+        <Button variant="contained" startIcon={<DownloadRoundedIcon />} onClick={() => void saveProof(it, c, tickets)}>Save as file</Button>
       </Stack>
       <Finding it={it} />
+      {project && <ProofCheck p={project} it={it} date={c.date} says={c.says} />}
       <TmCard title="The work beside its drawing"><EvidencePane it={it} height="max(380px, calc(100vh - 420px))" /></TmCard>
       <TmCard title="What this record cannot show">
         <Typography variant="body2">{gap ? `The longest time without a walk was ${gap.days} days, ${fmtDay(gap.from)} to ${fmtDay(gap.to)}. ` : ''}{all.length ? `Work after ${fmtDay(all.at(-1)!.date)} is not in the record. ` : ''}Pictures show that work was there, not that it was done well.</Typography>

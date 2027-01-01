@@ -120,6 +120,8 @@ export interface Snapshot {
   view?: PinView
   /** Earth tickets: the map camera the frame shows. */
   earthView?: EarthView
+  /** Frames taken in a site walk: the exact view, so its 360 can be opened. */
+  walk?: WalkRef
   /** Unmarked frame, kept once markup has been applied so the markup stays editable. */
   original?: string
   /** Markup shapes drawn over `original`. */
@@ -159,6 +161,8 @@ export interface WalkRef {
   date: string
   /** "Villa A · Ground floor · Kitchen" */
   place: string
+  /** The 360 picture of this view, kept also when the walk is deleted. */
+  pano?: string
 }
 
 export interface Ticket {

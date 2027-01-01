@@ -20,6 +20,7 @@ export function monitoringSettings(page: 'sites' | 'today' | SiteView | 'walkthr
   if (page === 'today') return { title: 'Today: settings', body: stale }
   if (page === 'work' || page === 'photos') return p && { title: 'Progress: settings', body: <WhoDecides p={p} /> }
   if (page === 'walkthrough') return { title: 'Walks: settings', body: inside ? <WalkSettings group="viewing" /> : row({ key: 'plan.backDays', label: 'Show missed walks of the last', info: 'How far back a planned walk that nobody made stays in the list.', min: 7, max: 180, step: 1, def: 30, unit: 'days' }) }
+  if (page === 'bills' || page === 'proof') return { title: 'Bills and proof: settings', body: row({ key: 'bill.oldDays', label: 'Ask for a new check when the last walk is older than', info: 'A bill can claim more than was seen because the work went on after the last walk. When that walk is older than this, the bill is shown as "not sure yet" instead of "more than seen".', min: 1, max: 60, step: 1, def: 7, unit: 'days' }) }
   if (page === 'cameras') return { title: 'Cameras: settings', body: row({ key: 'cam.nearM', label: 'Last walk: how close to the camera', info: 'A walk is shown beside a camera only when it passed this close. Further away it shows another place.', min: 1, max: 8, step: 0.5, def: 3, unit: 'm' }) }
   return undefined
 }

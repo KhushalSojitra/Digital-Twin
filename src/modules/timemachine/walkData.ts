@@ -1,6 +1,6 @@
 import { dropPicture, getPicture, putPicture } from './drawingStore'
 import { HOTEL_REVIEW, hotelDrawings, hotelLevelOf, hotelLevels, hotelPhoto, hotelRoute, hotelWalkDays, sampleDrawingId } from './sampleHotel'
-import { dropWalkPictures } from './walkPictures'
+import { dropWalkPictures, walkPicturePath } from './walkPictures'
 import { addSource, dropFile, getFile, isShared, myId, sendFile, touched, type Rec } from './shared'
 import { useSyncExternalStore } from 'react'
 
@@ -499,9 +499,9 @@ export const walkActions = {
   publish(walkId: string) {
     emit({ ...state, walks: state.walks.map((w) => (w.id === walkId ? { ...w, status: 'published' } : w)) })
   },
-  remove(walkId: string) {
+  remove(walkId: string, /** 360 pictures used as evidence: they stay. */ keep: ReadonlySet<string> = new Set()) {
     const gone = state.walks.find((w) => w.id === walkId)
-    if (gone?.real && isShared()) void dropWalkPictures(gone).catch(() => undefined)
+    if (gone?.real && isShared()) void dropWalkPictures(gone, keep).catch(() => undefined)
     emit({ ...state, walks: state.walks.filter((w) => w.id !== walkId), files: state.files.map((f) => (f.walkId === walkId ? { ...f, walkId: undefined } : f)) })
   },
   /** Back to the demo walks. Real walks, their videos and drawings stay. */
@@ -551,6 +551,22 @@ export const getWalkState = () => state
 /** The path as shown: computed path + start/end + known points. */
 export function walkPath(w: Walk): PathPoint[] {
   return applyKnownPoints(w.base, walkMarks(w))
+}
+/** What a mark or a ticket keeps of the view it was made in: the 360 picture, the place on the drawing and the time. */
+export interface Moment { pano?: string; at: { drawingId: string; x: number; y: number; heading: number; /** Local time, YYYY-MM-DDTHH:mm:ss. */ time: string } }
+export function momentOf(walkId?: string, i?: number): Moment | undefined {
+  const w = state.walks.find((x) => x.id === walkId), p = w && i !== undefined ? walkPath(w)[i] : undefined
+  if (!w || !p) return undefined
+  const true_ = atSecond(p.t, w.drawingId), frame = w.frames?.[i!]
+  const time = new Date(Date.parse(`${w.at}Z`) + p.t * 1000).toISOString().slice(0, 19)
+  // A video on someone's own computer stays there, so only its snapshot can be kept.
+  const pano = w.local ? undefined : w.real ? frame && walkPicturePath(w.id, frame) : pictureAt(true_.x, true_.y, w)
+  return { ...(pano ? { pano } : {}), at: { drawingId: w.drawingId, x: p.x, y: p.y, heading: p.heading, time } }
+}
+/** Where the sample walks of a drawing pass through a room. */
+export function roomSpot(drawingId: string, room: string): PathPoint | undefined {
+  const d = state.drawings.find((x) => x.id === drawingId), hits = hotelRoute(drawingId) ? trueOf(drawingId).filter((p) => roomAt(p.x, p.y, d)?.name === room) : []
+  return hits[Math.floor(hits.length / 2)]
 }
 /** Every point a person fixed on the drawing: start, end, known points before processing, known points from review. */
 export const walkMarks = (w: Walk): KnownPoint[] => [...(w.start ? [w.start] : []), ...(w.end ? [w.end] : []), ...(w.known ?? []), ...w.pins]

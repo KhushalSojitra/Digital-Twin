@@ -10,8 +10,8 @@ const urls = new Map<string, string | null>()
 const asked = new Map<string, Promise<string | null>>()
 const subs = new Set<() => void>()
 let n = 0
-export function walkPicture(walkId: string, name: string, small = false): Promise<string | null> {
-  const path = walkPicturePath(walkId, name, small)
+export const walkPicture = (walkId: string, name: string, small = false) => filePicture(walkPicturePath(walkId, name, small))
+function filePicture(path: string): Promise<string | null> {
   if (!asked.has(path)) asked.set(path, getFile(path).then((b) => {
     const u = b && URL.createObjectURL(b)
     if (!u) asked.delete(path) // no answer: try again next time
@@ -28,6 +28,15 @@ export function useSmallPicture(walkId?: string, name?: string) {
   if (!urls.has(path)) void walkPicture(walkId, name, true)
   return urls.get(path) ?? undefined
 }
-export async function dropWalkPictures(w: { id: string; frames?: (string | undefined)[] }) {
-  for (const f of new Set(w.frames ?? [])) if (f) { await dropFile(walkPicturePath(w.id, f)); await dropFile(walkPicturePath(w.id, f, true)) }
+/** A 360 picture kept with a mark or a ticket: a file of the app, or one in the private files. Null when it cannot be read. */
+export const panoUrl = (pano: string) => (pano.startsWith('walks/') ? filePicture(pano) : Promise.resolve(pano))
+export function usePano(pano?: string): string | null | undefined {
+  useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => n)
+  if (!pano?.startsWith('walks/')) return pano
+  if (!urls.has(pano)) void filePicture(pano)
+  return urls.get(pano)
+}
+/** Deletes the pictures of a walk, except those that a mark or a ticket needs as evidence. */
+export async function dropWalkPictures(w: { id: string; frames?: (string | undefined)[] }, keep: ReadonlySet<string>) {
+  for (const f of new Set(w.frames ?? [])) if (f && !keep.has(walkPicturePath(w.id, f))) { await dropFile(walkPicturePath(w.id, f)); await dropFile(walkPicturePath(w.id, f, true)) }
 }

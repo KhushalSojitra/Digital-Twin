@@ -14,9 +14,10 @@ import { MoreMenu, type MoreItem } from './MoreMenu'
 import { allPlaces, type Project } from './projectData'
 import { IconBtn } from './tmWizard'
 import { cameraName, dateLook, pictureAt, fmtAt, fmtSec, stepOf, useWalks, walkActions, walkPath, type Walk, type WalkDrawing, type WalkStatus } from './walkData'
-import { fmtDay, tradeLabel, useWork, workActions } from './workData'
+import { fmtDay, getWork, tradeLabel, useWork, workActions } from './workData'
 import { useSmallPicture } from './walkPictures'
 import { viewThumb } from './workPictures'
+import { keptPanos } from './evidencePics'
 import { Contact, missedText } from './PlanPages'
 import { person, type DueWalk } from './siteData'
 
@@ -79,7 +80,7 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
       }
     })]
   }, [p, drawings, walks, files, tickets, work.items, due])
-  const status = (r: Row) => (r.due ? (r.due.state === 'today' ? { label: 'Due today', color: S.info, order: 1 } : { label: 'Missed', color: S.danger, order: 0 }) : !onReview ? { label: 'Walked', color: S.success, order: 2 } : r.w.edited && r.w.status !== 'queued' && r.w.status !== 'processing' ? { label: 'Submit again', color: S.warning, order: 0 } : WALK_STATUS[r.w.status])
+  const status = (r: Row) => (r.due ? (r.due.state === 'today' ? { label: 'Due today', color: S.info, order: 1 } : r.due.state === 'asked' ? { label: 'Check asked', color: S.info, order: 1 } : { label: 'Missed', color: S.danger, order: 0 }) : !onReview ? { label: 'Walked', color: S.success, order: 2 } : r.w.edited && r.w.status !== 'queued' && r.w.status !== 'processing' ? { label: 'Submit again', color: S.warning, order: 0 } : WALK_STATUS[r.w.status])
   const n = (v: number) => (v ? String(v) : '')
   const cols: Col<Row>[] = [
     ...(onReview || due.length ? [{ id: 'status', label: 'Status', width: 140, value: (r: Row) => status(r).label, sort: (r: Row) => status(r).order, render: (r: Row) => (!r.due && (r.w.status === 'processing' || r.w.status === 'queued')
@@ -101,9 +102,10 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
     { id: 'calibrated', label: 'Measured to scale', type: 'boolean', width: 130, value: (r) => !!r.w.calib, hidden: true },
   ]
   const remove = async (w: Walk) => {
-    if (!await askConfirm('Delete this walk?', `The walk of ${fmtAt(w.at)} is removed.${w.status === 'published' ? ' Work already marked on it stays in the record.' : ' Work marked on it in review is removed too.'}`, 'Delete walk')) return
+    if (!await askConfirm('Delete this walk?', `The walk of ${fmtAt(w.at)} is removed.${w.status === 'published' ? ' Work already marked on it stays in the record, with its 360 pictures.' : ' Work marked on it in review is removed too.'}`, 'Delete walk')) return
     if (w.status !== 'published') workActions.removeWalkMarks(w.id)
-    walkActions.remove(w.id)
+    // The 360 pictures behind marks and tickets stay: they are the evidence.
+    walkActions.remove(w.id, new Set([...keptPanos(getWork().items), ...tickets.flatMap((t) => [t.walk?.pano, t.snapshots.after?.walk?.pano].filter((x) => !!x) as string[])]))
   }
   const actions = onReview && (({ w }: Row) => {
     const busy = w.status === 'processing' || w.status === 'queued'
@@ -122,7 +124,7 @@ export function WalksTable({ p, drawings, walks, onReview, onOpen, offset, right
   })
   return (
     <DataTable id={onReview ? 'walks' : 'walks-view'} title={`Walks ${p.name}`} cols={cols} rows={rows} rowKey={(r) => r.w.id} quick={['status', 'building', 'floor', 'who']} sort={[{ col: 'date', dir: 'desc' }]}
-      onOpen={(r) => (r.due ? undefined : r.w.status === 'published' ? onOpen(r.w) : r.w.status === 'review' ? onReview?.(r.w.id) : undefined)} actions={actions || (due.length ? (r) => (r.due?.state === 'missed' && person(r.due.plan.who) ? <Contact username={r.due.plan.who} text={missedText(p, r.due)} /> : null) : undefined)} actionsWidth={onReview ? 150 : 120} right={right} offset={offset} what="Walks" more={more}
+      onOpen={(r) => (r.due ? undefined : r.w.status === 'published' ? onOpen(r.w) : r.w.status === 'review' ? onReview?.(r.w.id) : undefined)} actions={actions || (due.length ? (r) => (r.due && (r.due.state === 'missed' || r.due.plan.check) && person(r.due.plan.who) ? <Contact username={r.due.plan.who} text={missedText(p, r.due)} /> : null) : undefined)} actionsWidth={onReview ? 150 : 120} right={right} offset={offset} what="Walks" more={more}
       empty={onReview ? 'No walks yet. Press Add walk to add the first one.' : 'No published walks yet. Add and publish one in Time Machine Setup.'} />
   )
 }

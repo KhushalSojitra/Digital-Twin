@@ -1,4 +1,5 @@
 import { useMe } from './pageParts'
+import { useTickets } from '../../state/TicketsContext'
 import { useState } from 'react'
 import { alpha, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
@@ -16,7 +17,7 @@ import { goTo } from './workNav'
 /** In the walkthrough: share what the walks show about one work on this level, with the view on screen added if wanted. */
 export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }: { drawingId: string; walkId: string; date: string; i: number; yaw: number; pitch: number; room?: string; src: string }) {
   const w = useWork()
-  const me = useMe()
+  const me = useMe(), { tickets } = useTickets()
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<TradeId | ''>('')
   const [shows, setShows] = useState<Stage | 'out'>('out')
@@ -40,7 +41,7 @@ export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }
   const ready = () => {
     if (!place) return null
     if (shows !== 'out') {
-      workActions.mark(place.project, place.floor.id, trade, { date, room: at, stage: shows, by: me.name, walkId, i, yaw, thumb })
+      workActions.mark(place.project, place.floor.id, trade, { date, room: at, stage: shows, by: me.name, walkId, i, yaw, pitch, thumb })
       if (!workSaved()) { setFull(true); return null }
       setShows('out') // added once, also when a second button is pressed
     }
@@ -88,7 +89,7 @@ export function ShareProof({ drawingId, walkId, date, i, yaw, pitch, room, src }
         <DialogActions>
           <Button startIcon={<LinkRoundedIcon />} disabled={!can} onClick={() => { const r = ready(); if (r) void navigator.clipboard?.writeText(`${window.location.origin}/time-machine?proof=${r.claim.id}`).then(() => setCopied(true)) }}>{copied ? 'Link copied' : 'Copy link'}</Button>
           <Button disabled={!can} onClick={() => { const r = ready(); if (r) { setOpen(false); goTo({ tab: 'proof', claim: r.claim.id }) } }}>Open proof</Button>
-          <Button variant="contained" startIcon={<DownloadRoundedIcon />} disabled={!can} onClick={() => { const r = ready(); if (r) void saveProof(r.item, r.claim) }}>Save file</Button>
+          <Button variant="contained" startIcon={<DownloadRoundedIcon />} disabled={!can} onClick={() => { const r = ready(); if (r) void saveProof(r.item, r.claim, tickets) }}>Save file</Button>
         </DialogActions>
       </Dialog>
     </>

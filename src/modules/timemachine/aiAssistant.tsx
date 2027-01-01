@@ -7,7 +7,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
 
 import { answerFromRecord, counted, fmtDay, itemPlace, STAGE_LABEL, tradeLabel, type Answer, type WorkItem } from './workData'
-import { sightingPicture } from './proofFile'
+import { sightingPicture } from './evidencePics'
 import { openItem } from './workNav'
 
 /** Before, first work, latest: at most three pictures that tell the story. */
